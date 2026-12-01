@@ -98,37 +98,12 @@ export const formatEmailList = (emailList) => {
     return emailList.split(',').map(email => email.trim());
 };
 
-const getQuotedContent = (thread) => {
-    if (!thread.messages?.length) return '';
-    const sentMessages = thread.messages.filter(msg =>
-        msg.labelIds?.includes('SENT') ||
-        (!msg.labelIds?.includes('DRAFT') && findHeader(msg.payload?.headers || [], 'date'))
-    );
-    if (!sentMessages.length) return '';
-    const lastMessage = sentMessages[sentMessages.length - 1];
-    if (!lastMessage?.payload) return '';
-    let quotedContent = [];
-    if (lastMessage.payload.headers) {
-        const fromHeader = findHeader(lastMessage.payload.headers || [], 'from');
-        const dateHeader = findHeader(lastMessage.payload.headers || [], 'date');
-        if (fromHeader && dateHeader) {
-            quotedContent.push('');
-            quotedContent.push(`On ${dateHeader} ${fromHeader} wrote:`);
-            quotedContent.push('');
-        }
-    }
-    const nestedHistory = getNestedHistory(lastMessage.payload);
-    if (nestedHistory) {
-        quotedContent.push(nestedHistory);
-        quotedContent.push('');
-    }
-    return quotedContent.join('\n');
-};
+const parentMessage = (thread) => thread.messages?.findLast(message => !message.labelIds?.includes('DRAFT'));
 
 const getThreadHeaders = (thread) => {
-    let headers = [];
-    if (!thread.messages?.length) return headers;
-    const lastMessage = thread.messages[thread.messages.length - 1];
+    const headers = [];
+    const lastMessage = parentMessage(thread);
+    if (!lastMessage) return headers;
     const references = [];
     let subjectHeader = findHeader(lastMessage.payload?.headers || [], 'subject');
     if (subjectHeader) {
@@ -199,26 +174,22 @@ const escapeHtml = (value) => String(value ?? '')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
-// Quoting is separate from Gmail threading. The thread ID plus
-// In-Reply-To/References associates a message; adding historical text is a
-// presentation choice and must not silently alter the caller's supplied body.
-// HTML quotes are escaped and structured, never concatenated as plain text
-// into HTML markup.
-export const appendQuotedContent = (body, quotedContent, htmlMode) => {
-    const supplied = String(body ?? '');
-    const quote = String(quotedContent ?? '').replace(/^\r?\n+|\r?\n+$/g, '');
-    if (!quote) return supplied;
-    if (htmlMode) {
-        const structured = escapeHtml(quote).replace(/\r?\n/g, '<br>\r\n');
-        return `${supplied}${supplied ? '\r\n' : ''}<blockquote type="cite">${structured}</blockquote>`;
-    }
-    return `${supplied}${supplied ? '\n\n' : ''}${quote}`;
-};
-
 const buildBodyText = (params, thread, htmlMode) => {
-    const bodyText = params.body || '';
-    if (!thread || !params.quoteThread) return bodyText;
-    return appendQuotedContent(bodyText, getQuotedContent(thread), htmlMode);
+    const body = params.body || '';
+    if (!params.quoteThread || !thread) return body;
+    const parent = parentMessage(thread);
+    if (!parent?.payload) return body;
+    const history = getPlainTextBody(parent.payload) || parent.snippet || '';
+    if (!history) return body;
+    const from = findHeader(parent.payload.headers, 'from');
+    const date = findHeader(parent.payload.headers, 'date');
+    const attribution = [date && `On ${date},`, from, 'wrote:'].filter(Boolean).join(' ');
+    const lines = history.split(/\r?\n/);
+    if (htmlMode) {
+        const quote = lines.map(escapeHtml).join('<br>');
+        return `${body}<div class="gmail_quote"><div class="gmail_attr">${escapeHtml(attribution)}</div><blockquote class="gmail_quote" type="cite">${quote}</blockquote></div>`;
+    }
+    return `${body}${body ? '\n\n' : ''}${attribution}\n${lines.map(line => '> ' + line).join('\n')}`;
 };
 
 export const constructRawMessageWithAttachments = async (gmail, params) => {

@@ -7,10 +7,11 @@ import { assembleMultipart, assembleSinglePart, encodeAddressList, encodeHeaderV
 export function register(server) {
     server.addTool({
         name: 'sendMessage',
-        description: 'Send an email message to specified recipients. Note the mechanics of the raw parameter.',
+        description: 'Send an email message to specified recipients. Set quoteThread to append the prior message when composing a threaded reply (default false).',
         parameters: z.object({
             raw: z.string().optional().describe("The entire email message in base64url encoded RFC 2822 format, ignores to, cc, bcc, subject, body if provided"),
             threadId: z.string().optional().describe("The thread ID to associate this message with"),
+            quoteThread: z.boolean().optional().describe("Append a quote when composing with threadId. Defaults to false. Ignored with raw."),
             to: z.array(z.string()).optional().describe("List of recipient email addresses. Each entry must be either 'addr@example.com' or 'Display Name <addr@example.com>'; non-ASCII display names are RFC 2047 encoded automatically. Other RFC 5322 forms (groups, comments, a quoted display name containing a '<') are sent through unencoded."),
             cc: z.array(z.string()).optional().describe("List of CC recipient email addresses"),
             bcc: z.array(z.string()).optional().describe("List of BCC recipient email addresses"),
@@ -246,8 +247,9 @@ export function register(server) {
 
     server.addTool({
         name: 'listMessages',
-        description: 'List messages with optional filtering. Clean mode removes quoted reply history by default. Full mode limits decoded text bodies with maxBodyChars. Omit format to get bare IDs only.',
+        description: 'List messages with optional filtering. Clean mode removes quoted reply history by default. Full mode limits decoded text bodies with maxBodyChars. Omit format to get bare IDs only. resultSizeEstimate is approximate. countOnly enumerates unique matching IDs from pageToken (or the beginning), up to 20 pages or 10 seconds, returning a total or an incomplete lower bound.',
         parameters: z.object({
+            countOnly: z.boolean().optional().describe("Count matching IDs without retrieving message details."),
             maxResults: z.number().optional().describe("Maximum number of messages to return (1-500)"),
             pageToken: z.string().optional().describe("Page token to retrieve a specific page of results"),
             q: z.string().optional().describe("Only return messages matching the specified query (same format as Gmail search box)"),
@@ -260,14 +262,31 @@ export function register(server) {
         }),
         execute: async (params) => {
             const gmail = await getGmailClient();
+            const filters = { userId: 'me', q: params.q, labelIds: params.labelIds, includeSpamTrash: params.includeSpamTrash };
+            if (params.countOnly) {
+                const ids = new Set();
+                const deadline = AbortSignal.timeout(10_000);
+                let pageToken = params.pageToken;
+                for (let page = 0; page < 20 && !deadline.aborted; page++) {
+                    let response;
+                    try {
+                        response = await gmail.users.messages.list({
+                            ...filters, pageToken, maxResults: 500, fields: 'messages/id,nextPageToken',
+                        }, { signal: deadline });
+                    } catch (error) {
+                        if (deadline.aborted) break;
+                        throw error;
+                    }
+                    for (const message of response.data.messages ?? []) ids.add(message.id);
+                    pageToken = response.data.nextPageToken;
+                    if (!pageToken) return JSON.stringify({ total: ids.size, complete: true });
+                }
+                return JSON.stringify({ lowerBound: ids.size, complete: false, nextPageToken: pageToken });
+            }
             const { data } = await gmail.users.messages.list({
-                userId: 'me',
-                maxResults: params.maxResults,
-                pageToken: params.pageToken,
-                q: params.q,
-                labelIds: params.labelIds,
-                includeSpamTrash: params.includeSpamTrash,
+                ...filters, maxResults: params.maxResults, pageToken: params.pageToken,
             });
+            if (data.resultSizeEstimate !== undefined) data.resultSizeEstimateIsApproximate = true;
             if (params.format && data.messages?.length) {
                 data.messages = await Promise.all(
                     data.messages.map(async ({ id }) => {
