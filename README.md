@@ -589,6 +589,12 @@ metadata handle required by `deleteFile`. Sheets and Drive reread before
 mutating but have no Docs-style atomic conditional-write API; see
 [the HTTP resource-handle contract](docs/http-mode.md#the-readhandle-contract-on-http).
 
+Handle-bearing results preserve the original tool output in `content` and
+`structuredContent.content`. A separate text block carries the JSON handle and
+expiry, also available as `structuredContent.readHandle` and
+`structuredContent.readHandleExpiresAt`. Pass the latest handle to the next
+write. After a server restart, read the resource again to obtain a fresh handle. For JSON payloads, parse `content[0].text` or use `structuredContent`. Joining all text blocks also includes the trailing JSON handle block.
+
 Full reference, including exact Claude Code and Codex reconfiguration steps (and
 the `CODEX_MCP_PROTOCOL_VERSION=2026-07-28` env entry Codex needs):
 **[docs/http-mode.md](docs/http-mode.md)**.

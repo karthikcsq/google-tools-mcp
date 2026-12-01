@@ -125,6 +125,16 @@ HTTP has no session, so **read state is never carried between HTTP requests**.
   outstanding handle. Rotating the bearer token or `GOOGLE_MCP_PROFILE` means
   restarting, so rotation genuinely invalidates handles.
 
+### Result shape on HTTP and stdio
+
+Handle-bearing results preserve the original tool output in `content` and
+`structuredContent.content`. A separate text block carries the JSON handle and
+expiry, also available as `structuredContent.readHandle` and
+`structuredContent.readHandleExpiresAt`. Pass the latest handle to the next
+write. After a server restart, read the resource again to obtain a fresh handle.
+
+The payload appears twice so clients displaying either representation see the complete result. For JSON payloads, parse `content[0].text` or use `structuredContent`. Joining all text blocks also includes the trailing JSON handle block.
+
 ### Deployment limitation
 
 One process serves **one** configured Google profile and **one** effective

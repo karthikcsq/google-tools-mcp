@@ -47,10 +47,11 @@ export const DEFAULT_MAX_PENDING_WORKSPACE_CLEANUPS = 4096;
 
 const SAFE_MESSAGES = Object.freeze({
     READ_HANDLE_REQUIRED: 'A read handle is required for this operation.',
-    READ_HANDLE_UNKNOWN: 'The read handle is not recognized.',
+    READ_HANDLE_UNKNOWN: 'The read handle is not recognized by this server process. It may be mistyped, truncated, a different capability, or a spent handle whose record aged out. It may also have been issued before a server restart or runtime epoch change. Read the resource again to obtain a fresh handle.',
     READ_HANDLE_EXPIRED: 'The read handle has expired. Read the resource again.',
-    READ_HANDLE_CONSUMED: 'The read handle has already been consumed.',
-    READ_HANDLE_INVALID: 'The read handle is no longer valid.',
+    READ_HANDLE_CONSUMED: 'The read handle has already been consumed. If the write returned a new handle, use it. Otherwise read the resource again.',
+    READ_HANDLE_INVALID: 'The read handle is no longer valid in this runtime. Read the resource again.',
+    READ_HANDLE_PREVIOUS_EPOCH: 'The read handle was issued in a previous runtime epoch. Read the resource again.',
     READ_HANDLE_RESERVED: 'The read handle already has a mutation in progress.',
     READ_HANDLE_BINDING_MISMATCH: 'The read handle does not match this request or resource.',
     READ_HANDLE_IMPLICIT_NOT_ALLOWED: 'Implicit read handles are available only on a live stdio connection.',
@@ -928,14 +929,14 @@ export function createReadHandleStore({
         return clientRecord;
     }
 
-    function invalidateWhere(predicate, reason) {
+    function invalidateWhere(predicate, reason, code = 'READ_HANDLE_INVALID') {
         requireOpenStore();
         const now = clockNow(clock);
         cleanupExpiredInternal(now);
         let invalidated = 0;
         for (const record of Array.from(records.values())) {
             if (predicate(record)) {
-                terminalize(record, 'READ_HANDLE_INVALID', now, { retainDirty: true, reason });
+                terminalize(record, code, now, { retainDirty: true, reason });
                 invalidated += 1;
             }
         }
@@ -944,7 +945,7 @@ export function createReadHandleStore({
 
     function invalidateEpoch(epoch) {
         requireEpoch(epoch);
-        return invalidateWhere((record) => safeValueEqual(record.epoch, epoch), 'epoch');
+        return invalidateWhere((record) => safeValueEqual(record.epoch, epoch), 'epoch', 'READ_HANDLE_PREVIOUS_EPOCH');
     }
 
     function invalidateProfile(profile) {
@@ -964,7 +965,8 @@ export function createReadHandleStore({
 
     function invalidateForBindingChange(bindingInput) {
         const nextBinding = normalizeBinding(bindingInput);
-        const invalidated = invalidateWhere((record) => !bindingMatches(record, nextBinding), 'binding-change');
+        const previousEpoch = invalidateWhere((record) => !safeValueEqual(record.epoch, nextBinding.epoch), 'epoch', 'READ_HANDLE_PREVIOUS_EPOCH');
+        const invalidated = previousEpoch + invalidateWhere((record) => !bindingMatches(record, nextBinding), 'binding-change');
         configuredBinding = nextBinding;
         return invalidated;
     }

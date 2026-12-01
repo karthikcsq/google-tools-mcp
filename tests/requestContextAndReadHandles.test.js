@@ -363,16 +363,16 @@ describe('request context and read-handle core', () => {
         const oldBinding = {
             principalFingerprint: fingerprint('principal-A'), profile: 'primary', epoch: 1,
         };
-        for (const invalidate of [
-            (store) => store.invalidatePrincipal(oldBinding.principalFingerprint),
-            (store) => store.invalidateProfile(oldBinding.profile),
-            (store) => store.invalidateEpoch(oldBinding.epoch),
+        for (const [invalidate, code] of [
+            [(store) => store.invalidatePrincipal(oldBinding.principalFingerprint), 'READ_HANDLE_INVALID'],
+            [(store) => store.invalidateProfile(oldBinding.profile), 'READ_HANDLE_INVALID'],
+            [(store) => store.invalidateEpoch(oldBinding.epoch), 'READ_HANDLE_PREVIOUS_EPOCH'],
         ]) {
             const store = createReadHandleStore({ binding: oldBinding });
             const context = httpContext();
             const issued = store.issue(handleInput({ workspace: null }), { context });
             expect(invalidate(store)).toBe(1);
-            expect(errorCode(() => store.validate(issued.readHandle, { context }))).toBe('READ_HANDLE_INVALID');
+            expect(errorCode(() => store.validate(issued.readHandle, { context }))).toBe(code);
         }
 
         const store = createReadHandleStore({ binding: oldBinding });
@@ -382,7 +382,7 @@ describe('request context and read-handle core', () => {
             principalFingerprint: fingerprint('principal-B'), profile: 'secondary', epoch: 2,
         };
         expect(store.invalidateForBindingChange(nextBinding)).toBe(1);
-        expect(errorCode(() => store.validate(old.readHandle, { context: oldContext }))).toBe('READ_HANDLE_INVALID');
+        expect(errorCode(() => store.validate(old.readHandle, { context: oldContext }))).toBe('READ_HANDLE_PREVIOUS_EPOCH');
         expect(errorCode(() => store.issue(handleInput({ workspace: null }), { context: oldContext })))
             .toBe('READ_HANDLE_BINDING_MISMATCH');
         const nextContext = httpContext(nextBinding);

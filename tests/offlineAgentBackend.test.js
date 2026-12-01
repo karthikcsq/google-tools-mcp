@@ -235,7 +235,7 @@ describe('offline agent backend', () => {
             range: 'A1:B2',
             valueRenderOption: 'UNFORMATTED_VALUE',
         });
-        expect(JSON.parse(toolText(sheet)).values).toEqual([
+        expect(jsonToolResult(sheet).values).toEqual([
             ['item', 'count'],
             ['widgets', 2],
         ]);
@@ -281,6 +281,6 @@ describe('offline agent backend', () => {
             spreadsheetId: sheet.id,
             range: 'A1',
         });
-        expect(JSON.parse(toolText(read)).values).toEqual([]);
+        expect(jsonToolResult(read).values).toEqual([]);
     });
 });
