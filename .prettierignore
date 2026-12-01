@@ -1,0 +1,8 @@
+.planning/
+coverage/
+live-smoke-results/
+node_modules/
+*.log
+*.jsonl
+*.tgz
+tests/fixtures/mcp-migration-inventory.json

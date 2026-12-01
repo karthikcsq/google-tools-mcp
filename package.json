@@ -57,8 +57,17 @@
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
     "test:ci": "node --experimental-vm-modules node_modules/jest/bin/jest.js --ci --coverage",
     "release:check": "node scripts/check-release.mjs",
+    "format": "prettier --write --ignore-unknown \"*.{js,mjs,cjs,json,md,yml,yaml}\" \"{dist,scripts,tests,.github}/**/*.{js,mjs,cjs,json,md,yml,yaml}\"",
+    "precommit": "lint-staged",
+    "package:check": "npm pack --dry-run --json --ignore-scripts",
+    "package:consumer-check": "node scripts/verify-consumer-install.mjs",
+    "prepush": "node scripts/run-prepush.mjs",
+    "prepare": "node -e \"const fs=require('node:fs');const cp=require('node:child_process');const bin='node_modules/husky/bin.js';if(process.env.HUSKY!=='0'&&fs.existsSync('.git')&&fs.existsSync(bin))cp.execFileSync(process.execPath,[bin],{stdio:'inherit'});\"",
     "live-mission": "node scripts/live-mission.mjs",
     "live-coverage": "node scripts/live-coverage.mjs"
+  },
+  "lint-staged": {
+    "*.{js,mjs,cjs,json,md,yml,yaml}": "prettier --write"
   },
   "repository": {
     "type": "git",
@@ -97,6 +106,9 @@
   },
   "devDependencies": {
     "@jest/globals": "^30.3.0",
-    "jest": "^30.3.0"
+    "husky": "9.1.7",
+    "jest": "^30.3.0",
+    "lint-staged": "15.5.2",
+    "prettier": "3.9.6"
   }
 }
