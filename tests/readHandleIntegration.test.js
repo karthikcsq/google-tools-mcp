@@ -1025,6 +1025,14 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
         try {
             const spreadsheetId = 'width-identity';
             const { readHandle } = await call(handler, 'readCellFormat', { spreadsheetId, range: 'Tab!A5:B5' });
+            const partial = await call(handler, 'readCellFormat', { spreadsheetId, range: 'Tab!A5' });
+            for (const [sheetName, column] of [['Tab', 'B'], ['Other', 'A']]) {
+                const rejected = await call(handler, 'setColumnWidths', {
+                    spreadsheetId, sheetName, readHandle: partial.readHandle, columnWidths: [{ column, width: 85 }],
+                });
+                expect(rejected.isError).toBe(true);
+                expect(textOf(rejected)).toMatch(/observed pixel width/i);
+            }
             const resize = (options = {}) => call(handler, 'autoResizeColumns', { spreadsheetId, readHandle, ...options });
             for (const args of [{ sheetName: 'Other' }, { columns: 'A1' }, { columns: 'B:A' }, { columns: 'C' }])
                 expect((await resize(args)).isError).toBe(true);
@@ -1076,7 +1084,13 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
             expect(batchUpdate.mock.calls[0][0].requestBody.requests[0].autoResizeDimensions.dimensions)
                 .toEqual({ sheetId: 0, dimension: 'COLUMNS', startIndex: 1, endIndex: 2 });
             expect((await resize({ columns: 'B', readHandle: fresh.readHandle })).isError).toBe(true);
-            expect((await resize({ columns: 'B', readHandle: write.readHandle })).isError).toBeFalsy();
+            batchUpdate.mockImplementationOnce(async () => { width = undefined; return { data: {} }; });
+            const incomplete = await resize({ columns: 'B', readHandle: write.readHandle });
+            expect(incomplete.isError).toBeFalsy();
+            expect(incomplete.readHandle).toBeFalsy();
+            expect(textOf(incomplete)).toMatch(/post-write state could not be observed/);
+            expect((await resize({ columns: 'B', readHandle: write.readHandle })).isError).toBe(true);
+            expect(batchUpdate).toHaveBeenCalledTimes(2);
         } finally { await handler.close(); }
     });
 
