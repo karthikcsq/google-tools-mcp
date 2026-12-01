@@ -55,6 +55,12 @@ which paths exist.
 
 ### The `readHandle` contract on HTTP
 
+Handle-bearing results preserve the original tool output in `content` and
+`structuredContent.content`. A separate text block carries the JSON handle and
+expiry, also available as `structuredContent.readHandle` and
+`structuredContent.readHandleExpiresAt`. Pass the latest handle to the next
+write. After a server restart, read the resource again to obtain a fresh handle.
+
 This is the change most likely to affect how you actually use the server.
 
 Read-before-edit state used to be carried by the MCP session: one request read a

@@ -457,37 +457,31 @@ export function setResultResourceState(resourceState) {
 }
 
 /**
- * Merge any annotation into a normalized tool result. `readHandle` is a named
- * top-level field (plan §2) and is mirrored into `structuredContent` for clients
- * that only read structured output. `warnings` (if any were recorded) are both
- * appended as an additional text block, so a plain-text-only client still sees
- * them, and mirrored into `structuredContent.warnings`.
+ * Keep the original content blocks intact in both client representations.
+ * Append the capability separately so JSON tool payloads remain parseable.
  */
 export function applyResultAnnotations(result) {
     const slot = resultAnnotationStorage.getStore();
     const warnings = slot?.warnings ?? [];
     if (!slot?.readHandle && warnings.length === 0 && !slot?.resourceState) return result;
+    const handle = slot.readHandle ? { readHandle: slot.readHandle } : {};
+    if (slot.readHandle && slot.expiresAt !== null) handle.readHandleExpiresAt = slot.expiresAt;
     const annotationText = [
+        ...(slot.readHandle ? [{ type: 'text', text: JSON.stringify(handle) }] : []),
         ...(slot?.resourceState ? [{
             type: 'text',
             text: `Observed post-write state:\n${JSON.stringify(slot.resourceState)}`,
         }] : []),
         ...warnings.map((message) => ({ type: 'text', text: `Warning: ${message}` })),
     ];
-    const content = annotationText.length > 0
-        ? [
-            ...(Array.isArray(result.content) ? result.content : []),
-            ...annotationText,
-        ]
-        : result.content;
     return {
         ...result,
-        ...(content !== result.content ? { content } : {}),
-        ...(slot?.readHandle ? { readHandle: slot.readHandle } : {}),
+        content: [...result.content, ...annotationText],
+        ...(slot.readHandle ? { readHandle: slot.readHandle } : {}),
         structuredContent: {
-            ...(result.structuredContent ?? {}),
-            ...(slot?.readHandle ? { readHandle: slot.readHandle } : {}),
-            ...(slot?.readHandle && slot.expiresAt !== null ? { readHandleExpiresAt: slot.expiresAt } : {}),
+            ...result.structuredContent,
+            content: result.content,
+            ...handle,
             ...(warnings.length > 0 ? { warnings } : {}),
             ...(slot?.resourceState ? { observedResourceState: slot.resourceState } : {}),
         },

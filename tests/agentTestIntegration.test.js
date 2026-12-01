@@ -14,7 +14,7 @@ function textFromEnvelope(envelope) {
 }
 
 function jsonFromEnvelope(envelope) {
-    return JSON.parse(textFromEnvelope(envelope));
+    return JSON.parse(envelope.result.content[0].text);
 }
 
 function runCli(args, { cwd = repositoryRoot } = {}) {

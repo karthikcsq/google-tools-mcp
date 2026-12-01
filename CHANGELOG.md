@@ -18,6 +18,10 @@ came from. Planning notes under `docs/plans/` and `.planning/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
+## [4.0.0-rc.3] - 2026-12-01
+
+- Return the complete tool payload alongside read handles in both MCP result representations. Explain how to recover when a handle is consumed or unknown after a restart.
+
 ## [4.0.0-rc.2] - 2026-12-01
 
 [@ElliotDrel](https://github.com/ElliotDrel) simplified tool registration so

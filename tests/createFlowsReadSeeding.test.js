@@ -233,7 +233,7 @@ describe('createDocument seeds post-create read state (#87 gap 2)', () => {
                 title: 'New Doc', initialContent: 'raw text', contentFormat: 'raw',
             });
             expect(created.isError).toBeFalsy();
-            const body = JSON.parse(textOf(created));
+            const body = JSON.parse(created.content[0].text);
             expect(body.readHandleNote).toMatch(/seeded as read/i);
             expect(created.readHandle).toBeTruthy();
         } finally { await handler.close(); }

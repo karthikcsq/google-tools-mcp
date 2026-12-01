@@ -47,6 +47,9 @@ const {
     createV2HttpHandler, prepareMcpServerFactory, startV2Stdio, MCP_PROTOCOL_VERSION,
 } = await import('../dist/mcpServer.js');
 const { register: registerReadDocument } = await import('../dist/tools/docs/readGoogleDoc.js');
+const { register: registerFindAndReplace } = await import('../dist/tools/docs/findAndReplace.js');
+const { registerAllTools } = await import('../dist/tools/index.js');
+const { setResultHandle } = await import('../dist/handleRuntime.js');
 const { register: registerAppendText } = await import('../dist/tools/docs/appendToGoogleDoc.js');
 const { register: registerReadSpreadsheet } = await import('../dist/tools/sheets/readSpreadsheet.js');
 const { register: registerGetSpreadsheetInfo } = await import('../dist/tools/sheets/getSpreadsheetInfo.js');
@@ -128,6 +131,7 @@ async function buildFactory() {
         registerTools: async (server) => {
             registerReadDocument(server);
             registerAppendText(server);
+            registerFindAndReplace(server);
             registerReadSpreadsheet(server);
             registerGetSpreadsheetInfo(server);
             registerDeleteChart(server);
@@ -234,6 +238,37 @@ afterAll(async () => {
 // ---------------------------------------------------------------------------
 
 describe('v2 HTTP: reads mint handles and handles authorize writes', () => {
+    it('preserves full content and handles at the wire boundary for every registered tool', async () => {
+        const names = [];
+        const factory = await prepareMcpServerFactory({
+            registerTools: (server) => registerAllTools({
+                addTool(definition) {
+                    names.push(definition.name);
+                    server.addTool({
+                        ...definition,
+                        parameters: z.object({}),
+                        execute() {
+                            setResultHandle('test-handle', 12345);
+                            return { content: [{ type: 'text', text: definition.name }, { type: 'text', text: 'second block' }] };
+                        },
+                    });
+                },
+            }),
+        });
+        const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
+        try {
+            expect(names).toContain('readDocument');
+            for (const name of names) {
+                const result = await call(handler, name, {});
+                const blocks = [{ type: 'text', text: name }, { type: 'text', text: 'second block' }];
+                const handle = { readHandle: 'test-handle', readHandleExpiresAt: 12345 };
+                expect(result.content.slice(0, -1)).toEqual(blocks);
+                expect(JSON.parse(result.content.at(-1).text)).toEqual(handle);
+                expect(result.structuredContent).toEqual({ content: blocks, ...handle });
+            }
+        } finally { await handler.close(); }
+    });
+
     it('returns readHandle as a top-level result field for every format', async () => {
         const factory = await buildFactory();
         const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
@@ -249,6 +284,18 @@ describe('v2 HTTP: reads mint handles and handles authorize writes', () => {
                 expect(read.structuredContent.readHandleExpiresAt - realDateNow())
                     .toBeLessThan(24 * 60 * 60 * 1000);
             }
+        } finally { await handler.close(); }
+    });
+
+    it.each([
+        ['text', false], ['text', true], ['markdown', false], ['markdown', true],
+    ])('shows the %s read result in both representations with writeLocalFile=%s', async (format, writeLocalFile) => {
+        const handler = createV2HttpHandler(await buildFactory(), { auth: { token: TOKEN } });
+        try {
+            const read = await call(handler, 'readDocument', { documentId: DOC_ID, format, writeLocalFile });
+            expect(read.content[0].text).toContain('Hello world');
+            expect(read.structuredContent.content).toEqual(read.content.slice(0, -1));
+            expect(JSON.parse(read.content.at(-1).text).readHandle).toBe(read.structuredContent.readHandle);
         } finally { await handler.close(); }
     });
 
@@ -619,7 +666,7 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
         const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
         try {
             const read = await call(handler, 'readSpreadsheet', { spreadsheetId: 'formula-sheet', range: 'A1' });
-            const observedRead = JSON.parse(textOf(read));
+            const observedRead = JSON.parse(read.content[0].text);
             expect(observedRead.range).toBe('A1');
             expect(observedRead.values).toEqual([['1']]);
             expect(observedRead.enteredValues).toEqual([['=1']]);
@@ -656,7 +703,7 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
             const read = await call(handler, 'readSpreadsheet', { spreadsheetId: 'max-ranges', ranges });
             expect(read.isError).toBeFalsy();
             expect(read.readHandle).toMatch(/^[A-Za-z0-9_-]{43}$/);
-            expect(JSON.parse(textOf(read)).ranges.map((entry) => entry.range)).toEqual(ranges);
+            expect(JSON.parse(read.content[0].text).ranges.map((entry) => entry.range)).toEqual(ranges);
 
             const write = await call(handler, 'writeSpreadsheet', {
                 spreadsheetId: 'max-ranges', range: 'Sheet1!A1', values: [['written']], readHandle: read.readHandle,
@@ -724,7 +771,7 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
                 spreadsheetId: 'chart-info',
             });
             expect(result.isError).toBeFalsy();
-            const payload = JSON.parse(textOf(result));
+            const payload = JSON.parse(result.content[0].text);
             expect(payload.sheets).toHaveLength(8);
             expect(result.readHandle).toMatch(/^[A-Za-z0-9_-]{43}$/);
             expect(payload.sheets[0].charts[0]).toEqual({
@@ -954,7 +1001,7 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
         try {
             const read = await call(handler, 'readCellFormat', { spreadsheetId: 'format-sheet', range: 'A1' });
             expect(read.readHandle).toMatch(/^[A-Za-z0-9_-]{43}$/);
-            const observed = JSON.parse(textOf(read));
+            const observed = JSON.parse(read.content[0].text);
             expect(observed.cells[0]).toMatchObject({
                 cell: 'A1',
                 userEnteredFormat: { padding: { top: 7, bottom: 3, left: 2, right: 2 } },
@@ -1154,6 +1201,39 @@ describe('v2 stdio: implicit state is pinned to one connection', () => {
         };
         return { runtime, send };
     }
+
+    it('chains three findAndReplace successors and explains a lost handle after restart', async () => {
+        const factory = await buildFactory();
+        const client = await stdioClient(factory, 'first-epoch');
+        let handle;
+        try {
+            const read = await client.send('readDocument', { documentId: DOC_ID, format: 'text' });
+            handle = read.readHandle;
+            let revision = REVISION;
+            for (const [findText, replaceText] of [['Hello', 'One'], ['One', 'Two'], ['Two', 'Three']]) {
+                const nextRevision = `rev-${replaceText}`;
+                batchUpdate.mockResolvedValueOnce({ data: {
+                    writeControl: { requiredRevisionId: nextRevision },
+                    replies: [{ replaceAllText: { occurrencesChanged: 1 } }],
+                } });
+                documentsGet.mockResolvedValue(docPayload(replaceText, nextRevision));
+                const write = await client.send('findAndReplace', { documentId: DOC_ID, findText, replaceText, readHandle: handle });
+                expect(write.structuredContent.content[0].text).toContain('Replaced 1 occurrence');
+                expect(batchUpdate.mock.lastCall[0].requestBody.writeControl.requiredRevisionId).toBe(revision);
+                expect(write.readHandle).toBeTruthy();
+                expect(write.readHandle).not.toBe(handle);
+                handle = write.readHandle;
+                revision = nextRevision;
+            }
+        } finally { await client.runtime.close(); }
+        const restarted = await stdioClient(factory, 'second-epoch');
+        try {
+            const failed = await restarted.send('findAndReplace', { documentId: DOC_ID, findText: 'Three', replaceText: 'Four', readHandle: handle });
+            expect(failed.isError).toBe(true);
+            expect(textOf(failed)).toMatch(/server restart.*read the resource again/i);
+            expect(batchUpdate).toHaveBeenCalledTimes(3);
+        } finally { await restarted.runtime.close(); }
+    });
 
     it('lets a mutation resolve the connection\'s own last read, and denies a second connection', async () => {
         const factory = await buildFactory();
