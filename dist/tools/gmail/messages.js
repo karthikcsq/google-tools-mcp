@@ -247,7 +247,7 @@ export function register(server) {
 
     server.addTool({
         name: 'listMessages',
-        description: 'List messages with optional filtering. Clean mode removes quoted reply history by default. Full mode limits decoded text bodies with maxBodyChars. Omit format to get bare IDs only. resultSizeEstimate is approximate. countOnly ignores maxResults and format. It enumerates unique matching IDs from pageToken (or the beginning), up to 20 pages or 10 seconds, returning a total or an incomplete lower bound.',
+        description: 'List messages with optional filtering. Clean mode removes quoted reply history by default. Full mode limits decoded text bodies with maxBodyChars. Omit format to get bare IDs only. resultSizeEstimate is approximate. countOnly ignores maxResults and format. It enumerates unique matching IDs from pageToken (or the beginning), up to 20 pages or 10 seconds, returning total on completion or lowerBound on interruption. Resumed scans return counted and resumed: true. complete indicates whether the last page was reached. For incomplete scans, continue with nextPageToken. If absent, zero IDs were counted and you can retry from the beginning.',
         parameters: z.object({
             countOnly: z.boolean().optional().describe("Count matching IDs without retrieving message details."),
             maxResults: z.number().optional().describe("Maximum number of messages to return (1-500)"),

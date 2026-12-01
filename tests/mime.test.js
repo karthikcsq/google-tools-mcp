@@ -978,6 +978,14 @@ describe('tool execution: raw payload on the wire', () => {
         } finally { stub.mockRestore(); }
     });
 
+    it('retains the sent parent subject when a caller supplies a different one', async () => {
+        const payload = { headers: [{ name: 'Subject', value: 'Budget review' }, { name: 'Message-ID', value: '<parent@example.com>' }] };
+        const gmail = { users: { threads: { get: async () => ({ data: { messages: [{ payload }] } }) } } };
+        const raw = splitMessage(await constructRawMessage(gmail, { threadId: 't', subject: 'Other' }));
+        expect(logicalHeader(raw.headerBlock, 'Subject')).toBe('Subject: Re: Budget review');
+        expect(raw.headerBlock).toContain('In-Reply-To: <parent@example.com>');
+    });
+
     it('quotes detached inline text from the sent parent before a trailing draft', async () => {
         const parent = { ...ORIGINAL_MESSAGE, payload: { ...ORIGINAL_MESSAGE.payload, mimeType: 'text/plain', body: { attachmentId: 'body' }, parts: [] } };
         const get = jest.fn(async () => ({ data: { data: 'aGVsbG8=' } }));

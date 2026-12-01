@@ -149,11 +149,14 @@ const buildRecipientAndSubjectHeaders = (params, thread) => {
     if (params.cc?.length) headers.push(foldHeader('Cc', encodeAddressList(params.cc)));
     if (params.bcc?.length) headers.push(foldHeader('Bcc', encodeAddressList(params.bcc)));
     const parent = thread && parentMessage(thread);
-    const threadSubject = findHeader(parent?.payload?.headers, 'subject') ||
-        thread?.messages?.map(message => findHeader(message.payload?.headers, 'subject')).find(Boolean);
-    const subject = params.subject || (parent && threadSubject && !/^re:/i.test(threadSubject)
-        ? `Re: ${threadSubject}` : threadSubject) || '(No Subject)';
-    headers.push(foldHeader('Subject', encodeHeaderValue(subject)));
+    let subject;
+    if (parent) {
+        const original = findHeader(parent.payload?.headers, 'subject');
+        subject = original && !/^re:/i.test(original) ? `Re: ${original}` : original;
+    } else {
+        subject = params.subject || thread?.messages?.map(message => findHeader(message.payload?.headers, 'subject')).find(Boolean);
+    }
+    headers.push(foldHeader('Subject', encodeHeaderValue(subject || '(No Subject)')));
     if (thread) headers.push(...getThreadHeaders(thread).map(foldThreadHeader));
     return headers;
 };
