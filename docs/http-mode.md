@@ -94,11 +94,13 @@ google-tools-mcp restart
 google-tools-mcp stop
 ```
 
-`start` launches a detached managed process, or attaches if this profile's
-recorded instance is already healthy. `serve` runs the same service in the
-foreground for a login item or service manager. `restart` waits for the old PID
-to stop before starting and authenticating the replacement. `stop` terminates
-only the PID in the state file, verifies it exited, and removes stale state.
+`start` launches a detached process, or attaches if this profile's recorded
+instance is already healthy. `serve` runs the same service in the foreground.
+HTTP setup uses `serve` through the per-user supervisor described below.
+`restart` waits for the old verified PID to stop before starting and
+authenticating the replacement. `stop` only terminates the state-recorded PID
+after authenticated discovery proves it is this profile's service, and removes
+stale state without signalling another process.
 
 The config directory contains two private operations files:
 
@@ -202,47 +204,30 @@ codex mcp add google --url http://127.0.0.1:3939/mcp \
 The guided setup supplies the stable token while it invokes this command and
 writes the same URL the lifecycle probe authenticated.
 
-## Start at login
+## Per-user supervision
 
-The portable service entrypoint is always `google-tools-mcp serve`. Put the
-profile and any non-default port in the service manager's environment; the
-token normally stays in `http-token`.
+Choosing HTTP in setup creates one supervisor for the selected profile and
+configuration directory. Its identity includes both values, so two isolated
+configuration roots cannot overwrite each other's login service. The generated
+runtime file has absolute Node and package paths plus non-secret environment
+settings; it never stores OAuth material or the HTTP bearer token.
 
-### Windows Task Scheduler
+- Windows uses an at-logon Task Scheduler task.
+- macOS uses a `~/Library/LaunchAgents` plist with `RunAtLoad` and `KeepAlive`.
+- Linux uses a `systemd --user` unit enabled for the current user.
 
-Create an **At log on** task that runs the absolute installed executable with
-argument `serve`, starts in a stable directory, runs only for the current user,
-and restarts on failure. The equivalent action is:
+Setup installs the definition, starts it through the platform manager, then
+requires authenticated discovery and matching supervisor identity before it
+rewrites an MCP client. Update temporarily quiesces this owned supervisor while
+replacing a package, then restores or rolls back the same owned definition.
+Do not create a second hand-written login task for the same profile.
 
-```text
-Program: C:\path\to\google-tools-mcp.cmd
-Arguments: serve
-```
-
-### macOS LaunchAgent
-
-Use a per-user plist in `~/Library/LaunchAgents` with `RunAtLoad` and
-`KeepAlive` enabled. Its `ProgramArguments` are the absolute Node executable,
-the installed `dist/index.js`, and `serve`.
-
-### Linux systemd user service
-
-```ini
-[Unit]
-Description=google-tools-mcp shared HTTP service
-After=network.target
-
-[Service]
-Type=simple
-ExecStart=/absolute/path/to/google-tools-mcp serve
-Restart=on-failure
-Environment=GOOGLE_MCP_PORT=3939
-
-[Install]
-WantedBy=default.target
-```
-
-Then run `systemctl --user enable --now google-tools-mcp.service`.
+The public lifecycle dispatcher must call `startSupervisedHttpService`,
+`stopSupervisedHttpService`, and `restartSupervisedHttpService` from
+`dist/httpLifecycle.js`. Those helpers resume or quiesce the installed manager
+under the lifecycle lock, so Task Scheduler and LaunchAgent KeepAlive do not
+immediately relaunch a service after `stop`. Setup and update use the lower
+level held-lock operations inside their own transactions.
 
 ## Recovery and token rotation
 

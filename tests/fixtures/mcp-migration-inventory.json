@@ -94,7 +94,25 @@
         "file": "dist/requestContext.js"
       },
       {
+        "file": "dist/service/probeCandidate.js"
+      },
+      {
+        "file": "dist/service/setupManifest.js"
+      },
+      {
+        "file": "dist/service/supervisedEntry.js"
+      },
+      {
+        "file": "dist/service/supervisor.js"
+      },
+      {
         "file": "dist/setup.js"
+      },
+      {
+        "file": "dist/setupCommand.js"
+      },
+      {
+        "file": "dist/setupCore.js"
       },
       {
         "file": "dist/setupInspect.js"
@@ -550,6 +568,12 @@
         "file": "dist/updateCheck.js"
       },
       {
+        "file": "dist/updateCommand.js"
+      },
+      {
+        "file": "dist/updateCore.js"
+      },
+      {
         "file": "dist/workspace.js"
       }
     ],
@@ -687,6 +711,9 @@
         "file": "tests/httpOperations.test.js"
       },
       {
+        "file": "tests/httpServiceLock.test.js"
+      },
+      {
         "file": "tests/httpState.test.js"
       },
       {
@@ -762,6 +789,9 @@
         "file": "tests/packageScripts.test.js"
       },
       {
+        "file": "tests/probeCandidate.test.js"
+      },
+      {
         "file": "tests/publicErrorBoundary.test.js"
       },
       {
@@ -810,10 +840,19 @@
         "file": "tests/requestScopedTrackerIsolation.test.js"
       },
       {
+        "file": "tests/serviceSupervisor.test.js"
+      },
+      {
         "file": "tests/setup.js"
       },
       {
         "file": "tests/setupApiCoverage.test.js"
+      },
+      {
+        "file": "tests/setupCommand.test.js"
+      },
+      {
+        "file": "tests/setupCoreRollback.test.js"
       },
       {
         "file": "tests/setupFastLaunch.test.js"
@@ -823,6 +862,9 @@
       },
       {
         "file": "tests/setupUpdateCommand.test.js"
+      },
+      {
+        "file": "tests/setupWizardCore.test.js"
       },
       {
         "file": "tests/shellSafeExecution.test.js"
@@ -843,7 +885,16 @@
         "file": "tests/types.test.js"
       },
       {
+        "file": "tests/updateCandidateProbe.test.js"
+      },
+      {
         "file": "tests/updateCheck.test.js"
+      },
+      {
+        "file": "tests/updateCommand.test.js"
+      },
+      {
+        "file": "tests/updateCore.test.js"
       },
       {
         "file": "tests/uploadFile.test.js"

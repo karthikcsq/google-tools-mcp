@@ -68,14 +68,14 @@ export function formatShellCommand(argv, platform = process.platform) {
  * Run `argv` with no shell involved. Resolves with stdout, rejects with an
  * Error carrying the child's stderr.
  * @param {string[]} argv command followed by its arguments
- * @param {{maxBuffer?: number, platform?: string, execFileImpl?: Function}} [options]
+ * @param {{maxBuffer?: number, platform?: string, env?: object, execFileImpl?: Function}} [options]
  */
-export function runArgv(argv, { maxBuffer, platform = process.platform, execFileImpl = execFile } = {}) {
+export function runArgv(argv, { maxBuffer, platform = process.platform, env = process.env, execFileImpl = execFile } = {}) {
     if (!Array.isArray(argv) || argv.length === 0 || typeof argv[0] !== 'string') {
         throw new TypeError('runArgv requires a non-empty argv array whose first element is the command.');
     }
     const [command, ...args] = argv.map(String);
-    const childOptions = { windowsHide: true, ...(maxBuffer ? { maxBuffer } : {}) };
+    const childOptions = { windowsHide: true, env, ...(maxBuffer ? { maxBuffer } : {}) };
     return new Promise((resolve, reject) => {
         const done = (error, stdout, stderr) => {
             if (!error) return resolve(String(stdout ?? ''));
@@ -89,7 +89,7 @@ export function runArgv(argv, { maxBuffer, platform = process.platform, execFile
         // need cmd for PATHEXT resolution and for npm's `.cmd` shims.
         if (platform === 'win32' && !/\.exe$/i.test(command)) {
             const line = [escapeWindowsCommand(command), ...args.map(escapeWindowsArgument)].join(' ');
-            execFileImpl(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${line}"`],
+            execFileImpl(env.ComSpec || process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${line}"`],
                 { ...childOptions, windowsVerbatimArguments: true }, done);
             return;
         }

@@ -9,6 +9,7 @@
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { formatShellCommand, runArgv, shellQuote } from './shellSafe.js';
 
 export const CODEX_MCP_PROTOCOL_VERSION = '2026-07-28';
@@ -37,7 +38,7 @@ export function launchDisplay(entry) {
 
 // The fields a google-tools-mcp registration is allowed to carry. Everything
 // else a client reports about itself is its own bookkeeping.
-const SUPPORTED_ENTRY_FIELDS = ['command', 'args', 'env', 'url', 'bearer_token_env_var', 'headers'];
+const SUPPORTED_ENTRY_FIELDS = ['command', 'args', 'env', 'url', 'bearer_token_env_var', 'headers', 'http_headers', 'http_headers_helper'];
 
 // Current Codex serializes both stdio and HTTP settings under a nested
 // `transport` object and surrounds it with its own metadata (`enabled`, startup
@@ -103,6 +104,49 @@ export function parseClientEntry(output) {
     }
     if (/not found|no.*server|does not exist/i.test(text)) return { status: 'missing', raw: text };
     return { status: 'unknown', raw: text };
+}
+
+export function codexConfigPath({ env = process.env, homedir = os.homedir } = {}) {
+    const home = String(env.CODEX_HOME || '').trim() || path.join(homedir(), '.codex');
+    return path.join(path.resolve(home), 'config.toml');
+}
+
+export function codexHttpHeadersHelperCommand({ tokenPath, nodePath = process.execPath, platform = process.platform } = {}) {
+    if (!path.isAbsolute(String(tokenPath || ''))) throw new TypeError('Codex HTTP header helper requires an absolute protected token path.');
+    const helperPath = fileURLToPath(new URL('./service/codexHttpHeadersHelper.js', import.meta.url));
+    return formatShellCommand([path.resolve(nodePath), helperPath, path.resolve(tokenPath)], platform);
+}
+
+function tomlString(value) { return JSON.stringify(String(value)); }
+
+/** Add or replace one key in the exact Codex MCP table created by its own CLI.
+ * The entry must already exist because `codex mcp add` ran first. Keeping this
+ * surgical avoids rewriting unrelated profiles, model settings, or MCP rows. */
+async function setCodexHttpHeadersHelper({ helperCommand, env, homedir, readFile = fs.readFile, writeFile = fs.writeFile, rename = fs.rename, unlink = fs.unlink, chmod = fs.chmod } = {}) {
+    const configPath = codexConfigPath({ env, homedir });
+    const source = await readFile(configPath, 'utf8');
+    const table = /^\[mcp_servers\.google\]\s*\r?$/m;
+    const match = table.exec(source);
+    if (!match) throw new Error('Codex did not create the google MCP configuration table.');
+    const tableStart = match.index + match[0].length;
+    const nextTable = /^\[/m;
+    nextTable.lastIndex = tableStart;
+    const remainder = source.slice(tableStart);
+    const next = nextTable.exec(remainder);
+    const tableEnd = next ? tableStart + next.index : source.length;
+    const body = source.slice(tableStart, tableEnd);
+    const helperLine = `http_headers_helper = ${tomlString(helperCommand)}`;
+    const replaced = /^\s*http_headers_helper\s*=.*(?:\r?\n|$)/m.test(body)
+        ? body.replace(/^\s*http_headers_helper\s*=.*(?:\r?\n|$)/m, `${helperLine}\n`)
+        : `${body.endsWith('\n') || !body ? body : `${body}\n`}${helperLine}\n`;
+    const content = `${source.slice(0, tableStart)}${replaced}${source.slice(tableEnd)}`;
+    const temporary = `${configPath}.google-tools-mcp-${process.pid}-${Date.now()}.tmp`;
+    try {
+        await writeFile(temporary, content, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+        await rename(temporary, configPath);
+        await chmod(configPath, 0o600).catch((error) => { if (process.platform !== 'win32') throw error; });
+        if (await readFile(configPath, 'utf8') !== content) throw new Error('Codex HTTP header-helper configuration did not persist.');
+    } finally { await unlink(temporary).catch(() => {}); }
 }
 
 function adapter(name, commands, run = defaultRun) {
@@ -171,9 +215,11 @@ async function inspectClaudeCodeUserEntry({ readFile, env, homedir }) {
     return { status: 'found', entry: normalized, raw: JSON.stringify(entry) };
 }
 
-export function createClientAdapters({ run = defaultRun, readFile = fs.readFile, env = process.env, homedir = os.homedir } = {}) {
-    return [
-        adapter('Codex', {
+export function createClientAdapters({
+    run = defaultRun, readFile = fs.readFile, env = process.env, homedir = os.homedir,
+    configureCodexHttpHeadersHelper = setCodexHttpHeadersHelper,
+} = {}) {
+    const codex = adapter('Codex', {
             version: ['codex', '--version'],
             get: ['codex', 'mcp', 'get', 'google', '--json'],
             remove: ['codex', 'mcp', 'remove', 'google'],
@@ -184,7 +230,27 @@ export function createClientAdapters({ run = defaultRun, readFile = fs.readFile,
                 : ['codex', 'mcp', 'add', 'google',
                     ...Object.entries(entry.env || {}).flatMap(([key, value]) => ['--env', `${key}=${value}`]),
                     '--', entry.command, ...(entry.args || [])],
-        }, run),
+        }, run);
+    const codexAdd = codex.add;
+    const codexRemove = codex.remove;
+    codex.add = async (entry) => {
+        await codexAdd(entry);
+        if (entry.http_headers_helper) {
+            try {
+                await configureCodexHttpHeadersHelper({ helperCommand: entry.http_headers_helper, env, homedir, readFile });
+            } catch (error) {
+                // `codex mcp add` creates a URL-only entry before the helper
+                // can be recorded. Do not leave that unauthenticated entry in
+                // place if the private-file configuration write fails. A
+                // replacement is restored by reconcileClientEntry after this
+                // compensation, while a fresh registration remains absent.
+                await codexRemove().catch(() => {});
+                throw error;
+            }
+        }
+    };
+    return [
+        codex,
         adapter('Claude Code', {
             version: ['claude', '--version'],
             // Display only: what a human runs to look. Inspection itself reads
@@ -202,14 +268,14 @@ export function createClientAdapters({ run = defaultRun, readFile = fs.readFile,
     ];
 }
 
-export function buildClientEntry(clientName, { transport = 'stdio', launch, url, token, noAuth = false } = {}) {
+export function buildClientEntry(clientName, { transport = 'stdio', launch, url, token, tokenPath, noAuth = false } = {}) {
     if (transport === 'http') {
         if (!url) throw new TypeError('HTTP client registration requires a URL.');
         // GOOGLE_MCP_HTTP_NO_AUTH=1 is a supported loopback mode. There is no
         // authentication value for a client to carry, so requiring one would
         // make a valid running configuration impossible to converge on.
         if (clientName === 'Codex') {
-            return noAuth ? { url } : { url, bearer_token_env_var: CODEX_HTTP_TOKEN_ENV_VAR };
+            return noAuth ? { url } : { url, http_headers_helper: codexHttpHeadersHelperCommand({ tokenPath }) };
         }
         if (clientName === 'Claude Code') {
             if (noAuth) return { type: 'http', url };
@@ -252,19 +318,6 @@ export async function reconcileClientEntry(adapter, desired, { confirm = async (
     const current = await adapter.get();
     if (current.status === 'unknown') return { ok: false, status: 'unknown', current, manualCommand: adapter.getCommand || 'Re-run setup after the client entry can be inspected.' };
     if (current.status === 'found' && entriesEqual(current.entry, desired)) return { ok: true, status: 'unchanged', current };
-    // Codex can name a bearer-token environment variable in its registration
-    // but cannot store the value, so an authenticated HTTP setup needs one
-    // manual step. With authentication disabled there is no value to place, and
-    // the URL-only entry is added like any other.
-    if (adapter.name === 'Codex' && desired.url && !noAuth) {
-        const registration = [
-            ...(current.status === 'found' ? [adapter.removeCommand] : []),
-            adapter.addCommand(desired, { redact: true }),
-        ].join('\n');
-        return { ok: false, status: 'unsupported-http-auth', current,
-            explanation: 'Codex HTTP registrations can name a bearer-token environment variable, but cannot store that variable value in the registration.',
-            manualCommand: `${codexTokenEnvironmentCommand({ tokenPath })}\n${registration}` };
-    }
     if (current.status === 'missing') {
         if (!await confirm({ action: 'add', adapter, desired })) return { ok: false, status: 'declined', manualCommand: adapter.addCommand(desired, { redact: true }) };
         try { await adapter.add(desired); return { ok: true, status: 'added' }; }

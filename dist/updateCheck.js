@@ -40,12 +40,60 @@ export function stateFilePath(configDir) {
     return path.join(configDir, STATE_FILE_NAME);
 }
 
-// Compares two `major.minor.patch`-style version strings. Anything after a
-// `-` or `+` (pre-release/build metadata) is ignored, since the registry's
-// `dist-tags.latest` for this package is always a plain release version.
-// Missing/non-numeric segments are treated as 0. Returns 1 if a > b, -1 if
-// a < b, 0 if equal or unparseable.
+// Strict SemVer is used when both inputs are valid.  The update command also
+// exports this validator so an explicit --version cannot accidentally be a
+// dist-tag, range, or partial version.  The legacy numeric fallback remains
+// for the read-only notice path, which historically tolerated values such as
+// `1` from old package metadata.
+const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|[0-9A-Za-z-]+)(?:\.(?:0|[1-9]\d*|[0-9A-Za-z-]+))*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+
+export function parseSemver(value) {
+    const match = String(value ?? '').match(SEMVER);
+    if (!match) return null;
+    return Object.freeze({
+        major: Number(match[1]),
+        minor: Number(match[2]),
+        patch: Number(match[3]),
+        prerelease: match[4] ? match[4].split('.') : [],
+    });
+}
+
+export function isValidSemver(value) {
+    return parseSemver(value) !== null;
+}
+
+function comparePrerelease(a, b) {
+    if (!a.length && !b.length) return 0;
+    if (!a.length) return 1;
+    if (!b.length) return -1;
+    const length = Math.max(a.length, b.length);
+    for (let index = 0; index < length; index += 1) {
+        if (index >= a.length) return -1;
+        if (index >= b.length) return 1;
+        const left = a[index];
+        const right = b[index];
+        if (left === right) continue;
+        const leftNumeric = /^\d+$/.test(left);
+        const rightNumeric = /^\d+$/.test(right);
+        if (leftNumeric && rightNumeric) return Number(left) > Number(right) ? 1 : -1;
+        if (leftNumeric) return -1;
+        if (rightNumeric) return 1;
+        return left > right ? 1 : -1;
+    }
+    return 0;
+}
+
+// Returns 1 if a > b, -1 if a < b, and 0 if equal.  Valid SemVer values
+// correctly order prereleases (rc.2 > rc.1 and a final release > its rc).
 export function compareVersions(a, b) {
+    const strictA = parseSemver(a);
+    const strictB = parseSemver(b);
+    if (strictA && strictB) {
+        for (const part of ['major', 'minor', 'patch']) {
+            if (strictA[part] !== strictB[part]) return strictA[part] > strictB[part] ? 1 : -1;
+        }
+        return comparePrerelease(strictA.prerelease, strictB.prerelease);
+    }
     const parse = (v) => String(v ?? '').split(/[-+]/)[0].split('.').map((n) => parseInt(n, 10));
     const pa = parse(a);
     const pb = parse(b);

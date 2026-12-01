@@ -146,15 +146,17 @@ describe('setup client reconciliation', () => {
         );
     });
 
-    it('generates the native and different Claude Code and Codex HTTP shapes', () => {
+    it('generates the native Claude Code shape and a private-file helper for Codex HTTP', () => {
         const url = 'http://127.0.0.1:3939/mcp';
         const token = 'private-token';
+        const tokenPath = path.join(os.tmpdir(), 'google-tools-mcp-config', 'http-token');
         const [codex, claude] = createClientAdapters({ run: async () => '' });
-        const codexEntry = buildClientEntry('Codex', { transport: 'http', url, token });
+        const codexEntry = buildClientEntry('Codex', { transport: 'http', url, tokenPath });
         const claudeEntry = buildClientEntry('Claude Code', { transport: 'http', url, token });
-        expect(codexEntry).toEqual({ url, bearer_token_env_var: 'GOOGLE_MCP_HTTP_TOKEN' });
+        expect(codexEntry).toEqual(expect.objectContaining({ url, http_headers_helper: expect.stringContaining(tokenPath) }));
+        expect(codexEntry.http_headers_helper).not.toContain(token);
         expect(codex.addCommand(codexEntry)).toBe(
-            `codex mcp add google --url ${url} --bearer-token-env-var GOOGLE_MCP_HTTP_TOKEN`,
+            `codex mcp add google --url ${url}`,
         );
         expect(claudeEntry).toEqual({ type: 'http', url, headers: { Authorization: `Bearer ${token}` } });
         expect(claude.addCommand(claudeEntry)).toContain('--transport http');
@@ -248,29 +250,12 @@ describe('setup client reconciliation', () => {
         expect(client.calls).toEqual([]);
     });
 
-    it('refuses unsupported Codex HTTP auth without printing the bearer token', async () => {
-        const [codex] = createClientAdapters({ run: async () => '' });
-        const tokenPath = path.join(os.tmpdir(), 'google-tools-mcp-config', 'http-token');
-        const result = await reconcileClientEntry({ ...codex, get: async () => ({ status: 'missing' }) },
-            { url: 'http://127.0.0.1:3939/mcp', bearer_token_env_var: 'GOOGLE_MCP_HTTP_TOKEN' }, { tokenPath });
-        expect(result).toMatchObject({ ok: false, status: 'unsupported-http-auth' });
-        expect(result.manualCommand).toContain('GOOGLE_MCP_HTTP_TOKEN');
-        // Issue #83: the persisted token is stored privately and never printed.
-        // The instruction names the file it lives in instead.
-        expect(result.manualCommand).toContain(tokenPath);
-        expect(result.manualCommand).not.toContain(' --env ');
-    });
-
-    it('never renders the bearer token anywhere in the Codex completion instructions', async () => {
+    it('uses the helper path without ever rendering the bearer token', () => {
         const token = 'private-token-that-must-not-appear';
         const tokenPath = path.join(os.tmpdir(), 'google-tools-mcp-config', 'http-token');
-        const [codex] = createClientAdapters({ run: async () => '' });
-        const desiredHttp = { url: 'http://127.0.0.1:3939/mcp', bearer_token_env_var: 'GOOGLE_MCP_HTTP_TOKEN' };
-        for (const current of [{ status: 'missing' }, { status: 'found', entry: { url: 'http://127.0.0.1:9999/mcp' } }]) {
-            const result = await reconcileClientEntry({ ...codex, get: async () => current }, desiredHttp, { tokenPath });
-            expect(result.manualCommand).not.toContain(token);
-            expect(result.manualCommand.split('\n')[0]).toMatch(/^(export GOOGLE_MCP_HTTP_TOKEN=|setx GOOGLE_MCP_HTTP_TOKEN )/);
-        }
+        const desiredHttp = buildClientEntry('Codex', { transport: 'http', url: 'http://127.0.0.1:3939/mcp', tokenPath });
+        expect(desiredHttp.http_headers_helper).toContain(tokenPath);
+        expect(desiredHttp.http_headers_helper).not.toContain(token);
         for (const platform of ['linux', 'darwin', 'win32']) {
             expect(codexTokenEnvironmentCommand({ tokenPath, platform })).toContain(tokenPath);
             expect(codexTokenEnvironmentCommand({ tokenPath, platform })).not.toContain(token);
@@ -332,15 +317,17 @@ describe('setup client reconciliation', () => {
         expect(entriesEqual(parsedStdio.entry, desiredStdio)).toBe(true);
 
         const url = 'http://127.0.0.1:3939/mcp';
+        const tokenPath = path.join(os.tmpdir(), 'google-tools-mcp-config', 'http-token');
+        const desiredHttp = buildClientEntry('Codex', { transport: 'http', url, tokenPath });
         const httpJson = JSON.stringify({
             name: 'google',
             enabled: true,
-            transport: { type: 'streamable_http', url, bearer_token_env_var: 'GOOGLE_MCP_HTTP_TOKEN', http_headers: null },
+            transport: { type: 'streamable_http', url, http_headers_helper: desiredHttp.http_headers_helper },
             startup_timeout_sec: 10,
         });
         const parsedHttp = parseClientEntry(httpJson);
-        expect(parsedHttp.entry).toEqual({ url, bearer_token_env_var: 'GOOGLE_MCP_HTTP_TOKEN' });
-        expect(entriesEqual(parsedHttp.entry, buildClientEntry('Codex', { transport: 'http', url, token: 'irrelevant' }))).toBe(true);
+        expect(parsedHttp.entry).toEqual(desiredHttp);
+        expect(entriesEqual(parsedHttp.entry, desiredHttp)).toBe(true);
 
         // End to end through the adapter: setup converges instead of offering
         // to remove and re-add a correct entry on every run.
@@ -360,15 +347,21 @@ describe('setup client reconciliation', () => {
 
     it('executes client commands as argv, never as a shell string', async () => {
         const calls = [];
-        const [codex, claude] = createClientAdapters({ run: async (argv) => { calls.push(argv); return ''; } });
+        const configuredHelpers = [];
+        const [codex, claude] = createClientAdapters({
+            run: async (argv) => { calls.push(argv); return ''; },
+            configureCodexHttpHeadersHelper: async (options) => { configuredHelpers.push(options.helperCommand); },
+        });
         // An endpoint validEndpoint() allows, and an install path carrying shell
         // metacharacters: both must survive as single literal argv elements.
         const url = 'http://127.0.0.1:3939/mcp;id;:';
         const launch = { command: '/opt/my $tools & co/bin/node', args: ['/opt/my $tools & co/dist/index.js'] };
 
-        await codex.add(buildClientEntry('Codex', { transport: 'http', url, token: 't' }));
-        expect(calls.at(-1)).toEqual(['codex', 'mcp', 'add', 'google', '--url', url, '--bearer-token-env-var', 'GOOGLE_MCP_HTTP_TOKEN']);
+        const tokenPath = path.join(os.tmpdir(), 'google-tools-mcp-config', 'http-token');
+        await codex.add(buildClientEntry('Codex', { transport: 'http', url, tokenPath }));
+        expect(calls.at(-1)).toEqual(['codex', 'mcp', 'add', 'google', '--url', url]);
         expect(calls.at(-1).filter(value => value === url)).toHaveLength(1);
+        expect(configuredHelpers).toEqual([expect.stringContaining(tokenPath)]);
 
         await codex.add(buildClientEntry('Codex', { transport: 'stdio', launch }));
         expect(calls.at(-1)).toEqual(['codex', 'mcp', 'add', 'google', '--env', 'CODEX_MCP_PROTOCOL_VERSION=2026-07-28', '--', launch.command, launch.args[0]]);
@@ -382,25 +375,25 @@ describe('setup client reconciliation', () => {
         // Nothing anywhere is a joined command string.
         expect(calls.every(argv => Array.isArray(argv) && argv.every(value => typeof value === 'string'))).toBe(true);
         // The display rendering quotes what a shell would otherwise split.
-        const display = codex.addCommand(buildClientEntry('Codex', { transport: 'http', url, token: 't' }));
+        const display = codex.addCommand(buildClientEntry('Codex', { transport: 'http', url, tokenPath }));
         expect(display).toContain(shellQuote(url));
-        expect(display).not.toBe(`codex mcp add google --url ${url} --bearer-token-env-var GOOGLE_MCP_HTTP_TOKEN`);
+        expect(display).toBe(`codex mcp add google --url ${shellQuote(url)}`);
     });
 
-    it('accepts an already-correct Codex HTTP registration and gives state-specific manual commands otherwise', async () => {
-        const desiredHttp = { url: 'http://127.0.0.1:3939/mcp', bearer_token_env_var: 'GOOGLE_MCP_HTTP_TOKEN' };
+    it('accepts an already-correct Codex HTTP registration and gives safe commands otherwise', async () => {
+        const tokenPath = path.join(os.tmpdir(), 'google-tools-mcp-config', 'http-token');
+        const desiredHttp = buildClientEntry('Codex', { transport: 'http', url: 'http://127.0.0.1:3939/mcp', tokenPath });
         const [base] = createClientAdapters({ run: async () => '' });
         await expect(reconcileClientEntry({ ...base, get: async () => ({ status: 'found', entry: desiredHttp }) }, desiredHttp,
-            { token: 'private-token' })).resolves.toMatchObject({ ok: true, status: 'unchanged' });
+            { tokenPath })).resolves.toMatchObject({ ok: true, status: 'unchanged' });
 
         const differing = await reconcileClientEntry({ ...base, get: async () => ({ status: 'found', entry: { url: 'http://127.0.0.1:9999/mcp' } }) }, desiredHttp,
-            { token: 'private-token' });
-        expect(differing.explanation).toMatch(/cannot store.*value/i);
+            { tokenPath });
         expect(differing.manualCommand).toContain(base.removeCommand);
         expect(differing.manualCommand.indexOf(base.removeCommand)).toBeLessThan(differing.manualCommand.indexOf('codex mcp add'));
 
         const missing = await reconcileClientEntry({ ...base, get: async () => ({ status: 'missing' }) }, desiredHttp,
-            { token: 'private-token' });
+            { tokenPath });
         expect(missing.manualCommand).not.toContain(base.removeCommand);
     });
 

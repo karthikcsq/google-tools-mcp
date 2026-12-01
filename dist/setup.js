@@ -543,8 +543,9 @@ export async function runFirstInstallSetup() {
         ) + chalk.cyan(UPDATE_COMMAND) + chalk.dim(' to update, or re-run this wizard.'));
     }
 
-    const transport = await configureTransport(launch);
-    const registered = await registerClients(launch, transport);
+    const provisioned = await provisionWizardSetup(launch);
+    const transport = { transport: provisioned.transport, url: provisioned.service?.url };
+    const registered = { detected: provisioned.clients.length > 0 };
 
     if (!registered.detected) {
         const jsonSnippet = transport.transport === 'stdio'
@@ -733,6 +734,36 @@ export async function configureTransport(launch, {
         tokenSource: tokenInfo.source, serviceStatus: service.status });
 }
 
+// The wizard chooses a transport then delegates every mutable service/client
+// step to setupCore. This keeps interactive setup on the same preflight and
+// rollback transaction as --no-prompt setup.
+export async function selectSetupTransport({ select = p.select, isCancel = p.isCancel } = {}) {
+    const answer = await select({
+        message: 'How should MCP clients connect?',
+        options: [
+            { value: 'stdio', label: 'One process per client', hint: 'simpler, current default' },
+            { value: 'http', label: 'One shared loopback server', hint: 'faster startup, supervised lifecycle' },
+        ],
+        initialValue: 'stdio',
+    });
+    if (isCancel(answer)) cancelled();
+    return answer;
+}
+
+export async function provisionWizardSetup(launch, {
+    ui = p, configDir = getConfigDir(), profile = process.env.GOOGLE_MCP_PROFILE || 'default', runSetupCoreImpl,
+} = {}) {
+    const transport = await selectSetupTransport({ select: ui.select || p.select, isCancel: ui.isCancel || p.isCancel });
+    const approved = await (ui.confirm || p.confirm)({
+        message: `Apply the ${transport === 'http' ? 'shared HTTP service and ' : ''}managed MCP configuration now?`,
+        initialValue: true,
+    });
+    if ((ui.isCancel || p.isCancel)(approved)) cancelled();
+    if (!approved) throw new Error('Setup configuration was not applied.');
+    const runCore = runSetupCoreImpl || (await import('./setupCore.js')).runSetupCore;
+    return runCore({ configDir, profile, env: process.env, transport, launch, repair: true });
+}
+
 export async function registerClients(launch, transport = { transport: 'stdio' }, {
     adapters = createClientAdapters(),
     ui = p,
@@ -788,6 +819,7 @@ export async function runSetup({
     existingLaunchTargetImpl = existingLaunchTarget,
     configureTransportImpl = configureTransport,
     registerClientsImpl = registerClients,
+    runSetupCoreImpl,
     runAuthFlowImpl = async () => (await import('./auth.js')).runAuthFlow(),
     ui = p,
     clear = () => console.clear(),
@@ -822,7 +854,13 @@ export async function runSetup({
     } else {
         ui.log.success('Existing global launch target is valid. Skipping npm install.');
     }
-    const transport = await configureTransportImpl(launch);
-    await registerClientsImpl(launch, transport, { ui });
+    // Tests and legacy embedding callers can still inject the previous two
+    // seams. The actual wizard always uses the common setup transaction.
+    if (configureTransportImpl !== configureTransport || registerClientsImpl !== registerClients) {
+        const transport = await configureTransportImpl(launch);
+        await registerClientsImpl(launch, transport, { ui });
+    } else {
+        await provisionWizardSetup(launch, { ui, runSetupCoreImpl });
+    }
     ui.outro(chalk.green.bold('Setup complete!') + chalk.dim(' Existing configuration was preserved or repaired.'));
 }

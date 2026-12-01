@@ -16,6 +16,7 @@ const projectRootDir = path.resolve(path.dirname(__filename), '..');
 // profiles after another consumer has already selected its paths.
 const xdgConfigHome = process.env.XDG_CONFIG_HOME;
 const configuredProfile = process.env.GOOGLE_MCP_PROFILE;
+const configuredConfigDir = process.env.GOOGLE_MCP_CONFIG_DIR;
 const configBaseDir = path.join(xdgConfigHome || path.join(os.homedir(), '.config'), 'google-tools-mcp');
 
 // GOOGLE_MCP_PROFILE selects a subdirectory of configBaseDir -- it is a
@@ -44,7 +45,20 @@ function validateProfile(rawProfile) {
 }
 
 const validatedProfile = validateProfile(configuredProfile);
-const configDir = validatedProfile ? path.join(configBaseDir, validatedProfile) : configBaseDir;
+function validateConfigDir(rawConfigDir) {
+    if (rawConfigDir === undefined) return undefined;
+    const candidate = String(rawConfigDir).trim();
+    if (!candidate || !path.isAbsolute(candidate)) {
+        throw new Error('GOOGLE_MCP_CONFIG_DIR must be an absolute path when supplied.');
+    }
+    return path.resolve(candidate);
+}
+
+// The command layer resolves --config-dir before importing the runtime. The
+// supervised service receives the same explicit directory, keeping its
+// OAuth/token/state files with the setup operation that provisioned them.
+const directConfigDir = validateConfigDir(configuredConfigDir);
+const configDir = directConfigDir || (validatedProfile ? path.join(configBaseDir, validatedProfile) : configBaseDir);
 const configFiles = [...new Set([
     path.join(configDir, '.env'),
     path.join(process.cwd(), '.env'),
@@ -98,6 +112,7 @@ function warn(message) {
 // user config directory or the real process environment, never from cwd or
 // package-root config files.
 const RESTRICTED_CONFIG_KEYS = new Set([
+    'GOOGLE_MCP_CONFIG_DIR',
     'GOOGLE_MCP_TRANSPORT',
     'GOOGLE_MCP_HTTP_NO_AUTH',
     'GOOGLE_MCP_HTTP_HOST',

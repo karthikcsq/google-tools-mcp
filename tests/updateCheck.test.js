@@ -11,6 +11,7 @@ import path from 'path';
 import {
     stateFilePath,
     compareVersions,
+    isValidSemver,
     isNewerVersion,
     shouldCheckNow,
     fetchLatestVersion,
@@ -46,14 +47,27 @@ describe('compareVersions', () => {
         expect(compareVersions('2.0.0', '1.9.9')).toBe(1);
     });
 
-    it('ignores pre-release/build suffixes', () => {
-        expect(compareVersions('1.2.12-beta.1', '1.2.12')).toBe(0);
+    it('orders pre-release versions and ignores build metadata', () => {
+        expect(compareVersions('1.2.12-beta.1', '1.2.12')).toBe(-1);
+        expect(compareVersions('1.2.12-rc.2', '1.2.12-rc.1')).toBe(1);
+        expect(compareVersions('1.2.12', '1.2.12-rc.2')).toBe(1);
         expect(compareVersions('1.2.12+build5', '1.2.12')).toBe(0);
     });
 
     it('treats missing/unparseable segments as 0 instead of throwing', () => {
         expect(() => compareVersions('garbage', '1.0.0')).not.toThrow();
         expect(compareVersions('1', '1.0.0')).toBe(0);
+    });
+});
+
+describe('isValidSemver', () => {
+    it('accepts only full SemVer versions for explicit managed updates', () => {
+        expect(isValidSemver('4.0.0')).toBe(true);
+        expect(isValidSemver('4.0.0-rc.2+build.7')).toBe(true);
+        expect(isValidSemver('latest')).toBe(false);
+        expect(isValidSemver('4')).toBe(false);
+        expect(isValidSemver('4.0')).toBe(false);
+        expect(isValidSemver('^4.0.0')).toBe(false);
     });
 });
 
