@@ -15,7 +15,7 @@ import { logger } from './logger.js';
 import { getConfigDir, loadConfigFiles } from './config.js';
 import { openBrowser as openBrowserSafely } from './shellSafe.js';
 
-import { SCOPES, SERVICE_SCOPES } from './authScopes.js';
+import { SCOPES, SERVICE_SCOPES, requestedScopes } from './authScopes.js';
 import { publicError } from './errors.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -398,7 +398,7 @@ export async function runAuthFlow(service) {
     if (service === undefined) return authenticate(SCOPES);
     const saved = await loadSavedCredentialsIfExist();
     const granted = saved?.credentials.scopes ?? [];
-    const requested = service === 'sheets' ? [...SERVICE_SCOPES.sheets, ...SERVICE_SCOPES.drive] : SERVICE_SCOPES[service];
+    const requested = requestedScopes(service);
     const missing = requested.filter(scope => !granted.includes(scope));
     // A fully granted service may still need a new token after revocation.
     return authenticate(missing.length ? missing : requested, service);

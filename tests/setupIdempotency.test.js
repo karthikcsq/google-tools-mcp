@@ -433,13 +433,14 @@ describe('setup client reconciliation', () => {
         };
         const client = { ...adapter({ command: 'old-node', args: ['server.js'] }), name: 'Fake', detect: async () => true };
         await expect(runSetup({
-            checkCredentialsImpl: async () => ({ configured: true }), inspectTokenImpl: async () => ({ status: 'valid' }),
+            checkCredentialsImpl: async () => ({ configured: true }), inspectTokenImpl: async () => ({ status: 'valid', missingScopes: ['https://www.googleapis.com/auth/calendar'] }),
             existingLaunchTargetImpl: async () => desired, configureTransportImpl: async () => ({ transport: 'stdio' }),
             registerClientsImpl: (launch, transport, options) => registerClients(launch, transport, { ...options, adapters: [client] }),
             ui, clear: () => {},
         })).rejects.toThrow(/declined/);
         const output = messages.join('\n');
         expect(output).toMatch(/left unconfigured.*Setup is incomplete/i);
+        expect(output).toContain('auth --service calendar');
         expect(output).toContain('fake remove');
         expect(output).toContain(`fake add ${JSON.stringify(desired)}`);
         expect(output).not.toContain('Setup complete');

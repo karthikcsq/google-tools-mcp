@@ -7,7 +7,7 @@ import * as path from 'path';
 import * as os from 'os';
 import { exec, execSync } from 'child_process';
 import { fileURLToPath } from 'url';
-import { guardMethods } from './authScopes.js';
+import { guardMethods, SERVICE_SCOPES } from './authScopes.js';
 import { serviceusage } from '@googleapis/serviceusage';
 import { getConfigDir } from './config.js';
 import { buildClientEntry, createClientAdapters, reconcileClientEntry } from './clientAdapters.js';
@@ -806,7 +806,7 @@ export async function runSetup({
     ui.log.message(usesServiceAccount
         ? `Service account credentials are configured and valid${credentials.serviceAccount?.impersonateUser ? ` (impersonating ${credentials.serviceAccount.impersonateUser})` : ''}. Skipping project setup and OAuth.${reauth ? ' --reauth does not apply to service-account authentication.' : ''}`
         : token.status === 'valid' && !reauth
-            ? token.missingScopes?.length ? 'Partial Google authorization. Missing permissions: ' + token.missingScopes.join(', ') : 'Existing OAuth credentials and token are valid. Skipping project setup and OAuth.'
+            ? token.missingScopes?.length ? 'Partial Google authorization. To add access, run: ' + Object.keys(SERVICE_SCOPES).filter(key => SERVICE_SCOPES[key].some(scope => token.missingScopes.includes(scope))).map(key => 'npx google-tools-mcp auth --service ' + key).join(', ') : 'Existing OAuth credentials and token are valid. Skipping project setup and OAuth.'
             : `Existing credentials found; token is ${token.status}${reauth ? ' and --reauth was requested' : ''}.`);
     if (!usesServiceAccount && (reauth || token.status !== 'valid')) {
         ui.log.step('Authenticate with Google');

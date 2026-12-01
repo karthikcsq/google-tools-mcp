@@ -185,6 +185,13 @@ describe('auth.js interactive OAuth consent flow (issue #115)', () => {
         expect(oauth2Instances).toHaveLength(0);
     });
 
+    it('leaves the saved token untouched when refresh only reorders scopes', async () => {
+        readFileImpl = async () => JSON.stringify({ refresh_token: 'RT', scopes: ['a', 'b'] });
+        refreshAccessTokenImpl = async () => ({ credentials: { scope: 'b a' } });
+        await authModule.authorize();
+        expect(writeFileCalls).toHaveLength(0);
+    });
+
     it('retains a revoked token without starting consent', async () => {
         readFileImpl = async () => JSON.stringify({ refresh_token: 'RT' });
         refreshAccessTokenImpl = async () => { throw new Error('invalid_grant'); };

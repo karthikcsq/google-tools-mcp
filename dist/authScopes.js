@@ -6,6 +6,7 @@ const names = {
     drive: ['drive'],
     sheets: ['spreadsheets'],
     script: ['script.external_request'],
+    'gmail-delete': ['https://mail.google.com/'],
     gmail: ['gmail.modify', 'gmail.compose', 'gmail.send', 'gmail.settings.basic', 'gmail.settings.sharing'],
     calendar: ['calendar'],
     forms: ['forms.body', 'forms.body.readonly', 'forms.responses.readonly'],
@@ -15,8 +16,14 @@ const names = {
 };
 
 export const SERVICE_SCOPES = Object.fromEntries(Object.entries(names).map(([service, scopes]) =>
-    [service, scopes.map(scope => 'https://www.googleapis.com/auth/' + scope)]));
-export const SCOPES = Object.values(SERVICE_SCOPES).flat();
+    [service, scopes.map(scope => scope.startsWith('https://') ? scope : 'https://www.googleapis.com/auth/' + scope)]));
+const dependencies = { docs: ['drive'], slides: ['drive'], sheets: ['drive'], script: ['docs'] };
+
+export function requestedScopes(service) {
+    return [...SERVICE_SCOPES[service], ...(dependencies[service] ?? []).flatMap(key => SERVICE_SCOPES[key])];
+}
+
+export const SCOPES = Object.entries(SERVICE_SCOPES).filter(([name]) => name !== 'gmail-delete').flatMap(([, scopes]) => scopes);
 const missingScopes = new WeakMap();
 export const getMissingScope = error => missingScopes.get(error);
 
@@ -25,7 +32,15 @@ export function checkServiceScope(client, service, accepted = SERVICE_SCOPES[ser
     // Older credentials may have no scope record. Google enforces those grants.
     if (!Array.isArray(granted)) return;
     if (accepted.some(scope => granted.includes(scope))) return;
-    const command = 'npx google-tools-mcp auth --service ' + service;
+    let target = service;
+    if (!requestedScopes(service).some(scope => accepted.includes(scope)) && service === 'gmail'
+        && SERVICE_SCOPES['gmail-delete'].some(scope => accepted.includes(scope))) target = 'gmail-delete';
+    if (!requestedScopes(target).some(scope => accepted.includes(scope))) {
+        const error = publicError('This operation requires a Google permission outside the supported ' + service + ' consent request.');
+        missingScopes.set(error, Object.freeze({ code: 'UNSUPPORTED_SCOPE', service }));
+        throw error;
+    }
+    const command = 'npx google-tools-mcp auth --service ' + target;
     const error = publicError('Google access is missing for ' + service + '. Run ' + command + ' in a terminal.');
     missingScopes.set(error, Object.freeze({ code: 'MISSING_SCOPE', service, command }));
     throw error;

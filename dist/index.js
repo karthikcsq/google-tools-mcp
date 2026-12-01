@@ -105,7 +105,7 @@ if (subcommand === '--help' || subcommand === '-h' || subcommand === 'help') {
         'Usage: google-tools-mcp [command]',
         '',
         '  (no command)     Start the stdio MCP server',
-        '  auth [--service SERVICE]  Authorize docs, drive, sheets, script, gmail, calendar, forms, slides, tasks, or serviceusage',
+        '  auth [--service SERVICE]  Authorize docs, drive, sheets, script, gmail, gmail-delete (permanent deletion), calendar, forms, slides, tasks, or serviceusage',
         '  setup [--reauth] Configure credentials and MCP clients',
         '  doctor [--json]  Inspect credentials, clients, and shared HTTP health',
         '  serve            Run the managed shared HTTP service in the foreground',
