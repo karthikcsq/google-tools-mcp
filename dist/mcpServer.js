@@ -8,7 +8,7 @@ import { toNodeHandler } from '@modelcontextprotocol/node';
 import { hasUncertainLocalOutput, isRetrySafeReadTool, registerAllTools } from './tools/index.js';
 import { getArgumentShape, logger as defaultLogger, logToolCall } from './logger.js';
 import { checkHttpAuth, extractBearerToken, isOriginAllowed } from './httpAuth.js';
-import { classifyUpstreamError, getPublicErrorMessage, isPublicError, registerSecret, redactDiagnostic } from './errors.js';
+import { classifyUpstreamError, formatGoogleFailure, getRecoveryMessage, getPublicErrorMessage, isPublicError, registerSecret, redactDiagnostic } from './errors.js';
 import { createHttpRequestContext, createStdioConnectionContext, fingerprintCredential, runWithRequestContext, closeStdioConnection } from './requestContext.js';
 import { applyResultAnnotations, runWithResultAnnotations, shutdownReadHandleRuntime } from './handleRuntime.js';
 import { randomBytes } from 'node:crypto';
@@ -18,7 +18,7 @@ export const MCP_INSTRUCTIONS = 'Google Workspace tools for Drive, Docs, Sheets,
 const require = createRequire(import.meta.url);
 const DEFAULT_SERVER_INFO = Object.freeze({ name: 'google-tools-mcp', version: require('../package.json').version });
 const CACHE_HINT = Object.freeze({ ttlMs: 60_000, cacheScope: 'private' });
-const GENERIC_TOOL_FAILURE = 'The tool could not complete safely. Call troubleshoot for diagnostics.';
+const GENERIC_TOOL_FAILURE = 'The tool failed. Call troubleshoot for diagnostics.';
 // The draft schema's HEADER_MISMATCH (SEP-2243) code, confirmed against the
 // installed SDK's own emitter for every other header/body mismatch cell:
 // node_modules/@modelcontextprotocol/server/dist/src-CX2iR2pK.mjs
@@ -96,7 +96,7 @@ function toolFailure(error, toolName, logger, args) {
     // that can act on retryability.  Every field is fixed by errors.js; caught
     // upstream messages, paths, request URLs, and stacks stay server-side.
     return {
-        content: [{ type: 'text', text: failure.message }],
+        content: [{ type: 'text', text: [formatGoogleFailure(error, failure), redactDiagnostic(getRecoveryMessage(error) ?? '')].filter(Boolean).join('\n') }],
         structuredContent: { error: {
             code: failure.code,
             status: failure.status,
@@ -116,7 +116,7 @@ function classifyToolError(error, toolName, args) {
     }
     const failure = failureForTool(error, toolName, args);
     return {
-        outcome: 'error', errCode: failure.code, errMsg: failure.reason,
+        outcome: 'error', errCode: failure.code, errMsg: formatGoogleFailure(error, failure),
         errStatus: failure.status, retryable: failure.retryable,
     };
 }

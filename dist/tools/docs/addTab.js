@@ -89,9 +89,9 @@ export function register(server) {
                 if (isPublicError(error))
                     throw error;
                 if (error.code === 404)
-                    throw publicError(`Document not found (ID: ${args.documentId}).`);
+                    throw publicError(`Document not found (ID: ${args.documentId}).`, error);
                 if (error.code === 403)
-                    throw publicError(`Permission denied for document (ID: ${args.documentId}).`);
+                    throw publicError(`Permission denied for document (ID: ${args.documentId}).`, error);
 throw wrapOperationError('add document tab', error, { status: error?.code });
             }
         },

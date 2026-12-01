@@ -12,7 +12,7 @@ import { getTokenPath, SCOPES } from '../auth.js';
 import { getConfigDir, getLoadedConfigFiles, getConfigWarnings } from '../config.js';
 import { resetClients, withAuthRetry, getAuthClientIfReady } from '../clients.js';
 import { getLogFilePath, getStructuredLogFilePath, logger, readRecentToolCalls } from '../logger.js';
-import { classifyUpstreamError, findErrorCause, getPublicErrorCause, getPublicErrorMessage, publicError } from '../errors.js';
+import { classifyUpstreamError, describeGoogleFailure, findErrorCause, getPublicErrorMessage, publicError } from '../errors.js';
 import { drive as driveApi } from '@googleapis/drive';
 import { gmail as gmailApi } from '@googleapis/gmail';
 import { calendar as calendarApi } from '@googleapis/calendar';
@@ -196,7 +196,7 @@ function appendHintToError(error, toolName) {
     if (existingMsg.includes('`troubleshoot` tool')) return error;
     // Public errors are immutable by design. Preserve their explicit caller-safe
     // status while adding the established troubleshooting guidance.
-    if (publicMessage !== undefined) return publicError(existingMsg + ERROR_HINT, getPublicErrorCause(error));
+    if (publicMessage !== undefined) return publicError(existingMsg + ERROR_HINT, error);
     try {
         error.message = existingMsg + ERROR_HINT;
     } catch {
@@ -455,7 +455,7 @@ export async function registerAllTools(destination) {
                         : 'unknown';
                 } catch (err) {
                     report.auth.status = 'expired_or_revoked';
-                    report.auth.refreshError = err.message;
+                    report.auth.refreshError = describeGoogleFailure(err, 'Token refresh failed.');
                 }
             } else {
                 report.auth.status = report.auth.tokenFile === 'present' ? 'not_initialized' : 'missing';
@@ -469,7 +469,7 @@ export async function registerAllTools(destination) {
                     const res = await drive.about.get({ fields: 'user' });
                     report.services.drive = { status: 'ok', account: res.data.user?.emailAddress || 'unknown' };
                 } catch (err) {
-                    report.services.drive = { status: 'error', error: err.message };
+                    report.services.drive = { status: 'error', error: describeGoogleFailure(err, 'Service check failed.') };
                 }
 
                 // Gmail
@@ -478,7 +478,7 @@ export async function registerAllTools(destination) {
                     const res = await gmail.users.getProfile({ userId: 'me' });
                     report.services.gmail = { status: 'ok', email: res.data.emailAddress || 'unknown' };
                 } catch (err) {
-                    report.services.gmail = { status: 'error', error: err.message };
+                    report.services.gmail = { status: 'error', error: describeGoogleFailure(err, 'Service check failed.') };
                 }
 
                 // Calendar
@@ -487,7 +487,7 @@ export async function registerAllTools(destination) {
                     await calendar.calendarList.list({ maxResults: 1 });
                     report.services.calendar = { status: 'ok' };
                 } catch (err) {
-                    report.services.calendar = { status: 'error', error: err.message };
+                    report.services.calendar = { status: 'error', error: describeGoogleFailure(err, 'Service check failed.') };
                 }
 
                 // Forms — just check scope presence

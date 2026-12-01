@@ -1,4 +1,5 @@
 // Gmail Thread tools
+import { describeGoogleFailure } from '../../errors.js';
 import { z } from 'zod';
 import { UserError } from '../../errors.js';
 import { getGmailClient } from '../../clients.js';
@@ -147,7 +148,7 @@ export function register(server) {
                             applyThreadMessageFormatting(thread, params);
                             return thread;
                         } catch (e) {
-                            return { id, error: e.message || 'Failed to retrieve thread' };
+                            return { id, error: describeGoogleFailure(e, 'Failed to retrieve thread') };
                         }
                     })
                 );
@@ -194,7 +195,7 @@ export function register(server) {
                         applyThreadMessageFormatting(data, params);
                         return data;
                     } catch (error) {
-                        return { id, error: error.message || 'Failed to retrieve thread' };
+                        return { id, error: describeGoogleFailure(error, 'Failed to retrieve thread') };
                     }
                 })
             );
@@ -266,7 +267,7 @@ export function register(server) {
                         const { data } = await gmail.users.threads[fn]({ userId: 'me', id });
                         return data;
                     } catch (e) {
-                        return { id, error: e.message || `Failed to ${fn} thread` };
+                        return { id, error: describeGoogleFailure(e, `Failed to ${fn} thread`) };
                     }
                 })
             );

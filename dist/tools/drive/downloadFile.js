@@ -253,7 +253,7 @@ export function register(server) {
                 );
                 if (error.code === 404)
                     throw publicError(
-                        `File not found (ID: ${args.fileId}).`
+                        `File not found (ID: ${args.fileId}).`, error
                     );
                 if (error.code === 403)
                     throw publicError(

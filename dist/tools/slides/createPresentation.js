@@ -96,7 +96,7 @@ export function register(server) {
                 );
             } catch (error) {
                 log.error(`Error creating presentation: ${error.message || error}`);
-                if (error.code === 401) throw new UserError('Authentication failed. Try logging out and re-authenticating.');
+                if (error.code === 401) throw new UserError('Authentication failed. Try logging out and re-authenticating.', error);
                 throw wrapOperationError('create presentation', error, { status: error?.code });
             }
         },

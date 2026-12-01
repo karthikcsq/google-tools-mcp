@@ -110,8 +110,8 @@ export function register(server) {
             catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error(`Error listing headings for doc ${args.documentId}: ${error.message || error}`);
-                if (error?.code === 404) throw publicError(`Document not found (ID: ${args.documentId}). Check the ID.`);
-                if (error?.code === 403) throw publicError(`Permission denied for document (ID: ${args.documentId}).`);
+                if (error?.code === 404) throw publicError(`Document not found (ID: ${args.documentId}). Check the ID.`, error);
+                if (error?.code === 403) throw publicError(`Permission denied for document (ID: ${args.documentId}).`, error);
                 throw wrapOperationError('list document headings', error, { status: error?.code });
             }
         },

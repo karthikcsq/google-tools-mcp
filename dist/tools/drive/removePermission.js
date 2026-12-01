@@ -30,14 +30,14 @@ export function register(server) {
                 if (isPublicError(error)) throw error;
                 log.error(`Error removing permission: ${error.message || error}`);
                 if (error.code === 404)
-                    throw publicError(`Permission or file not found (fileId: ${args.fileId}, permissionId: ${args.permissionId}).`);
+                    throw publicError(`Permission or file not found (fileId: ${args.fileId}, permissionId: ${args.permissionId}).`, error);
                 if (error.code === 403)
-                    throw publicError('Permission denied. You need writer+ access (or be the owner) to modify sharing.');
+                    throw publicError('Permission denied. You need writer+ access (or be the owner) to modify sharing.', error);
                 // Validated upstream detail (e.g. "cannot remove the last
                 // organizer") stays caller-visible; the raw thrown text does not.
                 const detail = getApiErrorDetail(error);
                 if (!detail) throw wrapOperationError('remove Drive permission', error, { status: error?.code });
-                throw publicError(`Failed to remove permission: ${detail.description}`);
+                throw publicError(`Failed to remove permission: ${detail.description}`, error);
             }
         },
     });

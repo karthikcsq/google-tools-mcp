@@ -134,9 +134,9 @@ export function register(server) {
                 if (isPublicError(error)) throw error;
                 log.error(`Error copying file: ${error.message || error}`);
                 if (error.code === 404)
-                    throw publicError('Original file or destination folder not found. Check the IDs.');
+                    throw publicError('Original file or destination folder not found. Check the IDs.', error);
                 if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have read access to the original file and write access to the destination.');
+                    throw publicError('Permission denied. Make sure you have read access to the original file and write access to the destination.', error);
 throw wrapOperationError('copy file', error, { status: error?.code });
             }
         },

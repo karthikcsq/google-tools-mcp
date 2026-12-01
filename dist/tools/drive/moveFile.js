@@ -46,9 +46,9 @@ export function register(server) {
                 if (isPublicError(error)) throw error;
                 log.error(`Error moving file: ${error.message || error}`);
                 if (error.code === 404)
-                    throw publicError('File or destination folder not found. Check the IDs.');
+                    throw publicError('File or destination folder not found. Check the IDs.', error);
                 if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have write access to both source and destination.');
+                    throw publicError('Permission denied. Make sure you have write access to both source and destination.', error);
 throw wrapOperationError('move file', error, { status: error?.code });
             }
         },

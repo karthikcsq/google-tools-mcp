@@ -74,7 +74,7 @@ export function register(server) {
                 if (error instanceof UserError) throw error;
                 log.error(`Error reading file: ${error.message}`);
                 if (error.code === 404)
-                    throw new UserError(`File not found: ${fileId}`);
+                    throw new UserError(`File not found: ${fileId}`, error);
                 if (error.code === 403)
                     throw new UserError('Permission denied. Check that the file is shared with this account.', error);
                 throw wrapOperationError('read file', error, { status: error?.code });

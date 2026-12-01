@@ -490,7 +490,7 @@ export function register(server) {
                     throw error;
                 // Generic fallback for API errors not caught by helpers
                 if (error.code === 404)
-                    throw publicError(`Doc not found (ID: ${args.documentId}).`);
+                    throw publicError(`Doc not found (ID: ${args.documentId}).`, error);
                 if (error.code === 403) {
                     // The Docs API may be blocked by Workspace admin policy even when the Drive API is
                     // accessible. Fall back to drive.files.export() for plain-text format, which uses
@@ -520,7 +520,7 @@ export function register(server) {
                 const detail = getApiErrorDetail(error);
                 if (!detail) throw wrapOperationError('read Google document', error, { status: error?.code });
                 throw publicError(
-                    `Failed to read doc: ${detail.description}${detail.code ? ` (Code: ${detail.code})` : ''}`
+                    `Failed to read doc: ${detail.description}${detail.code ? ` (Code: ${detail.code})` : ''}`, error
                 );
             }
         },

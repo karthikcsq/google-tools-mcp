@@ -1,4 +1,5 @@
 // Gmail Message tools
+import { describeGoogleFailure } from '../../errors.js';
 import { z } from 'zod';
 import { getGmailClient } from '../../clients.js';
 import { processMessagePart, constructRawMessage, constructRawMessageWithAttachments, findHeader, formatEmailList, getNestedHistory, getPlainTextBody, isHtmlBody, formatMessageForOutput } from '../../helpers.js';
@@ -275,7 +276,7 @@ export function register(server) {
                             const { data: msg } = await gmail.users.messages.get({ userId: 'me', id, format: 'full' });
                             return formatMessageForOutput(msg, params);
                         } catch (e) {
-                            return { id, error: e.message || 'Failed to retrieve message' };
+                            return { id, error: describeGoogleFailure(e, 'Failed to retrieve message') };
                         }
                     })
                 );
@@ -334,7 +335,7 @@ export function register(server) {
                         const { data } = await gmail.users.messages[fn]({ userId: 'me', id });
                         return data;
                     } catch (e) {
-                        return { id, error: e.message || `Failed to ${fn} message` };
+                        return { id, error: describeGoogleFailure(e, `Failed to ${fn} message`) };
                     }
                 })
             );
@@ -361,7 +362,7 @@ export function register(server) {
                         const { data } = await gmail.users.messages.get({ userId: 'me', id, format: 'full' });
                         return formatMessageForOutput(data, params);
                     } catch (error) {
-                        return { id, error: error.message || 'Failed to retrieve message' };
+                        return { id, error: describeGoogleFailure(error, 'Failed to retrieve message') };
                     }
                 })
             );

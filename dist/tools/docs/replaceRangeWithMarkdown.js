@@ -48,7 +48,7 @@
 // behavior: a change anywhere before the end of the range is a conflict.
 import * as fs from 'fs/promises';
 import { z } from 'zod';
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { publicError, recoveryError, isPublicError, wrapOperationError } from '../../errors.js';
 import { getDocsClient } from '../../clients.js';
 import { DocumentIdParameter, MarkdownConversionError } from '../../types.js';
 import * as GDocsHelpers from '../../googleDocsApiHelpers.js';
@@ -647,7 +647,7 @@ export function register(server) {
                 const measurement = await fetchBodyEnd(docs, args.documentId, tabId);
                 const insertedRevisionId = writeControlChain.current?.requiredRevisionId;
                 if (!insertedRevisionId || measurement.revisionId !== insertedRevisionId) {
-                    throw publicError('The new markdown was inserted, but the document changed before its new range could be verified. ' +
+                    throw recoveryError('The new markdown was inserted, but the document changed before its new range could be verified. ' +
                         'No delete was attempted, so the old content was left untouched. Re-read the document and inspect the current ' +
                         'content before finishing the replacement.');
                 }
@@ -737,21 +737,21 @@ export function register(server) {
                         // delete, so the measured numbers describe the PREVIOUS
                         // revision. Send the caller back to a fresh read rather
                         // than to a stale numeric range.
-                        throw publicError('The new markdown was inserted, but removing the old content failed: ' +
+                        throw recoveryError('The new markdown was inserted, but removing the old content failed: ' +
                             `${cause} ` +
                             'Nothing was lost — the document now contains BOTH copies. Because the document changed ' +
                             'while this ran, the old copy\'s indices are no longer known: do NOT delete a numeric ' +
                             "range from this call. Re-read the document (readDocument with format='index', or " +
                             "format='markdown') to locate the duplicated old content in the CURRENT revision, then " +
                             'remove it there. ' +
-                            `https://docs.google.com/document/d/${args.documentId}/edit`);
+                            `https://docs.google.com/document/d/${args.documentId}/edit`, error);
                     }
-                    throw publicError('The new markdown was inserted, but removing the old content failed: ' +
+                    throw recoveryError('The new markdown was inserted, but removing the old content failed: ' +
                         `${cause} ` +
                         'Nothing was lost — the document now contains BOTH copies. The old content is at ' +
                         `${pendingOldRange.start}-${pendingOldRange.end}; re-read the document and delete that range ` +
                         '(deleteRange) to finish. ' +
-                        `https://docs.google.com/document/d/${args.documentId}/edit`);
+                        `https://docs.google.com/document/d/${args.documentId}/edit`, error);
                 }
                 if (isPublicError(error) || error instanceof MarkdownConversionError) throw error;
                 throw wrapOperationError('replace document range with markdown', error, { status: error?.code });

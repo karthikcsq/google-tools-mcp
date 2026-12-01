@@ -138,9 +138,9 @@ export function register(server) {
                 if (isPublicError(error)) throw error;
                 log.error(`Error in manageEvent (${args.action}): ${error.message || error}`);
                 if (error.code === 404)
-                    throw publicError('Calendar or event not found. Check the IDs.');
+                    throw publicError('Calendar or event not found. Check the IDs.', error);
                 if (error.code === 403)
-                    throw publicError('Permission denied. You may not have edit access to this calendar.');
+                    throw publicError('Permission denied. You may not have edit access to this calendar.', error);
 throw wrapOperationError('manage calendar event', error, { status: error?.code });
             }
         },

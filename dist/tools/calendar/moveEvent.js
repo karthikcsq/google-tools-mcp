@@ -54,11 +54,11 @@ export function register(server) {
                 log.error(`Error moving event: ${error.message || error}`);
                 if (error.code === 404)
                     throw publicError(
-                        'Event or calendar not found. Check the event_id and calendar IDs.'
+                        'Event or calendar not found. Check the event_id and calendar IDs.', error
                     );
                 if (error.code === 403)
                     throw publicError(
-                        'Permission denied. You need edit access to both source and destination calendars.'
+                        'Permission denied. You need edit access to both source and destination calendars.', error
                     );
 throw wrapOperationError('move calendar event', error, { status: error?.code });
             }

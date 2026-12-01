@@ -29,7 +29,7 @@
 // caller's previous known-good copy.
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { UserError, publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { UserError, publicError, recoveryError, isPublicError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { createPatch } from 'diff';
 import { getDocsClient, getDriveClient } from '../../clients.js';
@@ -530,7 +530,7 @@ export function register(server) {
                             log.warn(`Could not write recovery copy for ${args.documentId}: ${recoveryError?.message ?? recoveryError}`);
                         }
                     }
-                    throw publicError('The old content was deleted but the new content did not land, so this document is ' +
+                    throw recoveryError('The old content was deleted but the new content did not land, so this document is ' +
                         'now PARTIAL — do not treat it as replaced. ' +
                         (isPublicError(error) || error instanceof UserError
                             ? `The step that failed reported: ${error.message} `
@@ -538,7 +538,7 @@ export function register(server) {
                         (recovery
                             ? `The markdown that was being pushed is saved at ${recovery}; re-read the document, then push it again. `
                             : 'The markdown that was being pushed could not be saved locally; re-send it from your own copy. ') +
-                        docUrlFor(args.documentId));
+                        docUrlFor(args.documentId), error);
                 }
                 if (error instanceof UserError || isPublicError(error) || error instanceof MarkdownConversionError) {
                     throw error;

@@ -51,7 +51,7 @@ export function register(server) {
                 const detail = getApiErrorDetail(error);
                 if (!detail) throw wrapOperationError('resolve document comment', error, { status: error?.code });
                 throw publicError(
-                    `Failed to resolve comment: ${detail.description}${detail.code ? ` (Code: ${detail.code})` : ''}`
+                    `Failed to resolve comment: ${detail.description}${detail.code ? ` (Code: ${detail.code})` : ''}`, error
                 );
             }
         },

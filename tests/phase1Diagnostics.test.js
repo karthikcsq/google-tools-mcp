@@ -74,7 +74,9 @@ describe('Phase 1 diagnostic contracts', () => {
             expect(response.result.structuredContent).toEqual({ error: {
                 code: 'RATE_LIMITED', status: 403, retryable: true, reason: 'rate-limit',
             } });
-            expect(response.result.content[0].text).toContain('Retry with exponential backoff');
+            expect(response.result.content[0].text).toContain('HTTP 403');
+            expect(response.result.content[0].text).toContain('userRateLimitExceeded');
+            expect(response.result.content[0].text).toContain('Retry after a delay');
             expect(JSON.stringify(response.result)).not.toContain('hidden-token');
             expect(JSON.stringify(response.result)).not.toContain('C:/private');
         } finally { await handler.close(); }

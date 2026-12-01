@@ -48,7 +48,7 @@ export function register(server) {
                 if (isPublicError(error)) throw error;
                 log.error(`Error getting revision: ${error.message || error}`);
                 if (error.code === 404)
-                    throw publicError(`File or revision not found (fileId: ${args.fileId}, revisionId: ${args.revisionId}).`);
+                    throw publicError(`File or revision not found (fileId: ${args.fileId}, revisionId: ${args.revisionId}).`, error);
                 if (error.code === 403)
                     throw publicError('Permission denied. Make sure you have access to this file.', error);
 throw wrapOperationError('get Drive revision', error, { status: error?.code });

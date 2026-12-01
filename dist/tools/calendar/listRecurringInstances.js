@@ -69,11 +69,11 @@ export function register(server) {
                 log.error(`Error listing recurring instances: ${error.message || error}`);
                 if (error.code === 404)
                     throw publicError(
-                        'Recurring event not found. Check the event_id — it should be the parent recurring event ID.'
+                        'Recurring event not found. Check the event_id — it should be the parent recurring event ID.', error
                     );
                 if (error.code === 400)
                     throw publicError(
-                        'The specified event_id does not appear to be a recurring event.'
+                        'The specified event_id does not appear to be a recurring event.', error
                     );
                 throw wrapOperationError('list recurring instances', error, { status: error?.code });
             }

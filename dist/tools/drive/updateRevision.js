@@ -42,9 +42,9 @@ export function register(server) {
                 if (isPublicError(error)) throw error;
                 log.error(`Error updating revision: ${error.message || error}`);
                 if (error.code === 404)
-                    throw publicError(`File or revision not found (fileId: ${args.fileId}, revisionId: ${args.revisionId}).`);
+                    throw publicError(`File or revision not found (fileId: ${args.fileId}, revisionId: ${args.revisionId}).`, error);
                 if (error.code === 403)
-                    throw publicError('Permission denied. You need edit access to update revisions.');
+                    throw publicError('Permission denied. You need edit access to update revisions.', error);
 throw wrapOperationError('update Drive revision', error, { status: error?.code });
             }
         },

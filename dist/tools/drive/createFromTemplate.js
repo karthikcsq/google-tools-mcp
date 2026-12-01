@@ -132,9 +132,9 @@ export function register(server) {
                 if (isPublicError(error)) throw error;
                 log.error(`Error creating document from template: ${error.message || error}`);
                 if (error.code === 404)
-                    throw publicError('Template document or parent folder not found. Check the IDs.');
+                    throw publicError('Template document or parent folder not found. Check the IDs.', error);
                 if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have read access to the template and write access to the destination folder.');
+                    throw publicError('Permission denied. Make sure you have read access to the template and write access to the destination folder.', error);
 throw wrapOperationError('create document from template', error, { status: error?.code });
             }
         },

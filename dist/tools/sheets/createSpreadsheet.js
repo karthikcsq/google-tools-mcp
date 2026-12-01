@@ -110,9 +110,9 @@ export function register(server) {
             catch (error) {
                 log.error(`Error creating spreadsheet: ${error.message || error}`);
                 if (error.code === 404)
-                    throw new UserError('Parent folder not found. Check the folder ID.');
+                    throw new UserError('Parent folder not found. Check the folder ID.', error);
                 if (error.code === 403)
-                    throw new UserError('Permission denied. Make sure you have write access to the destination folder.');
+                    throw new UserError('Permission denied. Make sure you have write access to the destination folder.', error);
                 throw wrapOperationError('create spreadsheet', error, { status: error?.code });
             }
         },

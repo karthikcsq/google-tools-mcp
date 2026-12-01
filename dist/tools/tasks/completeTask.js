@@ -34,9 +34,9 @@ export function register(server) {
                 if (isPublicError(error)) throw error;
                 log.error(`Error completing task: ${error.message || error}`);
                 if (error.code === 404)
-                    throw publicError(`Task not found (taskId: ${args.taskId}, listId: ${args.taskListId}).`);
+                    throw publicError(`Task not found (taskId: ${args.taskId}, listId: ${args.taskListId}).`, error);
                 if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have access to this task.');
+                    throw publicError('Permission denied. Make sure you have access to this task.', error);
 throw wrapOperationError('complete task', error, { status: error?.code });
             }
         },

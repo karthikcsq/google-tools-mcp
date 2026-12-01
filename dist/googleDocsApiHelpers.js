@@ -54,7 +54,7 @@ export async function executeBatchUpdate(docs, documentId, requests, writeContro
             ((error.code === 400 || error.code === 409) && /revision|write\s*control|updated since/i.test(apiMessage))
         );
         if (isRevisionConflict) {
-            throw brandRevisionConflict(publicError(`This document (${documentId}) changed since you last read it. Read the document again before editing to ensure you have current content.`));
+            throw brandRevisionConflict(publicError(`This document (${documentId}) changed since you last read it. Read the document again before editing to ensure you have current content.`, error));
         }
         if (error.code === 400 && error.message.includes('Invalid requests')) {
             // Try to extract more specific info if available
@@ -75,13 +75,13 @@ export async function executeBatchUpdate(docs, documentId, requests, writeContro
             if (!detailMsg) {
                 throw wrapOperationError('Google Docs batch update', error, { status: error.code });
             }
-            throw publicError(`Invalid request sent to Google Docs API. Details: ${detailMsg}`);
+            throw publicError(`Invalid request sent to Google Docs API. Details: ${detailMsg}`, error);
         }
         if (error.code === 404)
-            throw publicError(`Document not found (ID: ${documentId}). Check the ID.`);
+            throw publicError(`Document not found (ID: ${documentId}). Check the ID.`, error);
         if (error.code === 403) {
             if (!isPermissionDenied(error)) throw wrapOperationError('Google Docs batch update', error, { status: error.code });
-            throw publicError(`Permission denied for document (ID: ${documentId}). Ensure the authenticated user has edit access.`);
+            throw publicError(`Permission denied for document (ID: ${documentId}). Ensure the authenticated user has edit access.`, error);
         }
         throw wrapOperationError('Google Docs batch update', error, { status: error.code });
     }
@@ -751,7 +751,7 @@ export async function findTextRange(docs, documentId, textToFind, instance, tabI
             throw error;
         logger.error(`Error finding text "${textToFind}" in doc ${documentId}: ${error.message || 'Unknown error'}`);
         if (error.code === 404)
-            throw publicError(`Document not found while searching text (ID: ${documentId}).`);
+            throw publicError(`Document not found while searching text (ID: ${documentId}).`, error);
         if (error.code === 403) {
             if (!isPermissionDenied(error)) throw wrapOperationError('find document text', error, { status: error.code });
             throw publicError(`Permission denied while searching text in doc ${documentId}.`);
@@ -846,7 +846,7 @@ export async function getParagraphRange(docs, documentId, indexWithin, tabId) {
         if (isPublicError(error)) throw error;
         logger.error(`Error getting paragraph range for index ${indexWithin} in doc ${documentId}: ${error.message || 'Unknown error'}`);
         if (error.code === 404)
-            throw publicError(`Document not found while finding paragraph (ID: ${documentId}).`);
+            throw publicError(`Document not found while finding paragraph (ID: ${documentId}).`, error);
         if (error.code === 403) {
             if (!isPermissionDenied(error)) throw wrapOperationError('find document paragraph', error, { status: error.code });
             throw publicError(`Permission denied while accessing doc ${documentId}.`);

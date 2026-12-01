@@ -20,9 +20,9 @@ export function register(server) {
                 if (isPublicError(error)) throw error;
                 log.error(`Error deleting task list: ${error.message || error}`);
                 if (error.code === 404)
-                    throw publicError(`Task list not found (ID: ${args.taskListId}).`);
+                    throw publicError(`Task list not found (ID: ${args.taskListId}).`, error);
                 if (error.code === 403)
-                    throw publicError('Permission denied. You can only delete task lists you own.');
+                    throw publicError('Permission denied. You can only delete task lists you own.', error);
 throw wrapOperationError('delete task list', error, { status: error?.code });
             }
         },

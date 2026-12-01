@@ -1,4 +1,4 @@
-import { UserError, redactDiagnostic, registerSecret, wrapOperationError } from '../../errors.js';
+import { UserError, recoveryError, redactDiagnostic, registerSecret, wrapOperationError } from '../../errors.js';
 
 let registeredMapsKey = null;
 let unregisterMapsKey = null;
@@ -66,7 +66,12 @@ export async function mapsFetch(url, options = {}) {
         const guidance = authorizationFailure
             ? ` This usually means the ${mapsApiNameForUrl(url)} is not enabled on the Google Cloud project for GOOGLE_MAPS_API_KEY, or the key has API restrictions that exclude it. Enable it at https://console.cloud.google.com/apis/library and check the key's restrictions at https://console.cloud.google.com/apis/credentials. This key is separate from Google OAuth, so other working tools do not confirm it is configured.`
             : '';
-        throw new UserError(redactSecrets(`Google Maps API error (${status}): ${displayMessage}${guidance}`));
+        const publicMessage = redactSecrets(`Google Maps API error (${status}): ${displayMessage}${guidance}`);
+        if (!response.ok) {
+            const payload = data?.error ?? { message: data?.error_message, status: data?.status };
+            throw recoveryError(publicMessage, { response: { status: response.status, data: { error: payload } } });
+        }
+        throw new UserError(publicMessage);
     }
     return data;
 }

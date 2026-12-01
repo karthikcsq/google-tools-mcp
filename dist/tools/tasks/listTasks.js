@@ -43,7 +43,7 @@ export function register(server) {
                 if (isPublicError(error)) throw error;
                 log.error(`Error listing tasks: ${error.message || error}`);
                 if (error.code === 404)
-                    throw publicError(`Task list not found (ID: ${args.taskListId}).`);
+                    throw publicError(`Task list not found (ID: ${args.taskListId}).`, error);
                 if (error.code === 403)
                     throw publicError('Permission denied. Make sure you have access to this task list.', error);
 throw wrapOperationError('list tasks', error, { status: error?.code });

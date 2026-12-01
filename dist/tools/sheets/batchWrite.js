@@ -57,10 +57,10 @@ export function register(server) {
                 if (error instanceof UserError)
                     throw error;
                 if (error.code === 404) {
-                    throw new UserError(`Spreadsheet not found (ID: ${args.spreadsheetId}). Check the ID.`);
+                    throw new UserError(`Spreadsheet not found (ID: ${args.spreadsheetId}). Check the ID.`, error);
                 }
                 if (error.code === 403) {
-                    throw new UserError(`Permission denied for spreadsheet (ID: ${args.spreadsheetId}). Ensure you have write access.`);
+                    throw new UserError(`Permission denied for spreadsheet (ID: ${args.spreadsheetId}). Ensure you have write access.`, error);
                 }
                 throw wrapOperationError('batch write to spreadsheet', error, { status: error?.code });
             }

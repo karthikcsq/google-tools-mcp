@@ -224,9 +224,9 @@ export function register(server) {
                 if (isPublicError(error)) throw error;
                 log.error(`Error creating document: ${error.message || error}`);
                 if (error.code === 404)
-                    throw publicError('Parent folder not found. Check the folder ID.');
+                    throw publicError('Parent folder not found. Check the folder ID.', error);
                 if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have write access to the destination folder.');
+                    throw publicError('Permission denied. Make sure you have write access to the destination folder.', error);
 throw wrapOperationError('create document', error, { status: error?.code });
             }
         },

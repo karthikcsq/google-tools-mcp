@@ -98,6 +98,40 @@ afterEach(() => {
 });
 
 describe('production registered tool diagnostics', () => {
+    it('records the same validated Google 404 detail returned by the registered tool', async () => {
+        const error = apiError(404, 'notFound', 'Requested file no longer exists.');
+        error.message = 'private transport diagnostics';
+        driveGet = async () => { throw error; };
+        const handler = await createProductionHandler();
+        try {
+            const result = await (await handler.fetch(toolRequest('getFileInfo', { fileId: 'missing' }))).json();
+            const message = result.result.content[0].text;
+            expect(message).toContain('HTTP 404 (NOT_FOUND)');
+            expect(message).toContain('Requested file no longer exists.');
+            expect(message).not.toContain(error.message);
+            const diagnostics = await (await handler.fetch(toolRequest('troubleshoot'))).json();
+            const report = JSON.parse(diagnostics.result.content[0].text);
+            expect(report.recentLogs.lastFailures).toContainEqual(expect.objectContaining({
+                tool: 'getFileInfo', status: 404, errMsg: message,
+            }));
+        } finally {
+            await handler.close();
+        }
+    });
+
+    it('rejects two user labels before creating a Gmail filter', async () => {
+        const handler = await createProductionHandler();
+        try {
+            const response = await (await handler.fetch(toolRequest('manageFilter', {
+                action: 'create', criteria: { subject: 'test' }, filterAction: { addLabelIds: ['Label_1', 'Label_2', 'STARRED'] },
+            }))).json();
+            expect(response.result.isError).toBe(true);
+            expect(response.result.content[0].text).toContain('one user label per filter');
+        } finally {
+            await handler.close();
+        }
+    });
+
     it.each([
         ['listDriveFiles', {}, (fn) => { driveList = fn; }],
         ['listTabs', { documentId: 'doc-1' }, (fn) => { docsGet = fn; }],
@@ -116,7 +150,7 @@ describe('production registered tool diagnostics', () => {
             expect(response.result.structuredContent.error).toEqual({
                 code: 'RATE_LIMITED', status: 403, retryable: true, reason: 'rate-limit',
             });
-            expect(response.result.content[0].text).toContain('Retry with exponential backoff');
+            expect(response.result.content[0].text).toContain('Retry after a delay');
             expect(JSON.stringify(response.result)).not.toContain(privateDetail);
         } finally {
             await handler.close();
@@ -198,7 +232,7 @@ describe('production registered tool diagnostics', () => {
             expect(response.result.structuredContent.error).toEqual({
                 code: 'RATE_LIMITED', status, retryable: true, reason: 'rate-limit',
             });
-            expect(response.result.content[0].text).toContain('Retry with exponential backoff');
+            expect(response.result.content[0].text).toContain('Retry after a delay');
             expect(JSON.stringify(response.result)).not.toContain(privateDetail);
         } finally {
             await handler.close();

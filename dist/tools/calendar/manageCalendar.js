@@ -109,9 +109,9 @@ export function register(server) {
                 if (isPublicError(error)) throw error;
                 log.error(`Error in manageCalendar (${args.action}): ${error.message || error}`);
                 if (error.code === 404)
-                    throw publicError('Calendar not found. Check the calendar_id.');
+                    throw publicError('Calendar not found. Check the calendar_id.', error);
                 if (error.code === 403)
-                    throw publicError('Permission denied. You can only modify calendars you own.');
+                    throw publicError('Permission denied. You can only modify calendars you own.', error);
                 throw wrapOperationError('manage calendar', error, { status: error?.code });
             }
         },

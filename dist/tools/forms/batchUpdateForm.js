@@ -73,8 +73,8 @@ export function register(server) {
                 if (isPublicError(error)) throw error;
                 log.error(`Error batch updating form: ${error.message || error}`);
                 if (error.code === 401)
-                    throw publicError('Authentication failed. Try logging out and re-authenticating.');
-                if (error.code === 404) throw publicError(`Form not found: ${args.formId}`);
+                    throw publicError('Authentication failed. Try logging out and re-authenticating.', error);
+                if (error.code === 404) throw publicError(`Form not found: ${args.formId}`, error);
 throw wrapOperationError('batch update form', error, { status: error?.code });
             }
         },

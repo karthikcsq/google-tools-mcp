@@ -14,7 +14,7 @@ function throwPermissionOrNormalize(error, operation, message) {
     if (classifyUpstreamError(error)?.code !== 'PERMISSION_DENIED') {
         throw wrapOperationError(operation, error, { status: error?.code });
     }
-    throw new UserError(message);
+    throw new UserError(message, error);
 }
 
 // --- Core Helper Functions ---
@@ -83,7 +83,7 @@ export async function readRange(sheets, spreadsheetId, range, valueRenderOption 
     }
     catch (error) {
         if (error.code === 404) {
-            throw new UserError(`Spreadsheet not found (ID: ${spreadsheetId}). Check the ID.`);
+            throw new UserError(`Spreadsheet not found (ID: ${spreadsheetId}). Check the ID.`, error);
         }
         if (error.code === 403) {
             throwPermissionOrNormalize(error, 'read range', `Permission denied for spreadsheet (ID: ${spreadsheetId}). Ensure you have read access.`);
@@ -108,7 +108,7 @@ export async function writeRange(sheets, spreadsheetId, range, values, valueInpu
     }
     catch (error) {
         if (error.code === 404) {
-            throw new UserError(`Spreadsheet not found (ID: ${spreadsheetId}). Check the ID.`);
+            throw new UserError(`Spreadsheet not found (ID: ${spreadsheetId}). Check the ID.`, error);
         }
         if (error.code === 403) {
             throwPermissionOrNormalize(error, 'write range', `Permission denied for spreadsheet (ID: ${spreadsheetId}). Ensure you have write access.`);
@@ -134,7 +134,7 @@ export async function appendValues(sheets, spreadsheetId, range, values, valueIn
     }
     catch (error) {
         if (error.code === 404) {
-            throw new UserError(`Spreadsheet not found (ID: ${spreadsheetId}). Check the ID.`);
+            throw new UserError(`Spreadsheet not found (ID: ${spreadsheetId}). Check the ID.`, error);
         }
         if (error.code === 403) {
             throwPermissionOrNormalize(error, 'append values', `Permission denied for spreadsheet (ID: ${spreadsheetId}). Ensure you have write access.`);
@@ -155,7 +155,7 @@ export async function clearRange(sheets, spreadsheetId, range) {
     }
     catch (error) {
         if (error.code === 404) {
-            throw new UserError(`Spreadsheet not found (ID: ${spreadsheetId}). Check the ID.`);
+            throw new UserError(`Spreadsheet not found (ID: ${spreadsheetId}). Check the ID.`, error);
         }
         if (error.code === 403) {
             throwPermissionOrNormalize(error, 'clear range', `Permission denied for spreadsheet (ID: ${spreadsheetId}). Ensure you have write access.`);
@@ -176,7 +176,7 @@ export async function getSpreadsheetMetadata(sheets, spreadsheetId) {
     }
     catch (error) {
         if (error.code === 404) {
-            throw new UserError(`Spreadsheet not found (ID: ${spreadsheetId}). Check the ID.`);
+            throw new UserError(`Spreadsheet not found (ID: ${spreadsheetId}). Check the ID.`, error);
         }
         if (error.code === 403) {
             throwPermissionOrNormalize(error, 'get spreadsheet metadata', `Permission denied for spreadsheet (ID: ${spreadsheetId}). Ensure you have read access.`);
@@ -207,7 +207,7 @@ export async function addSheet(sheets, spreadsheetId, sheetTitle) {
     }
     catch (error) {
         if (error.code === 404) {
-            throw new UserError(`Spreadsheet not found (ID: ${spreadsheetId}). Check the ID.`);
+            throw new UserError(`Spreadsheet not found (ID: ${spreadsheetId}). Check the ID.`, error);
         }
         if (error.code === 403) {
             throwPermissionOrNormalize(error, 'add sheet', `Permission denied for spreadsheet (ID: ${spreadsheetId}). Ensure you have write access.`);
@@ -395,7 +395,7 @@ export async function formatCells(sheets, spreadsheetId, range, format) {
     }
     catch (error) {
         if (error.code === 404) {
-            throw new UserError(`Spreadsheet not found (ID: ${spreadsheetId}). Check the ID.`);
+            throw new UserError(`Spreadsheet not found (ID: ${spreadsheetId}). Check the ID.`, error);
         }
         if (error.code === 403) {
             throwPermissionOrNormalize(error, 'format cells', `Permission denied for spreadsheet (ID: ${spreadsheetId}). Ensure you have write access.`);
@@ -441,7 +441,7 @@ export async function freezeRowsAndColumns(sheets, spreadsheetId, sheetName, fro
     }
     catch (error) {
         if (error.code === 404) {
-            throw new UserError(`Spreadsheet not found (ID: ${spreadsheetId}). Check the ID.`);
+            throw new UserError(`Spreadsheet not found (ID: ${spreadsheetId}). Check the ID.`, error);
         }
         if (error.code === 403) {
             throwPermissionOrNormalize(error, 'freeze rows and columns', `Permission denied for spreadsheet (ID: ${spreadsheetId}). Ensure you have write access.`);
@@ -489,7 +489,7 @@ export async function setDropdownValidation(sheets, spreadsheetId, range, values
     }
     catch (error) {
         if (error.code === 404) {
-            throw new UserError(`Spreadsheet not found (ID: ${spreadsheetId}). Check the ID.`);
+            throw new UserError(`Spreadsheet not found (ID: ${spreadsheetId}). Check the ID.`, error);
         }
         if (error.code === 403) {
             throwPermissionOrNormalize(error, 'set dropdown validation', `Permission denied for spreadsheet (ID: ${spreadsheetId}). Ensure you have write access.`);
@@ -541,7 +541,7 @@ export async function setColumnWidths(sheets, spreadsheetId, sheetName, columnWi
     }
     catch (error) {
         if (error.code === 404) {
-            throw new UserError(`Spreadsheet not found (ID: ${spreadsheetId}). Check the ID.`);
+            throw new UserError(`Spreadsheet not found (ID: ${spreadsheetId}). Check the ID.`, error);
         }
         if (error.code === 403) {
             throwPermissionOrNormalize(error, 'set column widths', `Permission denied for spreadsheet (ID: ${spreadsheetId}). Ensure you have write access.`);
@@ -602,7 +602,7 @@ export async function addConditionalFormatRule(sheets, spreadsheetId, ranges, co
     }
     catch (error) {
         if (error.code === 404) {
-            throw new UserError(`Spreadsheet not found (ID: ${spreadsheetId}). Check the ID.`);
+            throw new UserError(`Spreadsheet not found (ID: ${spreadsheetId}). Check the ID.`, error);
         }
         if (error.code === 403) {
             throwPermissionOrNormalize(error, 'add conditional format rule', `Permission denied for spreadsheet (ID: ${spreadsheetId}). Ensure you have write access.`);
@@ -707,7 +707,7 @@ export async function createTableHelper(sheets, spreadsheetId, tableDefinition) 
         if (error.code === 400) {
             const description = apiErrorDescription(error);
             if (!description) throw wrapOperationError('create spreadsheet table', error, { status: error?.code });
-            throw new UserError(`Invalid table definition: ${description}`);
+            throw new UserError(`Invalid table definition: ${description}`, error);
         }
         if (error.code === 403) {
             throwPermissionOrNormalize(error, 'create spreadsheet table', 'Permission denied. Ensure you have write access to this spreadsheet.');
@@ -735,7 +735,7 @@ export async function deleteTableHelper(sheets, spreadsheetId, tableId) {
     }
     catch (error) {
         if (error.code === 404) {
-            throw new UserError(`Table not found (ID: ${tableId}).`);
+            throw new UserError(`Table not found (ID: ${tableId}).`, error);
         }
         if (error.code === 403) {
             throwPermissionOrNormalize(error, 'delete spreadsheet table', 'Permission denied. Ensure you have write access to this spreadsheet.');
@@ -771,12 +771,12 @@ export async function updateTableRangeHelper(sheets, spreadsheetId, tableId, new
     }
     catch (error) {
         if (error.code === 404) {
-            throw new UserError(`Table not found (ID: ${tableId}).`);
+            throw new UserError(`Table not found (ID: ${tableId}).`, error);
         }
         if (error.code === 400) {
             const description = apiErrorDescription(error);
             if (!description) throw wrapOperationError('update spreadsheet table range', error, { status: error?.code });
-            throw new UserError(`Invalid range: ${description}`);
+            throw new UserError(`Invalid range: ${description}`, error);
         }
         if (error.code === 403) {
             throwPermissionOrNormalize(error, 'update spreadsheet table range', 'Permission denied. Ensure you have write access to this spreadsheet.');
@@ -817,12 +817,12 @@ export async function appendToTableHelper(sheets, spreadsheetId, tableId, values
     }
     catch (error) {
         if (error.code === 404) {
-            throw new UserError(`Table or spreadsheet not found (ID: ${tableId}).`);
+            throw new UserError(`Table or spreadsheet not found (ID: ${tableId}).`, error);
         }
         if (error.code === 400) {
             const description = apiErrorDescription(error);
             if (!description) throw wrapOperationError('append spreadsheet table rows', error, { status: error?.code });
-            throw new UserError(`Invalid data: ${description}`);
+            throw new UserError(`Invalid data: ${description}`, error);
         }
         if (error.code === 403) {
             throwPermissionOrNormalize(error, 'append spreadsheet table rows', 'Permission denied. Ensure you have write access to this spreadsheet.');

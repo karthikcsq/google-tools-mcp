@@ -39,9 +39,9 @@ export function register(server) {
                 if (isPublicError(error)) throw error;
                 log.error(`Error creating folder: ${error.message || error}`);
                 if (error.code === 404)
-                    throw publicError('Parent folder not found. Check the parent folder ID.');
+                    throw publicError('Parent folder not found. Check the parent folder ID.', error);
                 if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have write access to the parent folder.');
+                    throw publicError('Permission denied. Make sure you have write access to the parent folder.', error);
 throw wrapOperationError('create folder', error, { status: error?.code });
             }
         },

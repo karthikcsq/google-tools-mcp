@@ -3,6 +3,7 @@ import * as os from 'os';
 
 const publicMessages = new WeakMap();
 const publicCauses = new WeakMap();
+const recoveryErrors = new WeakSet();
 const operationErrorBrand = new WeakSet();
 const operationCauses = new WeakMap();
 const registeredSecrets = new Map();
@@ -47,6 +48,18 @@ export class PublicToolError extends Error {
 
 export function publicError(safeMessage, cause) {
     return new PublicToolError(safeMessage, cause);
+}
+
+/** Keep tool-specific recovery instructions alongside the classified Google failure. */
+export function recoveryError(message, cause) {
+    const error = publicError(message, cause);
+    recoveryErrors.add(error);
+    return error;
+}
+
+export function getRecoveryMessage(error) {
+    const recovery = findErrorCause(error, candidate => recoveryErrors.has(candidate));
+    return getPublicErrorMessage(recovery);
 }
 
 export function isPublicError(error) {
@@ -245,20 +258,20 @@ export function classifyUpstreamError(error) {
         }
         return false;
     });
-    if (status === undefined && reasons.size === 0 && transportCodes.size === 0) return null;
+    if (status === undefined && reasons.size === 0 && ![...transportCodes].some(code => TRANSIENT_TRANSPORT_CODES.has(code))) return null;
 
     const hasReason = (known) => [...reasons].some((reason) => known.has(reason));
     const hasTransportCode = [...transportCodes].some((code) => TRANSIENT_TRANSPORT_CODES.has(code));
     if (hasReason(RATE_LIMIT_REASONS) || status === 429) {
         return classifySafeUpstreamFailure({
             code: 'RATE_LIMITED', status: status ?? 429, retryable: true, reason: 'rate-limit',
-            message: 'Google API rate limit reached. Retry with exponential backoff.',
+            message: 'Google API rate limit reached. Retry after a delay using exponential backoff.',
         });
     }
     if (hasReason(QUOTA_EXHAUSTED_REASONS)) {
         return classifySafeUpstreamFailure({
             code: 'QUOTA_EXHAUSTED', status: status ?? 403, retryable: false, reason: 'quota-exhausted',
-            message: 'Google API quota is exhausted. Wait for the quota reset or adjust the project quota before retrying.',
+            message: 'Google API quota is exhausted. Retry after a delay once the quota resets.',
         });
     }
     if (hasReason(AUTH_REASONS) || status === 401) {
@@ -300,13 +313,30 @@ export function classifyUpstreamError(error) {
     if (status === 400) {
         return classifySafeUpstreamFailure({
             code: 'INVALID_REQUEST', status, retryable: false, reason: 'invalid-request',
-            message: 'Google rejected the request. Check the supplied parameters before retrying.',
+            message: 'Invalid request. Check the supplied parameters before retrying.',
         });
     }
     return classifySafeUpstreamFailure({
         code: 'UPSTREAM_FAILURE', status: status ?? 502, retryable: false, reason: 'upstream-failure',
         message: 'Google API could not complete the request. Check diagnostics before retrying.',
     });
+}
+
+/** Format only structured response fields for the caller and recent failures. */
+export function formatGoogleFailure(error, failure) {
+    const upstream = findErrorCause(error, candidate => candidate.response && upstreamStatus(candidate) !== undefined);
+    if (!upstream) return upstreamStatus(error) === undefined ? failure.message : `HTTP ${failure.status}. ${failure.message}`;
+    const reasons = [...upstreamReasons(upstream)].filter(value => /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(value)).slice(0, 4);
+    const detail = getApiErrorDetail(upstream);
+    const description = detail && redactDiagnostic(detail.description)
+        .replace(/(?:[A-Za-z]:[\\/]|(?:^|\s)\/)[^\s]+/g, ' [redacted path]')
+        .replace(/project_number:\d+/gi, 'project_number:[redacted]');
+    return [`HTTP ${upstreamStatus(upstream)} (${failure.code}).`, failure.message, ...reasons, description?.slice(0, 1024)].filter(Boolean).join(' ');
+}
+
+export function describeGoogleFailure(error, fallback) {
+    const failure = classifyUpstreamError(error);
+    return failure ? formatGoogleFailure(error, failure) : fallback;
 }
 
 /** Register a runtime credential that must be removed from all diagnostics. */

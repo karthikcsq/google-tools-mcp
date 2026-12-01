@@ -102,9 +102,9 @@ export function register(server) {
                 if (isPublicError(error)) throw error;
                 log.error(`Error uploading file: ${error.message || error}`);
                 if (error.code === 404)
-                    throw publicError('Destination folder not found. Check the parentFolderId.');
+                    throw publicError('Destination folder not found. Check the parentFolderId.', error);
                 if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have write access to the destination folder.');
+                    throw publicError('Permission denied. Make sure you have write access to the destination folder.', error);
 throw wrapOperationError('upload file', error, { status: error?.code });
             }
         },

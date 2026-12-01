@@ -67,9 +67,9 @@ export function register(server) {
                 if (isPublicError(error)) throw error;
                 log.error(`Error deleting file: ${error.message || error}`);
                 if (error.code === 404)
-                    throw publicError('File not found. Check the file ID.');
+                    throw publicError('File not found. Check the file ID.', error);
                 if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have delete access to this file.');
+                    throw publicError('Permission denied. Make sure you have delete access to this file.', error);
 throw wrapOperationError('delete file', error, { status: error?.code });
             }
         },

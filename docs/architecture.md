@@ -30,7 +30,7 @@ forms          slides         tasks          maps
 
 Startup awaits every category loader before advertising the catalog. Several categories share modules under `dist/tools/gmail/`, and some load tools from multiple directories.
 
-Category loaders, aliases, and utilities all register through the same local adapter. It records original definitions for help and aliases, then passes a copy to the transport with auth retry and caller-facing error hints. An alias invokes its target's original handler so a call gets one retry. The transport establishes request scope in `dist/mcpServer.js`.
+Category loaders, aliases, and utilities all register through the same local adapter. It records original definitions for help and aliases, then passes a copy to the transport with auth retry and caller-facing error hints. Selected read-only calls can also retry transient upstream failures twice with bounded backoff. An alias invokes its target's original handler so a call gets one retry. The transport establishes request scope in `dist/mcpServer.js`.
 
 ## Read-before-edit guards
 

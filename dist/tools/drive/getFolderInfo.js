@@ -39,7 +39,7 @@ export function register(server) {
                 if (isPublicError(error)) throw error;
                 log.error(`Error getting folder info: ${error.message || error}`);
                 if (error.code === 404)
-                    throw publicError(`Folder not found (ID: ${args.folderId}).`);
+                    throw publicError(`Folder not found (ID: ${args.folderId}).`, error);
                 if (error.code === 403)
                     throw publicError('Permission denied. Make sure you have access to this folder.', error);
 throw wrapOperationError('get folder info', error, { status: error?.code });
