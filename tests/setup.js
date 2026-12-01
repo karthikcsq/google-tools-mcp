@@ -4,6 +4,20 @@
 import { Blob } from 'node:buffer';
 import { ReadableStream, WritableStream, TransformStream } from 'node:stream/web';
 
+import { afterAll } from '@jest/globals';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+// Set private defaults before importing modules that snapshot their config paths.
+const suiteRoot = mkdtempSync(join(tmpdir(), 'gtm-jest-'));
+process.env.XDG_CONFIG_HOME = join(suiteRoot, 'config');
+process.env.GOOGLE_MCP_WORKSPACE_DIR = join(suiteRoot, 'workspace');
+delete process.env.GOOGLE_MCP_LOG_FILE;
+delete process.env.GOOGLE_MCP_JSONL_FILE;
+delete process.env.GOOGLE_MCP_PROFILE;
+afterAll(() => rmSync(suiteRoot, { recursive: true, force: true, maxRetries: 3 }));
+
 if (typeof globalThis.File === 'undefined') {
     // Minimal File polyfill (extends Blob with name + lastModified)
     globalThis.File = class File extends Blob {

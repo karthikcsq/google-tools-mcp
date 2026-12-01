@@ -11,9 +11,6 @@
 - The registered tool count is **160**, pinned in `tests/toolRegistration.test.js`,
   `tests/mcpSdkV2Compatibility.test.js`, `tests/mcpServerFacade.test.js`,
   `tests/entrypointSmoke.test.js`. If you add a tool you must update all of them.
-- After changing any tracked file under `dist/` or `tests/`, regenerate the inventory:
-  `node scripts/inventory-mcp-migration.mjs --write-snapshot tests/fixtures/mcp-migration-inventory.json`
-  Line shifts alone fail `tests/mcpMigrationInventory.test.js`.
 - **Stdout purity is absolute** on stdio transport: only protocol messages may reach stdout.
   A stray `console.log` corrupts the protocol. Use the logger, which writes to stderr.
 - **Error-boundary rule:** never interpolate a caught error's message into `publicError()`.

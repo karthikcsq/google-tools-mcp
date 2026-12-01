@@ -1,4 +1,3 @@
-// src/types.ts
 import { z } from 'zod';
 // --- Helper function for hex color validation ---
 export const hexColorRegex = /^#?([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/;

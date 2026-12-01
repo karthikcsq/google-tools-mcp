@@ -18,6 +18,13 @@ came from. Planning notes under `docs/plans/` and `.planning/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
+## [4.0.0-rc.2] - 2026-12-01
+
+[@ElliotDrel](https://github.com/ElliotDrel) simplified tool registration so
+aliases and direct calls share a single retry layer. The development harness
+now isolates test storage, checks retired MCP APIs without a line-number
+snapshot, and collects CI coverage on the job that publishes it.
+
 ## [4.0.0-rc.1] - 2026-10-19
 
 PR [#172](https://github.com/karthikcsq/google-tools-mcp/pull/172) by

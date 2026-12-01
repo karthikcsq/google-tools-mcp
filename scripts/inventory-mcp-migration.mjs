@@ -12,7 +12,7 @@
  * Usage:
  *   node scripts/inventory-mcp-migration.mjs          # readable report
  *   node scripts/inventory-mcp-migration.mjs --json   # stable JSON on stdout
- *   node scripts/inventory-mcp-migration.mjs --write-snapshot tests/fixtures/mcp-migration-inventory.json
+ *   node scripts/inventory-mcp-migration.mjs --write-snapshot <report-path>
  */
 import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';

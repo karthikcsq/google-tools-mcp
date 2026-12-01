@@ -115,29 +115,6 @@ function appendHintToError(error, toolName) {
     return error;
 }
 
-function wrapServerWithAuthRetry(server) {
-    const originalAddTool = server.addTool.bind(server);
-    server.addTool = function (toolDef) {
-        const originalExecute = toolDef.execute;
-        const toolName = toolDef.name;
-        if (originalExecute) {
-            toolDef.execute = async function (...args) {
-                // No session binding here any more: the request context that
-                // scopes per-request state (e.g. the read-before-edit tracker)
-                // is established once by the transport in dist/mcpServer.js and
-                // read ambiently, so this layer is purely auth-retry + hints.
-                try {
-                    return await withAuthRetry(() => originalExecute.apply(this, args));
-                } catch (err) {
-                    throw appendHintToError(err, toolName);
-                }
-            };
-        }
-        return originalAddTool(toolDef);
-    };
-    return server;
-}
-
 // --- Category registry ---
 const CATEGORIES = {
     files: {
@@ -223,38 +200,35 @@ const CATEGORIES = {
 // ---------------------------------------------------------------------------
 // Public: register all tools eagerly, plus the logout utility.
 // ---------------------------------------------------------------------------
-export async function registerAllTools(server) {
-    // Wrap server so every tool auto-retries on invalid_grant (expired refresh token)
-    const wrappedServer = wrapServerWithAuthRetry(server);
-
-    // Capture each registered tool so the legacy alias layer can look up the
-    // new tools' implementations to forward to. We snapshot a shallow copy of
-    // toolDef *before* handing it to wrappedAddTool: wrapServerWithAuthRetry
-    // mutates toolDef.execute in place to add the auth-retry wrapper, and since
-    // registeredTools would otherwise hold a reference to that same (mutated)
-    // object, aliases would forward to an already-retry-wrapped execute. Then,
-    // because each alias is itself registered through this same addTool (which
-    // gets retry-wrapped again), a persistent invalid_grant would invoke the
-    // real handler up to 4x and reauthorize repeatedly instead of the
-    // documented single retry. The snapshot keeps the map pointing at the raw,
-    // unwrapped implementation so the outer (alias-level) wrapper is the only
-    // retry layer applied.
+export async function registerAllTools(destination) {
+    // Aliases forward to the original handler. Only the definition handed to
+    // the transport gets retry and error handling, exactly once per call.
     const registeredTools = new Map();
-    const wrappedAddTool = wrappedServer.addTool.bind(wrappedServer);
-    wrappedServer.addTool = function (toolDef) {
-        registeredTools.set(toolDef.name, { ...toolDef });
-        return wrappedAddTool(toolDef);
+    const server = {
+        addTool(definition) {
+            registeredTools.set(definition.name, definition);
+            return destination.addTool({
+                ...definition,
+                async execute(...args) {
+                    try {
+                        return await withAuthRetry(() => definition.execute.apply(this, args));
+                    } catch (error) {
+                        throw appendHintToError(error, definition.name);
+                    }
+                },
+            });
+        },
     };
 
-    // Load every category
-    for (const [name, { loader }] of Object.entries(CATEGORIES)) {
-        await loader(wrappedServer);
+    const started = performance.now();
+    for (const { loader } of Object.values(CATEGORIES)) {
+        await loader(server);
     }
-    logger.info(`Loaded all ${Object.keys(CATEGORIES).length} categories in ${Math.round(process.uptime() * 1000)}ms.`);
+    logger.info(`Loaded all ${Object.keys(CATEGORIES).length} categories in ${Math.round(performance.now() - started)}ms.`);
 
     // Register backward-compatible snake_case aliases for the renamed/consolidated
     // tools. Opt-in: set GOOGLE_MCP_ENABLE_LEGACY_ALIASES=true to register them.
-    registerLegacyAliases(wrappedServer, registeredTools);
+    registerLegacyAliases(server, registeredTools);
 
     // --- Help tool (always available) ---
     server.addTool({

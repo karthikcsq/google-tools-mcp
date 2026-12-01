@@ -1,4 +1,3 @@
-// src/markdown-transformer/index.ts
 //
 // Public API for bidirectional markdown <-> Google Docs conversion.
 //
