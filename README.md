@@ -588,6 +588,7 @@ uses a value handle for its actual cleared cells. `getFileInfo` returns the
 metadata handle required by `deleteFile`. Sheets and Drive reread before
 mutating but have no Docs-style atomic conditional-write API; see
 [the HTTP resource-handle contract](docs/http-mode.md#the-readhandle-contract-on-http).
+`autoResizeColumns` and `setColumnWidths` require a `readCellFormat` handle covering every target column on the same sheet. Omitting `columns` from `autoResizeColumns` requires coverage of the full grid width.
 
 Handle-bearing results preserve the original tool output in `content` and
 `structuredContent.content`. A separate text block carries the JSON handle and
