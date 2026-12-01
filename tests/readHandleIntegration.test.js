@@ -49,7 +49,7 @@ const {
 const { register: registerReadDocument } = await import('../dist/tools/docs/readGoogleDoc.js');
 const { register: registerFindAndReplace } = await import('../dist/tools/docs/findAndReplace.js');
 const { registerAllTools } = await import('../dist/tools/index.js');
-const { setResultHandle } = await import('../dist/handleRuntime.js');
+const { setResultHandle, setResultWarning, setResultResourceState } = await import('../dist/handleRuntime.js');
 const { register: registerAppendText } = await import('../dist/tools/docs/appendToGoogleDoc.js');
 const { register: registerReadSpreadsheet } = await import('../dist/tools/sheets/readSpreadsheet.js');
 const { register: registerGetSpreadsheetInfo } = await import('../dist/tools/sheets/getSpreadsheetInfo.js');
@@ -238,6 +238,28 @@ afterAll(async () => {
 // ---------------------------------------------------------------------------
 
 describe('v2 HTTP: reads mint handles and handles authorize writes', () => {
+    it.each([
+        ['warning', () => setResultWarning('inspect result'), { warnings: ['inspect result'] }],
+        ['state', () => setResultResourceState({ version: 2 }), { observedResourceState: { version: 2 } }],
+        ['structured', () => setResultHandle('successor'), { readHandle: 'successor', count: 3 }],
+    ])('preserves the payload for %s annotations on the wire', async (name, annotate, expected) => {
+        const content = [{ type: 'text', text: 'original' }];
+        const factory = await prepareMcpServerFactory({ registerTools: (server) => server.addTool({
+            name, description: 'result annotation test', parameters: z.object({}),
+            execute() {
+                annotate();
+                return name === 'structured' ? { content, structuredContent: { count: 3 } } : { content };
+            },
+        }) });
+        const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
+        try {
+            const result = await call(handler, name, {});
+            expect(result.structuredContent).toEqual({ content, ...expected });
+            expect(result.content[0]).toEqual(content[0]);
+            expect(result.content).toHaveLength(2);
+        } finally { await handler.close(); }
+    });
+
     it('preserves full content and handles at the wire boundary for every registered tool', async () => {
         const names = [];
         const factory = await prepareMcpServerFactory({
@@ -600,7 +622,7 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
             expect(moveToTrash).toHaveBeenCalledTimes(1);
             const replay = await call(handler, 'deleteFile', { fileId: 'drive-file-1', readHandle: info.readHandle });
             expect(replay.isError).toBe(true);
-            expect(textOf(replay)).toMatch(/already been consumed/i);
+            expect(textOf(replay)).toMatch(/If the write returned a new handle, use it. Otherwise read the resource again/i);
         } finally { await handler.close(); }
     });
 

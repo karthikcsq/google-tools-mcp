@@ -467,12 +467,12 @@ export function applyResultAnnotations(result) {
     const handle = slot.readHandle ? { readHandle: slot.readHandle } : {};
     if (slot.readHandle && slot.expiresAt !== null) handle.readHandleExpiresAt = slot.expiresAt;
     const annotationText = [
-        ...(slot.readHandle ? [{ type: 'text', text: JSON.stringify(handle) }] : []),
         ...(slot?.resourceState ? [{
             type: 'text',
             text: `Observed post-write state:\n${JSON.stringify(slot.resourceState)}`,
         }] : []),
         ...warnings.map((message) => ({ type: 'text', text: `Warning: ${message}` })),
+        ...(slot.readHandle ? [{ type: 'text', text: JSON.stringify(handle) }] : []),
     ];
     return {
         ...result,

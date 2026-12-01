@@ -47,9 +47,9 @@ export const DEFAULT_MAX_PENDING_WORKSPACE_CLEANUPS = 4096;
 
 const SAFE_MESSAGES = Object.freeze({
     READ_HANDLE_REQUIRED: 'A read handle is required for this operation.',
-    READ_HANDLE_UNKNOWN: 'The read handle is not recognized by this server process. It may have been issued before a server restart or runtime epoch change. Read the resource again to obtain a fresh handle.',
+    READ_HANDLE_UNKNOWN: 'The read handle is not recognized by this server process. It may be mistyped, truncated, a different capability, or a spent handle whose record aged out. It may also have been issued before a server restart or runtime epoch change. Read the resource again to obtain a fresh handle.',
     READ_HANDLE_EXPIRED: 'The read handle has expired. Read the resource again.',
-    READ_HANDLE_CONSUMED: 'The read handle has already been consumed. Use the successor from the write or read the resource again.',
+    READ_HANDLE_CONSUMED: 'The read handle has already been consumed. If the write returned a new handle, use it. Otherwise read the resource again.',
     READ_HANDLE_INVALID: 'The read handle is no longer valid in this runtime. Read the resource again.',
     READ_HANDLE_PREVIOUS_EPOCH: 'The read handle was issued in a previous runtime epoch. Read the resource again.',
     READ_HANDLE_RESERVED: 'The read handle already has a mutation in progress.',
