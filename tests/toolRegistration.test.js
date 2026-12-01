@@ -309,7 +309,8 @@ describe('Total tool count', () => {
     // (replaceRangeWithMarkdown, updateComment, batchModifyText, listHeadings);
     // 232 = 228 pre-docs-cluster (with aliases) + the same 4 (no aliases for them).
     it('registerAllTools (real production path) registers exactly 160 tools by default (aliases opt-in, unset)', async () => {
-        const server = createMockServer();
+        // Registration must work with a read-only transport adapter.
+        const server = Object.freeze(createMockServer());
         const { registerAllTools } = await import('../dist/tools/index.js');
         const { logger } = await import('../dist/logger.js');
         const info = jest.spyOn(logger, 'info').mockImplementation(() => {});

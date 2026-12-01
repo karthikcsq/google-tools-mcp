@@ -4,36 +4,15 @@ Orientation for anyone changing the code. The user-facing guide is the top-level
 
 ## The thing that surprises everyone: `dist/` is the source
 
-There is no build step. No TypeScript, no bundler, no transpile. `dist/*.js` is plain JavaScript ESM, hand-edited, and it is what ships. You edit `dist/`, you run `dist/`, npm publishes `dist/`.
-
-Two consequences worth internalizing:
-
-- `package.json` has `"files": ["dist"]`, so nothing outside `dist/` reaches the published package. Tests, scripts, and docs are repo-only.
-- Some files under `dist/` still carry a stale header comment naming a `src/*.ts` path (for example `dist/types.js` opens with `// src/types.ts`). That is leftover from before the fork. No such source file exists. Ignore the comment and edit the `.js`.
+Edit the JavaScript ESM files under `dist/` directly. The CLI runs them from source and npm ships them as written. Tests and development scripts stay in the repository.
 
 ## Entry point
 
-`dist/index.js` is the `bin` target (`google-tools-mcp`) and the thing every MCP client launches.
-
-It dispatches on `process.argv[2]` before doing anything else:
-
-- `setup` → lazily imports `dist/setup.js` and runs the guided wizard (`dist/index.js:27`)
-- `auth` → runs the OAuth flow only (`dist/index.js:39`)
-- anything else → starts the MCP server
-
-Both subcommands are dynamic imports, so the wizard's dependencies are not paid for on a normal server launch.
+`dist/index.js` is the `google-tools-mcp` executable. Run `node dist/index.js --help` from a checkout for the supported commands. The setup wizard loads on demand.
 
 ## Transports
 
-stdio by default, which is what every desktop MCP client uses. HTTP is opt-in through the environment:
-
-| variable | default | meaning |
-| --- | --- | --- |
-| `GOOGLE_MCP_TRANSPORT` | `stdio` | `http` or `httpStream` selects the long-lived HTTP server |
-| `GOOGLE_MCP_PORT` | `3939` | HTTP port |
-| `GOOGLE_MCP_ENDPOINT` | `/mcp` | HTTP path |
-| `GOOGLE_MCP_HTTP_TOKEN` | generated per run | bearer token; set it to keep it stable across restarts |
-| `GOOGLE_MCP_HTTP_NO_AUTH` | unset | disables auth, refuses to combine with a non-loopback host |
+The default transport is stdio. For the managed HTTP lifecycle, authentication, and environment settings, see [HTTP mode](http-mode.md).
 
 The HTTP path is guarded in `dist/httpAuth.js`, which is also where the non-loopback-plus-no-auth combination is rejected rather than quietly accepted. `dist/httpAuth.js` is now pure helpers only: `checkHttpAuth` is applied once per request by the facade, ahead of routing, so `/healthz`, the MCP endpoint, and the 404 for everything else are gated identically.
 
@@ -49,16 +28,9 @@ email_threads  email_labels   email_settings calendar
 forms          slides         tasks          maps
 ```
 
-Each category maps to a directory under `dist/tools/`. The loaders are `await import()` rather than top-level imports, which keeps the module graph lazy at the category level.
+Startup awaits every category loader before advertising the catalog. Several categories share modules under `dist/tools/gmail/`, and some load tools from multiple directories.
 
-**Every tool is wrapped before registration.** `registerAllTools` monkey-patches the server's `addTool` (`dist/tools/index.js:100-112`) so each tool's `execute` gets two behaviors for free:
-
-1. **Auth retry** — `withAuthRetry` transparently refreshes and retries once on an auth failure, so an expired access token does not surface as a tool error.
-2. **Error hints** — `appendHintToError(err, toolName)` attaches actionable guidance to the thrown error.
-
-There used to be a third behavior here, session binding (`runWithSession(args[1]?.sessionId ?? null, ...)`), which namespaced the read-before-edit tracker per MCP session. It is gone with the sessions themselves: request scoping is now established once by the transport in `dist/mcpServer.js` and read ambiently through `dist/requestContext.js`, so this wrapper no longer touches it.
-
-If you are adding a tool, you get both by registering through the normal path. Do not call the underlying `addTool` directly.
+Category loaders, aliases, and utilities all register through the same local adapter. It records original definitions for help and aliases, then passes a copy to the transport with auth retry and caller-facing error hints. An alias invokes its target's original handler so a call gets one retry. The transport establishes request scope in `dist/mcpServer.js`.
 
 ## Read-before-edit guards
 
@@ -66,7 +38,7 @@ If you are adding a tool, you get both by registering through the normal path. D
 
 - A successful `readDocument` mints an opaque `readHandle` (`dist/docsHandles.js` -> `dist/readHandles.js`) bound to the credential fingerprint, configured profile, invalidation epoch, file, tab, revision, and a structural fingerprint of the document. The facade returns it as a top-level `readHandle` field on the result, for every `format`.
 - Every guarded Docs mutation takes a `readHandle` parameter. Over HTTP it is required: the store validates every binding, and the record's revision — never caller input — becomes `WriteControl.requiredRevisionId`. A stdio connection may omit it and resolve its own connection-pinned last read.
-- `dist/readTracker.js` gives each request context its own namespace, so one HTTP request's read can never authorize another's write. Guarded Sheets and Drive tools have no handle wiring yet and therefore fail closed over HTTP. The only non-context namespace left is a single module-level map, reached exclusively by callers running outside any transport (direct unit tests, internal startup code) — the session era's keyed map of namespaces and its `clearSession`/disconnect cleanup are gone, because there is nothing multiplexed through the tracker any more.
+- `dist/readTracker.js` gives each request context its own namespace, so one HTTP request's read can never authorize another's write. Guarded Sheets and Drive mutations validate explicit resource handles over HTTP. See the [contributor guide](../CONTRIBUTING.md#which-surfaces-are-guarded) for the baseline required by each operation. The only non-context namespace left is a single module-level map, reached exclusively by callers running outside any transport (direct unit tests, internal startup code) — the session era's keyed map of namespaces and its `clearSession`/disconnect cleanup are gone, because there is nothing multiplexed through the tracker any more.
 - Each handle owns a private editable working copy under `<workspace>/v2-handles/handles/<workspaceId>/`, initialized from a content-addressed immutable baseline under `<workspace>/v2-handles/baselines/` that identical reads share. Cleanup uses the exact paths in each ownership manifest and never deletes a working copy whose contents diverged from its baseline.
 
 ### Range precision (issue #108)
@@ -119,7 +91,7 @@ Top-level imports dominate startup cost. The umbrella `googleapis` package used 
 
 ## Tests
 
-34 files under `tests/`, jest, ESM.
+Jest discovers ESM suites under `tests/`. Each suite gets temporary config and workspace directories.
 
 ```bash
 npm test              # node --experimental-vm-modules .../jest.js
@@ -139,7 +111,7 @@ npm run local:tool
 ## Running the whole server from a clone
 
 ```bash
-npm install
+npm ci
 npm start        # equivalent to: node dist/index.js
 ```
 

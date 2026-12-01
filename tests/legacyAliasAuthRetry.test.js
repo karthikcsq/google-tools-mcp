@@ -10,7 +10,7 @@
 // This test exercises the actual `registerAllTools` registration path (not a
 // hand-rolled mock server), with only `../dist/auth.js` (real OAuth flow) and
 // `googleapis` (real network calls) mocked out, so the real
-// `wrapServerWithAuthRetry` / `withAuthRetry` / `registerLegacyAliases` code
+// `withAuthRetry` / `registerLegacyAliases` code
 // all run for real.
 import { jest, describe, it, expect, beforeEach, afterEach } from '@jest/globals';
 

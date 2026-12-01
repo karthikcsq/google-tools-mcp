@@ -30,8 +30,6 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
-        env:
-          HUSKY: 0
 
       - name: Verify release metadata
         run: npm run release:check
@@ -41,6 +39,11 @@ jobs:
         run: npm run package:consumer-check
 
       - name: Run tests
+        if: matrix.os != 'ubuntu-latest' || matrix.node-version != 22
+        run: npm test -- --ci
+
+      - name: Run tests with coverage
+        if: matrix.os == 'ubuntu-latest' && matrix.node-version == 22
         run: npm run test:ci
 
       - name: Upload coverage

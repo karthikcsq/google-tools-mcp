@@ -54,6 +54,10 @@ async function canSymlink() {
 }
 
 describe('workspace path scoping (default, unoverridden directory)', () => {
+    const testWorkspace = process.env.GOOGLE_MCP_WORKSPACE_DIR;
+    beforeAll(() => { delete process.env.GOOGLE_MCP_WORKSPACE_DIR; });
+    afterAll(() => { process.env.GOOGLE_MCP_WORKSPACE_DIR = testWorkspace; });
+
     // No override active here: this block never writes to disk, it only
     // inspects the path strings getWorkspaceDir()/getWorkspacePath() produce,
     // so it is safe to run against the real default resolution.

@@ -3,7 +3,7 @@ export default {
     testMatch: ['**/tests/**/*.test.js'],
     testPathIgnorePatterns: ['/node_modules/', '/dist/'],
     transform: {},
-    setupFiles: ['./tests/setup.js'],
+    setupFilesAfterEnv: ['./tests/setup.js'],
     // Jest's 5s default is not enough for the suites that call registerAllTools()
     // (doctorSetupInspection, documentationConsistency, feedbackDraftBinding,
     // legacyAliasAuthRetry). That function dynamically imports all 12 tool

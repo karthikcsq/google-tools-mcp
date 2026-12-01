@@ -9,7 +9,7 @@ The rules on this page are the ones a new contributor cannot infer from reading 
 - Anything that touches startup imports: read [docs/startup-performance.md](docs/startup-performance.md) first.
 
 ```bash
-npm install
+npm ci
 npm test
 ```
 
@@ -110,13 +110,7 @@ Tests:       2 skipped, 1419 passed, 1421 total
 
 Mocking pattern: `jest.unstable_mockModule('../dist/x.js', factory)` before the `await import()` of the module under test, and the factory must export every name the real module's importers use.
 
-**Inventory snapshot.** `tests/mcpMigrationInventory.test.js` compares the tracked `dist/` and `tests/` files and their imports against `tests/fixtures/mcp-migration-inventory.json`. Any new `dist/` module or test file, and any changed import, fails it until you regenerate:
-
-```bash
-node scripts/inventory-mcp-migration.mjs --write-snapshot tests/fixtures/mcp-migration-inventory.json
-```
-
-Commit the regenerated fixture with the change that caused it.
+The migration guard checks for retired MCP APIs. Run `node scripts/inventory-mcp-migration.mjs` for file and line diagnostics. Tool registration and transport tests check the catalog clients receive.
 
 ## Changelog and version
 

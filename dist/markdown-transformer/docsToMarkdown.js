@@ -1,4 +1,3 @@
-// src/markdown-transformer/docsToMarkdown.ts
 /**
  * Font families used by the markdown-to-docs direction for code styling.
  * When these are detected on a text run, we render backtick code in markdown.
