@@ -1072,7 +1072,7 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
         try {
             expect((await resize({})).isError).toBe(true);
             const first = await read();
-            expect(JSON.parse(textOf(first)).columnWidths).toEqual([{ column: 2, pixelSize: 100 }]);
+            expect(JSON.parse(first.content[0].text).columnWidths).toEqual([{ column: 2, pixelSize: 100 }]);
             expect((await resize({ readHandle: first.readHandle })).isError).toBe(true);
             width = 125;
             expect((await resize({ columns: 'B', readHandle: first.readHandle })).isError).toBe(true);
