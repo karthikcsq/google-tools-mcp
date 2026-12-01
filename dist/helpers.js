@@ -171,7 +171,7 @@ export const constructRawMessage = async (gmail, params) => {
     }
     const headers = buildRecipientAndSubjectHeaders(params, thread);
     const htmlMode = Boolean(params.body && isHtmlBody(params.body));
-    return toBase64Url(assembleSinglePart(headers, buildBodyText(params, thread), htmlMode));
+    return toBase64Url(assembleSinglePart(headers, buildBodyText(params, thread, htmlMode), htmlMode));
 };
 
 // Shared by both builders: recipients with encoded display names, then either
@@ -192,13 +192,33 @@ const buildRecipientAndSubjectHeaders = (params, thread) => {
     return headers;
 };
 
-const buildBodyText = (params, thread) => {
-    let bodyText = params.body || '';
-    if (thread) {
-        const quotedContent = getQuotedContent(thread);
-        if (quotedContent) bodyText += (bodyText ? '\n\n' : '') + quotedContent;
+const escapeHtml = (value) => String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+// Quoting is separate from Gmail threading. The thread ID plus
+// In-Reply-To/References associates a message; adding historical text is a
+// presentation choice and must not silently alter the caller's supplied body.
+// HTML quotes are escaped and structured, never concatenated as plain text
+// into HTML markup.
+export const appendQuotedContent = (body, quotedContent, htmlMode) => {
+    const supplied = String(body ?? '');
+    const quote = String(quotedContent ?? '').replace(/^\r?\n+|\r?\n+$/g, '');
+    if (!quote) return supplied;
+    if (htmlMode) {
+        const structured = escapeHtml(quote).replace(/\r?\n/g, '<br>\r\n');
+        return `${supplied}${supplied ? '\r\n' : ''}<blockquote type="cite">${structured}</blockquote>`;
     }
-    return bodyText;
+    return `${supplied}${supplied ? '\n\n' : ''}${quote}`;
+};
+
+const buildBodyText = (params, thread, htmlMode) => {
+    const bodyText = params.body || '';
+    if (!thread || !params.quoteThread) return bodyText;
+    return appendQuotedContent(bodyText, getQuotedContent(thread), htmlMode);
 };
 
 export const constructRawMessageWithAttachments = async (gmail, params) => {
@@ -208,8 +228,9 @@ export const constructRawMessageWithAttachments = async (gmail, params) => {
         thread = data;
     }
     const headers = buildRecipientAndSubjectHeaders(params, thread);
-    const bodyText = buildBodyText(params, thread);
-    return toBase64Url(assembleMultipart(headers, bodyText, isHtmlBody(bodyText), params.attachments));
+    const htmlMode = Boolean(params.body && isHtmlBody(params.body));
+    const bodyText = buildBodyText(params, thread, htmlMode);
+    return toBase64Url(assembleMultipart(headers, bodyText, htmlMode, params.attachments));
 };
 
 export const getPlainTextBody = (messagePart) => {
