@@ -13,6 +13,7 @@ import { forms } from '@googleapis/forms';
 import { slides } from '@googleapis/slides';
 import { tasks } from '@googleapis/tasks';
 import { publicError, isPublicError, wrapOperationError } from './errors.js';
+import { checkServiceScope } from './authScopes.js';
 import { authorize } from './auth.js';
 import { logger } from './logger.js';
 import { openBrowser } from './shellSafe.js';
@@ -84,12 +85,7 @@ function classifyAuthFailure(error) {
 // HTTP runtime is stateless: requests are served concurrently, with no session
 // to serialize them. Without a latch, two requests that arrive before the
 // first authorization finishes both observe `authClient === null` and both
-// call authorize(). On a cold machine that means two interactive browser
-// flows racing for the same loopback callback port, and since authenticate()
-// now rejects on EADDRINUSE rather than hanging, the loser fails outright. On
-// a warm machine it means the token file is read and the client rebuilt more
-// times than necessary. Hold the in-flight Promise so every concurrent caller
-// awaits the same flow.
+// call authorize(). Share the refresh and the resulting client.
 let authInFlight = null;
 let reauthInFlight = null;
 // Bumped by resetClients(). A flow that was already running when the user
@@ -117,8 +113,7 @@ async function performAuth() {
         if (generation === authGeneration) authClient = null;
         const guidance = AUTH_FAILURE_GUIDANCE[classifyAuthFailure(error)];
         throw publicError(
-            'Google authentication required. A browser window should have opened automatically. '
-            + 'If not, run: npx google-tools-mcp auth'
+            'Google authentication required. Run: npx google-tools-mcp auth'
             + (guidance ? `\n\n${guidance}` : '')
         );
     }
@@ -342,7 +337,7 @@ export async function withAuthRetry(fn) {
                 }
                 throw publicError(
                     `${apiLabel} is not enabled${info.projectId ? ` for project ${info.projectId}` : ''}. ` +
-                    `A browser window was opened to the enable page — click "Enable", wait ~30 seconds for it to propagate, then retry your request.\n\n` +
+                    `Open the enable page — click "Enable", wait ~30 seconds for it to propagate, then retry your request.\n\n` +
                     `Enable URL: ${info.enableUrl}`
                 );
             }
@@ -354,18 +349,21 @@ export async function withAuthRetry(fn) {
 // --- Individual client getters ---
 export async function getDocsClient() {
     const { googleDocs: docs } = await initializeGoogleClient();
+    checkServiceScope(authClient, 'docs');
     if (!docs) throw publicError('Google Docs client is not initialized.');
     return docs;
 }
 
 export async function getDriveClient() {
     const { googleDrive: drive } = await initializeGoogleClient();
+    checkServiceScope(authClient, 'drive');
     if (!drive) throw publicError('Google Drive client is not initialized.');
     return drive;
 }
 
 export async function getSheetsClient() {
     const { googleSheets: sheets } = await initializeGoogleClient();
+    checkServiceScope(authClient, 'sheets');
     if (!sheets) throw publicError('Google Sheets client is not initialized.');
     return sheets;
 }
@@ -378,30 +376,35 @@ export async function getAuthClient() {
 
 export async function getScriptClient() {
     const { googleScript: script } = await initializeGoogleClient();
+    checkServiceScope(authClient, 'script');
     if (!script) throw publicError('Google Script client is not initialized.');
     return script;
 }
 
 export async function getGmailClient() {
     const { gmailClient: gmail } = await initializeGmailClient();
+    checkServiceScope(authClient, 'gmail');
     if (!gmail) throw publicError('Gmail client is not initialized.');
     return gmail;
 }
 
 export async function getCalendarClient() {
     const { calendarClient: calendar } = await initializeCalendarClient();
+    checkServiceScope(authClient, 'calendar');
     if (!calendar) throw publicError('Google Calendar client is not initialized.');
     return calendar;
 }
 
 export async function getFormsClient() {
     const { formsClient: forms } = await initializeFormsClient();
+    checkServiceScope(authClient, 'forms');
     if (!forms) throw publicError('Google Forms client is not initialized.');
     return forms;
 }
 
 export async function getSlidesClient() {
     const { slidesClient: slides } = await initializeSlidesClient();
+    checkServiceScope(authClient, 'slides');
     if (!slides) throw publicError('Google Slides client is not initialized.');
     return slides;
 }
@@ -416,6 +419,7 @@ export async function initializeTasksClient() {
 
 export async function getTasksClient() {
     const { tasksClient: tasks } = await initializeTasksClient();
+    checkServiceScope(authClient, 'tasks');
     if (!tasks) throw publicError('Google Tasks client is not initialized.');
     return tasks;
 }

@@ -159,7 +159,11 @@ if (process.argv[2] === 'doctor') {
 if (process.argv[2] === 'auth') {
     const { runAuthFlow } = await import('./auth.js');
     try {
-        await runAuthFlow();
+        const args = process.argv.slice(3);
+        if (args.length && (args.length !== 2 || args[0] !== '--service')) {
+            throw new Error('Usage: google-tools-mcp auth [--service SERVICE]');
+        }
+        await runAuthFlow(args[1]);
         logger.info('Authorization complete. You can now start the MCP server.');
         process.exit(0);
     } catch (error) {

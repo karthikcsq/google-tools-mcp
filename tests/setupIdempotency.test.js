@@ -486,7 +486,7 @@ describe('setup inspection', () => {
         const token = JSON.stringify({ refresh_token: 'refresh', scopes: SCOPES });
         class OAuth2 { setCredentials() {} async refreshAccessToken() { throw new Error('revoked'); } }
         await expect(inspectToken({ tokenPath: 'token.json', readFile: async () => token, OAuth2, credentialsLoader: async () => ({}) })).resolves.toMatchObject({ status: 'refresh-failed' });
-        await expect(inspectToken({ tokenPath: 'token.json', readFile: async () => JSON.stringify({ refresh_token: 'x', scopes: [] }) })).resolves.toMatchObject({ status: 'scope-mismatch' });
+        await expect(inspectToken({ tokenPath: 'token.json', readFile: async () => JSON.stringify({ refresh_token: 'x', scopes: [] }), OAuth2: class { setCredentials() {} async refreshAccessToken() {} }, credentialsLoader: async () => ({}) })).resolves.toMatchObject({ status: 'valid', missingScopes: SCOPES });
     });
 
     it('flags moving npx targets and missing absolute paths', async () => {

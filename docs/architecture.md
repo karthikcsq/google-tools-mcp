@@ -81,7 +81,7 @@ Persistent user files live in `~/.config/google-tools-mcp/`:
 - `token.json` — the refresh token and granted scopes
 - `credentials.json` — alternative credential source, supported instead of `.env`
 
-Auth is deferred. The server starts and completes its MCP handshake without touching Google; the first tool call triggers `authorize()`. This is deliberate, since the handshake races a fixed 30 second client timeout.
+Auth is deferred. The server starts and completes its MCP handshake without touching Google; the first tool call triggers `authorize()` to refresh a saved grant. Only the auth and setup commands start interactive consent. Service client getters check the recorded grant, and a missing service returns `MISSING_SCOPE` with its incremental auth command. This is deliberate, since the handshake races a fixed 30 second client timeout.
 
 ## Dependencies
 

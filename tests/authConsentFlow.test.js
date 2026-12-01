@@ -179,35 +179,37 @@ describe('auth.js interactive OAuth consent flow (issue #115)', () => {
         expect(execFileCalls[0].join(' ')).toContain('accounts.google.com');
     });
 
-    it('requests re-consent on the invalid_grant recovery path', async () => {
-        // Seed a saved (but now-revoked) token so authorize() takes the
-        // refresh -> invalid_grant -> delete -> re-authenticate path.
-        readFileImpl = async (filePath) => {
-            if (String(filePath).endsWith('token.json')) {
-                return JSON.stringify({
-                    type: 'authorized_user',
-                    client_id: 'test-client-id',
-                    client_secret: 'test-client-secret',
-                    refresh_token: 'stale-refresh-token',
-                    scopes: authModule.SCOPES,
-                });
-            }
-            const err = new Error('ENOENT: no such file');
-            err.code = 'ENOENT';
-            throw err;
-        };
-        refreshAccessTokenImpl = async () => {
-            throw new Error('invalid_grant: Token has been expired or revoked.');
-        };
-        getTokenImpl = async () => ({ tokens: { access_token: 'AT2', refresh_token: 'RT2' } });
+    it('fails immediately without opening a browser when no token exists', async () => {
+        await expect(authModule.authorize()).rejects.toThrow('npx google-tools-mcp auth');
+        expect(execFileCalls).toHaveLength(0);
+        expect(oauth2Instances).toHaveLength(0);
+    });
 
-        const clientPromise = authModule.authorize();
-        const instance = await driveOAuthCallback({ code: 'auth-code-recovery' });
-        await clientPromise;
+    it('requests Calendar incrementally and persists only the actual grant', async () => {
+        const calendar = 'https://www.googleapis.com/auth/calendar';
+        const gmail = 'https://www.googleapis.com/auth/gmail.modify';
+        getTokenImpl = async () => ({ tokens: { refresh_token: 'RT', scope: gmail } });
+        const flow = authModule.runAuthFlow('calendar');
+        const instance = await driveOAuthCallback({ code: 'test-code' });
+        await flow;
+        expect(instance.lastAuthUrlOpts).toMatchObject({ scope: calendar, include_granted_scopes: true });
+        expect(JSON.parse(writeFileCalls[0][1]).scopes).toEqual([gmail]);
+    });
 
-        expect(instance.lastAuthUrlOpts).toMatchObject({ prompt: 'consent' });
-        // The revoked token.json was deleted before retrying.
-        expect(unlinkCalls.length).toBeGreaterThan(0);
+    it('keeps a partial grant when refresh omits scopes and the supported list grows', async () => {
+        const scopes = ['https://www.googleapis.com/auth/gmail.modify'];
+        readFileImpl = async () => JSON.stringify({ refresh_token: 'RT', scopes });
+        refreshAccessTokenImpl = async () => ({ credentials: { access_token: 'AT', refresh_token: 'rotated' } });
+        const client = await authModule.authorize();
+        expect(JSON.parse(writeFileCalls[0][1]).scopes).toEqual(scopes);
+        const { checkServiceScope, getMissingScope } = await import('../dist/authScopes.js');
+        checkServiceScope(client, 'gmail');
+        const checkCalendar = () => checkServiceScope(client, 'calendar');
+        expect(checkCalendar).toThrow('auth --service calendar');
+        try { checkCalendar(); } catch (error) {
+            expect(getMissingScope(error)).toMatchObject({ code: 'MISSING_SCOPE', service: 'calendar' });
+        }
+        expect(execFileCalls).toHaveLength(0);
     });
 
     it('throws instead of reporting success when the exchange returns no refresh_token, and does not save credentials', async () => {

@@ -18,6 +18,12 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
+## [4.0.0-rc.4] - 2026-12-01
+
+### Fixed
+
+- Tool calls report missing authorization immediately. Partial OAuth grants survive refresh and upgrades, and `auth --service` requests incremental consent.
+
 ## [4.0.0-rc.3] - 2026-12-01
 
 - Return the complete tool payload alongside read handles in both MCP result representations. Explain how to recover when a handle is consumed or unknown after a restart. For JSON payloads, parse `content[0].text` or use `structuredContent`. Joining all text blocks also includes the trailing JSON handle block. By [@ElliotDrel](https://github.com/ElliotDrel) in PR [#202](https://github.com/karthikcsq/google-tools-mcp/pull/202).

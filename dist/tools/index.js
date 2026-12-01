@@ -1,3 +1,4 @@
+import { getMissingScope, SERVICE_SCOPES } from '../authScopes.js';
 // Tool registration — all categories loaded eagerly at startup.
 // (Claude Code doesn't support notifications/tools/list_changed,
 //  so lazy-loading doesn't work.)
@@ -95,7 +96,7 @@ const ERROR_HINT =
 const HINT_EXCLUDED_TOOLS = new Set(['troubleshoot', 'feedback', 'help', 'logout']);
 
 function appendHintToError(error, toolName) {
-    if (HINT_EXCLUDED_TOOLS.has(toolName)) return error;
+    if (getMissingScope(error) || HINT_EXCLUDED_TOOLS.has(toolName)) return error;
     if (!error) return error;
     // Avoid double-appending if something else (or a retry) already added it.
     const publicMessage = getPublicErrorMessage(error);
@@ -344,6 +345,7 @@ export async function registerAllTools(destination) {
                 const token = JSON.parse(tokenContent);
                 report.auth.tokenFile = 'present';
                 report.auth.hasRefreshToken = !!token.refresh_token;
+                report.auth.grantedScopes = token.scopes;
                 report.auth.type = token.type || 'unknown';
             } catch (err) {
                 report.auth.tokenFile = err.code === 'ENOENT' ? 'missing' : 'unreadable';
@@ -399,7 +401,8 @@ export async function registerAllTools(destination) {
 
                 // Forms — just check scope presence
                 report.services.forms = {
-                    status: SCOPES.some(s => s.includes('forms')) ? 'configured' : 'no_scope',
+                    status: !Array.isArray(report.auth.grantedScopes) ? 'unknown' :
+                        report.auth.grantedScopes.some(s => SERVICE_SCOPES.forms.includes(s) || SERVICE_SCOPES.drive.includes(s)) ? 'configured' : 'no_scope',
                 };
 
                 // Docs/Sheets — covered by Drive auth
@@ -572,7 +575,7 @@ export async function registerAllTools(destination) {
                 `- **Node version:** ${process.version}`,
                 `- **OS:** ${process.platform} ${os.release()} (${process.arch})`,
                 `- **Auth status:** ${authStatus}`,
-                `- **Scopes:** ${enabledScopes.join(', ')}`,
+                `- **Supported scopes:** ${enabledScopes.join(', ')}`,
             ].join('\n');
 
             const recent = args.includeDiagnostics ? readRecentToolCalls() : null;

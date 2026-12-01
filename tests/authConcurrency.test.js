@@ -55,6 +55,12 @@ beforeEach(() => {
 });
 
 describe('clients.js serializes authorization across concurrent requests', () => {
+    it('allows Gmail calls after Calendar rejects the same partial grant', async () => {
+        authorizeImpl = async () => ({ credentials: { scopes: ['https://www.googleapis.com/auth/gmail.modify'] } });
+        await expect(clients.getCalendarClient()).rejects.toThrow('auth --service calendar');
+        await expect(clients.getGmailClient()).resolves.toBeDefined();
+    });
+
     it('runs exactly one authorization when several cold requests arrive at once', async () => {
         authorizeImpl = slowAuthorize({ delayMs: 30 });
 
