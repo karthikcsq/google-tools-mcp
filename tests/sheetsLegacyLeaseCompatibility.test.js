@@ -56,6 +56,11 @@ beforeEach(() => {
 });
 
 describe('legacy Sheets lease metadata adapters', () => {
+    it('rejects direct resizing before a tracker read', async () => {
+        await expect(serverFor(registerAutoResize).get('autoResizeColumns').execute({ spreadsheetId: 'unread-widths' }, { log })).rejects.toThrow(/read/i);
+        expect(fakeSheets.spreadsheets.batchUpdate).not.toHaveBeenCalled();
+    });
+
     it.each([
         ['1:1', { sheetId: 0, startRowIndex: 0, endRowIndex: 1 }, 'endColumnIndex'],
         ['A:A', { sheetId: 0, startColumnIndex: 0, endColumnIndex: 1 }, 'endRowIndex'],
@@ -70,7 +75,7 @@ describe('legacy Sheets lease metadata adapters', () => {
     });
 
     it.each([
-        ['autoResizeColumns', registerAutoResize, { sheetName: 'Sheet2' }],
+        ['autoResizeColumns', registerAutoResize, { sheetName: 'Sheet2', columns: '' }],
         ['deleteSheet', registerDeleteSheet, { sheetId: 1 }],
         ['deleteChart', registerDeleteChart, { chartId: 17 }],
         ['deleteColumns', registerDeleteColumns, { sheetName: 'Sheet1', columns: [{ startIndex: 2, endIndex: 3 }] }],

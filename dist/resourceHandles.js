@@ -314,7 +314,7 @@ async function captureCellStateRange(sheets, spreadsheetId, range) {
     const columnWidths = [];
     for (const [offset, column] of (data.columnMetadata ?? []).entries()) {
         const index = (data.startColumn ?? 0) + offset;
-        if (index >= range.startColumn && index < range.endColumn && Number.isSafeInteger(column?.pixelSize) && column.pixelSize > 0) {
+        if (index >= range.startColumn && index < range.endColumn && Number.isSafeInteger(column?.pixelSize) && column.pixelSize >= 0) {
             columnWidths.push({ column: index + 1, pixelSize: column.pixelSize });
         }
     }
@@ -794,8 +794,9 @@ export async function beginSheetsMutation({ spreadsheetId, readHandle, drive, sh
 export function resizeDimensions(sheets, { sheetName, columns }) {
     const sheet = sheetName ? sheets.find((entry) => entry.title === sheetName) : sheets[0];
     if (!sheet) throw publicError('Requested sheet was not found.');
-    const match = columns === undefined ? null : /^([A-Z]+)(?:\s*:\s*([A-Z]+))?$/i.exec(columns.trim());
-    if (columns !== undefined && !match) throw publicError('Use a column or column range such as A or A:S.');
+    const text = columns?.trim();
+    const match = !text ? null : /^([A-Z]+)(?:\s*:\s*([A-Z]+))?$/i.exec(text);
+    if (text && !match) throw publicError('Use a column or column range such as A or A:S.');
     const startIndex = match ? columnToIndex(match[1]) : 0;
     const endIndex = match ? columnToIndex(match[2] ?? match[1]) + 1 : sheet.columnCount;
     if (!Number.isSafeInteger(sheet.columnCount) || endIndex > sheet.columnCount || startIndex >= endIndex) {
@@ -880,20 +881,19 @@ export async function beginSheetsCellStateMutation({
             await abort();
             throw publicError(SHEETS_REREAD_REQUIRED);
         }
-        const dimensions = columnResize && resizeDimensions(current.sheets, columnResize);
-        function requireWidths(baseline) {
-            if (!dimensions) return;
+        const dimensions = columnResize?.map(target => resizeDimensions(current.sheets, target));
+        function requireWidths(baseline, target) {
             const widths = new Set();
             baseline.ranges.forEach((range, i) => {
-                if (range.sheetId === dimensions.sheetId) {
+                if (range.sheetId === target.sheetId) {
                     for (const width of baseline.displayRanges[i].columnWidths) widths.add(width.column);
                 }
             });
-            for (let index = dimensions.startIndex; index < dimensions.endIndex; index++) {
+            for (let index = target.startIndex; index < target.endIndex; index++) {
                 if (!widths.has(index + 1)) throw publicError('Use readCellFormat on a bounded row spanning every column to resize. Each column must have an observed pixel width.');
             }
         }
-        requireWidths(current);
+        dimensions?.forEach(target => requireWidths(current, target));
         return {
             active: true,
             dimensions,
@@ -924,7 +924,7 @@ export async function beginSheetsCellStateMutation({
                         spreadsheetId,
                         descriptors,
                     });
-                    requireWidths(observed);
+                    dimensions?.forEach(target => requireWidths(observed, target));
                     const successor = store.completeSuccess(
                         rawLease.operationId,
                         {
@@ -955,7 +955,7 @@ export async function beginSheetsCellStateMutation({
                         release();
                     }
                     setResultWarning(
-                        'The Sheets formatting write returned successfully, but its post-write state could not be observed. Its handle was invalidated; call readCellFormat before another formatting mutation.',
+                        'The Sheets write returned successfully, but its post-write state could not be observed. Its handle was invalidated; call readCellFormat before another mutation.',
                     );
                 }
                 return response;

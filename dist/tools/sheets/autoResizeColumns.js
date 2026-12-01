@@ -28,10 +28,10 @@ export function register(server) {
             try {
                 lease = await beginSheetsCellStateMutation({
                     spreadsheetId: args.spreadsheetId, readHandle: args.readHandle,
-                    sheets, drive: await getDriveClient(), columnResize: args,
+                    sheets, drive: await getDriveClient(), columnResize: [args],
                     legacyGuard: () => guardMutation(args.spreadsheetId),
                 });
-                const dimensionRange = lease.dimensions ?? resizeDimensions(lease.sheets, args);
+                const dimensionRange = lease.dimensions?.[0] ?? resizeDimensions(lease.sheets, args);
                 await lease.write(() => sheets.spreadsheets.batchUpdate({
                     spreadsheetId: args.spreadsheetId,
                     requestBody: {
@@ -44,7 +44,7 @@ export function register(server) {
                         ],
                     },
                 }));
-                const rangeDesc = args.columns ? `columns ${args.columns}` : 'all columns';
+                const rangeDesc = args.columns?.trim() ? `columns ${args.columns}` : 'all columns';
                 const sheetUrl = `https://docs.google.com/spreadsheets/d/${args.spreadsheetId}/edit`;
                 return `${sheetUrl}\nSuccessfully auto-resized ${rangeDesc} to fit content.`;
             }

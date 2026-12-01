@@ -124,6 +124,7 @@ HTTP has no session, so **read state is never carried between HTTP requests**.
 - Restarting the process mints a fresh epoch, which invalidates every
   outstanding handle. Rotating the bearer token or `GOOGLE_MCP_PROFILE` means
   restarting, so rotation genuinely invalidates handles.
+`autoResizeColumns` and `setColumnWidths` require a `readCellFormat` handle covering every target column on the same sheet. Omitting `columns` from `autoResizeColumns` requires coverage of the full grid width.
 
 ### Result shape on HTTP and stdio
 
