@@ -377,3 +377,15 @@ describe('manageGmailSettings rejects mistyped/invalid-enum payload values', () 
         expect(parsed.payload).toEqual({ enabled: true, expungeBehavior: 'archive', maxFolderSize: 1000 });
     });
 });
+
+it('dispatches filter preview and update with strict fields', async () => {
+    const tool = buildServer().getTools().get('manageFilter');
+    await expect(tool.execute({ action: 'update' })).rejects.toThrow(/requires id/);
+    await expect(tool.execute({ action: 'preview' })).rejects.toThrow(/requires criteria/);
+    expect(tool.parameters.safeParse({ action: 'preview', criteria: { typo: true } }).success).toBe(false);
+    expect(tool.parameters.safeParse({ action: 'update', filterAction: { removeLabelId: [] } }).success).toBe(false);
+    await tool.execute({ action: 'preview', criteria: { from: 'A' } });
+    expect(calls.pop().path).toBe('users.messages.list');
+    await tool.execute({ action: 'update', id: 'old', filterAction: {} });
+    expect(calls.pop().path).toBe('users.settings.filters.get');
+});

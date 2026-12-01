@@ -20,7 +20,7 @@ into one release.
 
 ## [4.0.0-rc.4] - 2026-12-01
 
-- Gmail filters support partial updates, read-only match previews, and applying label actions to existing mail.
+- Gmail filters support partial updates, read-only match previews, and applying label actions to existing mail. [@ElliotDrel](https://github.com/ElliotDrel), [#200](https://github.com/karthikcsq/google-tools-mcp/pull/200).
 
 ## [4.0.0-rc.3] - 2026-12-01
 

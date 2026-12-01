@@ -3,7 +3,7 @@ import { compileCriteria, previewFilter, writeFilter } from '../dist/tools/gmail
 
 test('compiles supported fields and refuses incomplete or unsupported criteria', () => {
     expect(compileCriteria({ from: 'A', to: 'B', subject: 'report', query: 'is:read', negatedQuery: 'draft', hasAttachment: true, size: 8, sizeComparison: 'larger' }))
-        .toBe('from:(A) to:(B) subject:(report) (is:read) -(draft) has:attachment larger:8');
+        .toBe('from:A {to:B cc:B bcc:B} subject:"report" (is:read) -draft has:attachment larger:8 -in:sent -in:drafts -in:spam -in:trash');
     for (const criteria of [{}, { excludeChats: true }, { size: 1 }, { sizeComparison: 'larger' }, { future: true }])
         expect(() => compileCriteria(criteria)).toThrow();
 });
@@ -59,4 +59,63 @@ test('preview counts IDs and requests only sample metadata', async () => {
     expect(result.sample).toHaveLength(5);
     expect(result.sample[0]).toEqual({ id: '0', from: 'sender', subject: null, date: null });
     expect(messages.batchModify).not.toHaveBeenCalled();
+});
+
+test('normalizes subject phrases, scopes literal words, and refuses ambiguous syntax', () => {
+    expect(compileCriteria({ subject: '  weekly   OR report  ' })).toContain('subject:"weekly OR report"');
+    for (const criteria of [{ negatedQuery: 'a b' }, { from: 'a OR b' }, { subject: 'a"b' }, { excludeChats: true }])
+        expect(() => compileCriteria(criteria)).toThrow();
+    for (const char of '(){}":') expect(() => compileCriteria({ to: 'a' + char })).toThrow();
+    expect(compileCriteria({ from: 'A', excludeChats: false })).toContain('-in:sent -in:drafts');
+});
+
+test('pages by token, returning a lower bound at the budget and leaving broad backfills untouched', async () => {
+    const { messages, gmail } = fixture();
+    messages.list.mockImplementation(async ({ pageToken = '0', maxResults, includeSpamTrash }) => {
+        expect(maxResults).toBe(500);
+        expect(includeSpamTrash).toBe(false);
+        return { data: { nextPageToken: String(Number(pageToken) + 1), messages: Array.from({ length: 500 }, (_, i) => ({ id: pageToken + '-' + i })) } };
+    });
+    messages.get.mockResolvedValue({ data: {} });
+    expect(await previewFilter(messages, { from: 'A' })).toMatchObject({ matched: 10000, complete: false });
+    const result = await writeFilter(gmail, { ...update, applyToExisting: true });
+    expect(result.appliedToExisting).toMatchObject({ matched: 10000, complete: false, modified: 0 });
+    expect(messages.batchModify).not.toHaveBeenCalled();
+});
+
+test('rejects repeated tokens and unsafe searches before a filter write', async () => {
+    const { messages, gmail, filters } = fixture();
+    messages.list.mockResolvedValue({ data: { nextPageToken: 'same' } });
+    await expect(previewFilter(messages, { from: 'A' })).rejects.toThrow(/repeated/);
+    await expect(writeFilter(gmail, { ...update, criteria: { negatedQuery: 'a b' }, applyToExisting: true })).rejects.toThrow(/negatedQuery/);
+    expect(filters.create).not.toHaveBeenCalled();
+});
+
+test('create backfills labels, forward-only skips listing, and retry update preserves the filter ID', async () => {
+    const { messages, gmail, filters } = fixture();
+    const params = { action: 'create', criteria: { from: 'A' }, applyToExisting: true };
+    await writeFilter(gmail, { ...params, filterAction: { forward: 'user@example.com' } });
+    expect(messages.list).not.toHaveBeenCalled();
+    messages.list.mockResolvedValue({ data: { messages: [{ id: '1' }] } });
+    const created = await writeFilter(gmail, { ...params, filterAction: { addLabelIds: ['IMPORTANT'] } });
+    expect(created.appliedToExisting).toMatchObject({ modified: 1, complete: true });
+    filters.create.mockClear();
+    const retried = await writeFilter(gmail, { action: 'update', id: 'old', applyToExisting: true });
+    expect(retried.filter.id).toBe('old');
+    expect(filters.create).not.toHaveBeenCalled();
+    expect(filters.delete).not.toHaveBeenCalled();
+});
+
+test('null clears fields and supplied arrays replace previous labels', async () => {
+    const { gmail } = fixture();
+    const result = await writeFilter(gmail, { ...update, filterAction: { forward: null, addLabelIds: ['STARRED'] } });
+    expect(result.filter.action).toEqual({ addLabelIds: ['STARRED'] });
+    expect(result.diff['action.forward'].after).toBeNull();
+});
+
+test('missing replacement id retains original', async () => {
+    const { gmail, filters } = fixture();
+    filters.create.mockResolvedValue({ data: {} });
+    await expect(writeFilter(gmail, update)).rejects.toThrow(/ID missing/);
+    expect(filters.delete).not.toHaveBeenCalled();
 });

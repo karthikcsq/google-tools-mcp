@@ -270,29 +270,32 @@ export function register(server) {
         name: 'manageFilter',
         description:
             'Manage Gmail message filters. action: create | update | preview | delete | get | list. ' +
-            'create requires criteria and filterAction. get/delete/update require id. Update preserves omitted fields and returns the replacement ID and diff. Preview counts matches and samples metadata without writing (maximum 20 pages). Filters apply only to new mail unless applyToExisting is true on create/update. Existing mail receives label changes only.',
+            'create requires criteria and filterAction. get/delete/update require id. Update preserves omitted fields and returns the replacement ID and diff. Preview counts matches and samples metadata without writing (maximum 20 pages). Filters apply only to new mail unless applyToExisting is true on create/update. Existing mail receives merged label actions only. Preview ignores id/filterAction and returns {matched, complete, sample}; incomplete counts are lower bounds. Backfill exceeding 20 pages applies no labels. Update returns {filter, diff}; backfill adds appliedToExisting. Set fields to null to clear them during update; supplied arrays replace old arrays.',
         parameters: z.object({
             action: z.enum(['create', 'update', 'preview', 'delete', 'get', 'list']).describe('The filter operation to perform'),
-            id: z.string().optional().describe('The filter ID (required for get and delete)'),
-            applyToExisting: z.boolean().optional(),
+            id: z.string().optional().describe('The filter ID (required for get, update and delete)'),
+            applyToExisting: z.boolean().optional().describe('On create/update, apply merged label actions to matching existing incoming messages. Forwarding is skipped.'),
             criteria: z.object({
-                from: z.string().optional().describe("Sender's display name or email"),
-                to: z.string().optional().describe("Recipient's display name or email"),
-                subject: z.string().optional().describe('Case-insensitive phrase in subject'),
-                query: z.string().optional().describe('Gmail search query for filter criteria'),
-                negatedQuery: z.string().optional().describe('Query for criteria the message must NOT match'),
-                hasAttachment: z.boolean().optional().describe('Whether the message has any attachment'),
-                excludeChats: z.boolean().optional().describe('Exclude chats from results'),
-                size: z.number().optional().describe('Size of RFC822 message in bytes'),
-                sizeComparison: z.enum(['smaller', 'larger']).optional().describe('Size comparison operator'),
-            }).strict().optional().describe('Filter criteria (required for create)'),
+                from: z.string().nullish().describe("Sender's display name or email"),
+                to: z.string().nullish().describe("Recipient's display name or email"),
+                subject: z.string().nullish().describe('Case-insensitive phrase in subject'),
+                query: z.string().nullish().describe('Gmail search query for filter criteria'),
+                negatedQuery: z.string().nullish().describe('Query for criteria the message must NOT match'),
+                hasAttachment: z.boolean().nullish().describe('Whether the message has any attachment'),
+                excludeChats: z.boolean().nullish().describe('Exclude chats from results'),
+                size: z.number().nullish().describe('Size of RFC822 message in bytes'),
+                sizeComparison: z.enum(['smaller', 'larger']).nullish().describe('Size comparison operator'),
+            }).strict().optional().describe('Filter criteria (required for create and preview)'),
             filterAction: z.object({
-                addLabelIds: z.array(z.string()).optional().describe('Labels to add'),
-                removeLabelIds: z.array(z.string()).optional().describe('Labels to remove'),
-                forward: z.string().optional().describe('Email to forward to'),
-            }).optional().describe('Actions on matching messages (required for create)'),
+                addLabelIds: z.array(z.string()).nullish().describe('Labels to add'),
+                removeLabelIds: z.array(z.string()).nullish().describe('Labels to remove'),
+                forward: z.string().nullish().describe('Email to forward to'),
+            }).strict().optional().describe('Actions on matching messages (required for create)'),
         }),
-        execute: async (params) => {
+        execute: async (params, { log } = {}) => {
+            if (params.action === 'preview' && (!params.criteria || Object.values(params.criteria).includes(null))) {
+                throw new UserError('preview requires criteria with non-null fields.');
+            }
             if (params.action === 'create' && (!params.criteria || !params.filterAction)) {
                 throw new UserError('manageFilter action="create" requires criteria and filterAction.');
             }
@@ -305,7 +308,7 @@ export function register(server) {
             switch (params.action) {
                 case 'create':
                 case 'update':
-                    data = await writeFilter(gmail, params);
+                    data = await writeFilter(gmail, params, log);
                     break;
                 case 'preview':
                     data = await previewFilter(gmail.users.messages, params.criteria);
