@@ -94,7 +94,7 @@ function simplifyFormat(fmt) {
 export function register(server) {
     server.addTool({
         name: 'readCellFormat',
-        description: 'Reads the formatting/style and dropdown validation of cells in a given bounded range. On modern runtimes its readHandle authorizes a later formatCells, setDropdownValidation, or copyFormatting destination overwrite in that same range.',
+        description: 'Reads cell formatting, dropdown validation, and column pixel widths in a bounded range. On modern runtimes its readHandle authorizes autoResizeColumns for observed columns, or a later formatCells, setDropdownValidation, or copyFormatting destination overwrite in that same range.',
         parameters: z.object({
             spreadsheetId: z
                 .string()
@@ -125,7 +125,7 @@ export function register(server) {
                         ...(cell.userEnteredFormat ? { format: simplifyFormat(cell.userEnteredFormat) } : {}),
                         ...(cell.dataValidation ? { dataValidation: cell.dataValidation } : {}),
                     })).filter((cell) => cell.format || cell.userEnteredFormat || cell.dataValidation);
-                    return JSON.stringify({ range: observed.range, cells }, null, 2);
+                    return JSON.stringify({ range: observed.range, columnWidths: observed.columnWidths, cells }, null, 2);
                 } catch (baselineError) {
                     if (!/bounded A1|read-handle range|resource read may cover|A1 column/i.test(baselineError?.message ?? '')) throw baselineError;
                 }
