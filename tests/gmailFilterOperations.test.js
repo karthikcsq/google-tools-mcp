@@ -119,3 +119,15 @@ test('missing replacement id retains original', async () => {
     await expect(writeFilter(gmail, update)).rejects.toThrow(/ID missing/);
     expect(filters.delete).not.toHaveBeenCalled();
 });
+
+test('refuses the current-user search alias in sender and recipient criteria', () => {
+    for (const key of ['from', 'to']) expect(() => compileCriteria({ [key]: 'Me' })).toThrow();
+});
+
+test('refuses a trailing at sign in sender and recipient searches', () => {
+    for (const key of ['from', 'to']) expect(() => compileCriteria({ [key]: 'example@' })).toThrow();
+});
+
+test('refuses search keywords in negatedQuery', () => {
+    for (const keyword of ['OR', 'AND', 'AROUND']) expect(() => compileCriteria({ negatedQuery: keyword })).toThrow();
+});

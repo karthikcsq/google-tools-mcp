@@ -1,20 +1,22 @@
 import { UserError, getPublicErrorMessage, redactDiagnostic } from '../../errors.js';
 import { isDeepStrictEqual } from 'node:util';
 
+const searchKeyword = /^(?:OR|AND|AROUND)$/i;
+
 export function compileCriteria(criteria = {}) {
     const terms = [];
     for (const [key, value] of Object.entries(criteria)) {
         switch (key) {
             case 'from':
             case 'to': {
-                if (!/^[\p{L}\p{N}][\p{L}\p{N}._+@-]*$/u.test(value) || /^(OR|AND|AROUND)$/.test(value))
+                if (!/^[\p{L}\p{N}][\p{L}\p{N}._+@-]*$/u.test(value) || searchKeyword.test(value) || /^me$/i.test(value) || value.endsWith('@'))
                     throw new UserError('Use a single plain sender or recipient in ' + key + ' for mailbox searches.');
                 terms.push(key === 'to' ? '{to:' + value + ' cc:' + value + ' bcc:' + value + '}' : 'from:' + value);
                 break;
             }
             case 'subject': {
                 const phrase = value.trim().replace(/\s+/g, ' ');
-                if (!phrase || /["\\]/.test(phrase)) throw new UserError('Cannot quote this subject faithfully for mailbox search.');
+                if (!phrase || /[()"\\]/.test(phrase)) throw new UserError('Cannot quote this subject faithfully for mailbox search.');
                 terms.push('subject:"' + phrase + '"');
                 break;
             }
@@ -23,7 +25,7 @@ export function compileCriteria(criteria = {}) {
                 if (value.trim()) terms.push('(' + value + ')');
                 break;
             case 'negatedQuery':
-                if (!/^[\p{L}\p{N}]+$/u.test(value)) throw new UserError('Mailbox search supports only a single plain negatedQuery term. Multi-term filter UI semantics are undocumented.');
+                if (!/^[\p{L}\p{N}]+$/u.test(value) || searchKeyword.test(value)) throw new UserError('Mailbox search supports only a single plain negatedQuery term. Multi-term filter UI semantics are undocumented.');
                 terms.push('-' + value);
                 break;
             case 'hasAttachment':
