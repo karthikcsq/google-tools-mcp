@@ -44,6 +44,7 @@ import {
     describeRejection,
     renderProjectionDiff,
 } from './docsChangePrecision.js';
+import { captureDocsRevisionProjection } from './docsRevisionProjection.js';
 
 const HANDLE_REQUIRED_MESSAGE =
     'This edit requires a readHandle. Call readDocument for this document (and tab) first, ' +
@@ -120,10 +121,15 @@ async function safeDiscardWorkspace(workspaceId, { context: label }) {
  * @param {string|null} [input.revisionId] Docs `revisionId` from this read.
  * @param {object} input.contentSource Document/fragment to fingerprint.
  * @param {object} [input.projectionSource] Read projection for range precision.
+ * @param {object|null} [input.revisionProjectionSource] A complete Docs response
+ *   observed by the caller. Reduced field-mask reads must leave this null.
  * @param {string} input.content Exact bytes to seed the editable workspace with.
  * @returns {Promise<null|{readHandle:string, expiresAt:number, editablePath:string, structuralFingerprint:string}>}
  */
-export async function mintDocsReadHandle({ documentId, tabId = null, revisionId = null, contentSource, projectionSource = contentSource, content }) {
+export async function mintDocsReadHandle({
+    documentId, tabId = null, revisionId = null, contentSource,
+    projectionSource = contentSource, revisionProjectionSource = null, modifiedTime = null, content,
+}) {
     if (!isHandleRuntimeActive()) return null;
     const context = getRequestContext();
     const store = getReadHandleStore();
@@ -163,7 +169,16 @@ export async function mintDocsReadHandle({ documentId, tabId = null, revisionId 
     try {
         setWorkspaceProjection(
             created.workspace.workspaceId,
-            captureDocsProjection(projectionSource, { tabId }),
+            {
+                modifiedTime,
+                target: captureDocsProjection(projectionSource, { tabId }),
+                // Full-document re-arming is stricter than target precision: it
+                // requires a projection of exactly what the caller observed.
+                // Never infer that a reduced `contentSource` was a full read.
+                revision: revisionProjectionSource
+                    ? captureDocsRevisionProjection(revisionProjectionSource)
+                    : null,
+            },
         );
     } catch { /* a projection is an optimization for later precision, never a read failure */ }
     setResultHandle(issued.readHandle, issued.expiresAt);
@@ -288,8 +303,7 @@ function normalizeTargets(targets) {
  * Legacy runtime: runs `legacyGuard` (the tool's existing `guardMutation` call,
  * where it had one) and hands back the tracked revision, unchanged.
  *
- * v2 runtime: requires a validated capability. HTTP must supply `readHandle`
- * explicitly; a stdio connection may fall back to its own pinned implicit state.
+ * HTTP requires an explicit handle. Stdio may use its connection-pinned handle.
  * The `WriteControl.requiredRevisionId` always comes from the validated record,
  * never from caller input — `expectedRevisionId` is only a compare-and-write
  * assertion that must agree with the record.
@@ -382,8 +396,10 @@ async function openV2Lease(documentId, { tabId, readHandle, expectedRevisionId }
     // the write then fails, readHandles.js retains that dirty file for recovery
     // instead of reclaiming it.
     let workspaceId = null;
+    let workspace = null;
     try {
-        workspaceId = store.getInternalWorkspace(capability)?.workspaceId ?? null;
+        workspace = store.getInternalWorkspace(capability) ?? null;
+        workspaceId = workspace?.workspaceId ?? null;
         if (workspaceId && await isWorkspaceDirtyOnDisk(workspaceId)) {
             store.markWorkspaceDirty(capability, true);
         }
@@ -408,6 +424,7 @@ async function openV2Lease(documentId, { tabId, readHandle, expectedRevisionId }
             return effectiveRevisionId ? { requiredRevisionId: effectiveRevisionId } : undefined;
         },
         readHandleRecord: record,
+        editablePath: workspace?.editablePath ?? null,
 
         /**
          * Range-precise conflict check plus atomic re-arm (#108).
@@ -429,9 +446,16 @@ async function openV2Lease(documentId, { tabId, readHandle, expectedRevisionId }
          */
         async guardTargets({
             targets = [], snapshot = null, fetchSnapshot = null, fetchRevisionId = null, reresolve = null,
+            wholeDocument = false, fetchModifiedTime = null,
         } = {}) {
             const normalized = normalizeTargets(targets);
             const priorRevisionId = record.revisionId ?? null;
+            const storedProjection = getWorkspaceProjection(workspaceId);
+            // Workspaces minted before this observation wrapper used the raw
+            // target projection. Keep them usable for target-range guards, but
+            // never let them re-arm a target-less whole-document operation.
+            const before = storedProjection?.target ?? storedProjection;
+            const priorRevisionProjection = storedProjection?.revision ?? null;
             const unchangedResult = (current) => ({
                 changed: false,
                 classified: false,
@@ -439,6 +463,37 @@ async function openV2Lease(documentId, { tabId, readHandle, expectedRevisionId }
                 snapshot: current ?? null,
                 targets: normalized,
             });
+            // A full-document replacement has no narrow range to classify. A
+            // revision-only move may be a comment, but a revision ID says
+            // nothing about that. It can be re-armed only after a complete
+            // body/tab projection is fetched and exactly matches the one the
+            // handle's read observed. Missing/reduced projections fail closed.
+            if (normalized.length === 0 && wholeDocument) {
+                if (!snapshot && typeof fetchRevisionId === 'function') {
+                    const probed = await fetchRevisionId();
+                    if (priorRevisionId && probed && probed === priorRevisionId) return unchangedResult(null);
+                }
+                const current = snapshot ?? (typeof fetchSnapshot === 'function' ? await fetchSnapshot() : null);
+                const currentRevisionId = current?.revisionId ?? null;
+                if (priorRevisionId && currentRevisionId === priorRevisionId) return unchangedResult(current);
+                const currentProjection = captureDocsRevisionProjection(current?.document);
+                if (!current?.document || !priorRevisionProjection || !currentProjection || !currentRevisionId) {
+                    await this.abort();
+                    throw publicError('The document revision changed, but a complete current document projection was unavailable for verification. Read the document again before replacing it.');
+                }
+                const currentModifiedTime = fetchModifiedTime ? await fetchModifiedTime() : null;
+                if (!storedProjection.modifiedTime || currentModifiedTime !== storedProjection.modifiedTime) {
+                    await this.abort();
+                    throw publicError('The Drive modification time changed or could not be verified. Read the document again before replacing it.');
+                }
+                if (currentProjection !== priorRevisionProjection) {
+                    await this.abort();
+                    throw publicError('The document changed after this handle was read. Its whole-body state could not be proven unchanged, so read it again before replacing it.');
+                }
+                effectiveRevisionId = currentRevisionId;
+                return { changed: true, classified: true, revisionId: effectiveRevisionId, snapshot: current, targets: [] };
+            }
+
             // Nothing to be precise about: the write stays protected by the
             // document-scoped WriteControl exactly as it was before #108.
             if (normalized.length === 0) return unchangedResult(snapshot);
@@ -463,7 +518,6 @@ async function openV2Lease(documentId, { tabId, readHandle, expectedRevisionId }
             }
 
             const after = captureDocsProjection(current.document, { tabId });
-            const before = getWorkspaceProjection(workspaceId);
             const change = classifyDocumentChange(before, after, { revisionMoved: true });
 
             // Re-resolution runs BEFORE any verdict and against this exact

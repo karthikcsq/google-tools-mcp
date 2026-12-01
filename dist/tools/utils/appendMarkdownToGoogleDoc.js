@@ -33,6 +33,8 @@ export function register(server) {
                 .optional()
                 .default(false)
                 .describe('If true, the first H1 heading (# ...) in the markdown is styled as a Google Docs TITLE instead of Heading 1. Useful when the markdown represents a full document whose first line is the document title.'),
+            lineBreakMode: z.enum(['preserve', 'commonmark']).optional().default('preserve')
+                .describe("How literal Markdown newlines are imported: 'preserve' (default) writes Docs soft returns; 'commonmark' folds them to spaces. Explicit Markdown hard breaks always remain soft returns."),
             readHandle: ReadHandleParameter,
         }),
         execute: async (args, { log }) => {
@@ -125,6 +127,7 @@ export function register(server) {
                     startIndex,
                     tabId: args.tabId,
                     firstHeadingAsTitle: args.firstHeadingAsTitle,
+                    lineBreakMode: args.lineBreakMode,
                     // Carries the current guard; insertMarkdown chains it across its own
                     // split batches so the whole insert stays guarded.
                     writeControl: writeControlChain.current,

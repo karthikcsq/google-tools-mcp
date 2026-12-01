@@ -87,13 +87,13 @@ describe('official SDK v2 facade', () => {
         expect(PACKAGE_VERSION).toMatch(/^\d+\.\d+\.\d+(?:[-+].+)?$/);
     });
 
-    it('registers the current 160-tool catalog through the production facade', async () => {
+    it('registers the current 161-tool catalog through the production facade', async () => {
         const factory = await prepareMcpServerFactory({ registerTools: registerAllTools });
         const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
         try {
             const list = await (await handler.fetch(modern('tools/list'))).json();
-            expect(list.result.tools).toHaveLength(160);
-            expect(new Set(list.result.tools.map((tool) => tool.name)).size).toBe(160);
+            expect(list.result.tools).toHaveLength(161);
+            expect(new Set(list.result.tools.map((tool) => tool.name)).size).toBe(161);
         } finally { await handler.close(); }
     });
 

@@ -13,6 +13,7 @@ jest.unstable_mockModule('../dist/clients.js', () => ({
 
 const GDocsHelpers = await import('../dist/googleDocsApiHelpers.js');
 const { register: registerModifyText } = await import('../dist/tools/docs/modifyText.js');
+const { register: registerFindText } = await import('../dist/tools/docs/findText.js');
 const { trackRead, resetTracker } = await import('../dist/readTracker.js');
 
 const DOC_TEXT = 'The quick brown fox jumps over the lazy dog\nA second line of text\n';
@@ -46,6 +47,24 @@ beforeEach(() => {
 const log = { info() {}, error() {}, warn() {}, debug() {} };
 
 describe('findTextRange structured failure', () => {
+    it('lists bounded mapped matches through the registered read-only tool', async () => {
+        const tools = new Map();
+        registerFindText({ addTool: (tool) => tools.set(tool.name, tool) });
+        const result = JSON.parse(await tools.get('findText').execute(
+            { documentId: 'doc-1', textToFind: 'quick', maxMatches: 2 }, { log },
+        ));
+        expect(result.matches).toEqual([expect.objectContaining({ startIndex: 5, endIndex: 10, match: 'quick' })]);
+        expect(result.matches[0].contextAfter).toContain('brown');
+    });
+    it('maps UTF-16 matches at a structural gap and excludes text crossing the gap', () => {
+        const data = { body: { content: [{ paragraph: { elements: [
+            { startIndex: 1, endIndex: 2, textRun: { content: 'a' } },
+            { startIndex: 7, endIndex: 10, textRun: { content: '\u{1f600}b' } },
+        ] } }] } };
+        expect(GDocsHelpers.findTextOccurrencesInDoc(data, '\u{1f600}b')).toMatchObject([{ startIndex: 7, endIndex: 10 }]);
+        expect(GDocsHelpers.findTextOccurrencesInDoc(data, 'a\u{1f600}')).toEqual([]);
+    });
+
     it('reports where a near-miss search diverged', async () => {
         const result = await GDocsHelpers.findTextRange(
             fakeDocs, 'doc-1', 'The quick brown cat jumps', undefined, undefined);

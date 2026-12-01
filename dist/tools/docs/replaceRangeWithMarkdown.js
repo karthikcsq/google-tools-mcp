@@ -388,6 +388,7 @@ const ReplaceRangeParameters = DocumentIdParameter.extend({
     markdown: z.string().optional().describe('Inline markdown to put in the range. Prefer filePath for content longer than ~2000 characters.'),
     filePath: z.string().optional().describe('Path to a local markdown file to use as the replacement content. Takes precedence over markdown.'),
     preserveHeading: z.boolean().optional().default(true).describe('Heading targets only. True (default) replaces the content BELOW the heading and keeps the heading itself; false moves the range start to the heading paragraph so the heading is replaced too.'),
+    lineBreakMode: z.enum(['preserve', 'commonmark']).optional().default('preserve').describe("How literal Markdown newlines are imported: 'preserve' (default) writes Docs soft returns; 'commonmark' folds them to spaces. Explicit Markdown hard breaks always remain soft returns."),
     onFidelityLoss: z.enum(['block', 'warn']).optional().default('block').describe("What to do when the range contains content markdown cannot represent (images, footnotes, a generated table of contents). 'block' (default) refuses and names what would be lost; 'warn' proceeds and reports it. Content OUTSIDE the range is never inspected and never at risk."),
     dryRun: z.boolean().optional().default(false).describe('Resolve and validate the range, report what would change, and make no writes.'),
     tabId: z.string().optional().describe('The ID of the specific tab to edit. If not specified, edits the first tab.'),
@@ -633,6 +634,7 @@ export function register(server) {
                 const result = await insertMarkdown(docs, args.documentId, markdown, {
                     startIndex: start,
                     tabId: tabId ?? undefined,
+                    lineBreakMode: args.lineBreakMode,
                     writeControl: writeControlChain.current,
                 });
                 writeControlChain.advance({ writeControl: result.batchUpdate?.finalWriteControl });

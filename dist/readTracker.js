@@ -4,8 +4,9 @@
 // content snapshot at the time of the last read so blocked mutations can return
 // a unified diff instead of a bare "modified externally" error.
 import { UserError } from './errors.js';
+import { captureDocsRevisionProjection } from './docsRevisionProjection.js';
 import { createPatch } from 'diff';
-import { getDriveClient } from './clients.js';
+import * as clients from './clients.js';
 import { logger } from './logger.js';
 import { getRequestContext } from './requestContext.js';
 
@@ -81,12 +82,14 @@ function logForCurrentSession() {
  * @param content Optional content snapshot (e.g. markdown for docs) used for diffs
  * @param revisionId Optional Google Docs revision ID used for optimistic concurrency
  */
-export function trackRead(fileId, modifiedTime, content, revisionId) {
+export function trackRead(fileId, modifiedTime, content, revisionId, revisionProjection = null, includeTabsContent = false) {
     logForCurrentSession().set(fileId, {
         readAt: new Date(),
         modifiedTime: modifiedTime || null,
         content: typeof content === 'string' ? content : null,
         revisionId: typeof revisionId === 'string' ? revisionId : null,
+        includeTabsContent,
+        revisionProjection: typeof revisionProjection === 'string' ? revisionProjection : null,
     });
 }
 
@@ -147,7 +150,7 @@ export async function guardMutation(fileId, opts) {
     // Optionally check if file was modified externally since last read
     if (!opts?.skipExternalCheck) {
         try {
-            const drive = await getDriveClient();
+            const drive = await clients.getDriveClient();
             const res = await drive.files.get({
                 fileId,
                 fields: 'modifiedTime',
@@ -165,6 +168,9 @@ export async function guardMutation(fileId, opts) {
                 // read" it was compared against. Keep the newer baseline so a
                 // genuine later bump still trips, and let the write proceed: it
                 // is still guarded by the WriteControl revision downstream.
+                if (!entry.revisionId) {
+                    throw new UserError('Inconsistent Drive metadata: the modification time went backwards and no Docs revision is available to guard this write.');
+                }
                 logger.warn(`Drive reported an older modifiedTime for ${fileId} ` +
                     `(${currentModifiedTime} is before the recorded ${entry.modifiedTime}); not treating it as an external edit.`);
                 return;
@@ -194,6 +200,10 @@ export async function guardMutation(fileId, opts) {
                         }
                     } catch (fetchError) {
                         logger.warn(`contentFetcher failed for ${fileId}: ${fetchError.message}`);
+                    }
+                    if (currentRevisionId && currentRevisionId === entry.revisionId &&
+                        (currentContent !== entry.content || Date.parse(currentModifiedTime) - Date.parse(entry.modifiedTime) >= 60_000)) {
+                        throw new UserError('Inconsistent Drive and Docs metadata: the Drive timestamp advanced while the Docs revision stayed unchanged. Verify the file metadata before retrying.');
                     }
                     if (typeof currentContent === 'string' && currentContent === entry.content) {
                         // The timestamp moved but the content did not: an
@@ -259,6 +269,18 @@ export async function guardMutation(fileId, opts) {
                     'Read the file again before editing to ensure you have current content.'
                 );
             }
+            if (entry.revisionProjection && entry.revisionId && currentModifiedTime && entry.modifiedTime === currentModifiedTime) {
+                try {
+                    const docs = await clients.getDocsClient();
+                    const { data } = await docs.documents.get({ documentId: fileId, includeTabsContent: entry.includeTabsContent, fields: '*' });
+                    if (!data?.revisionId || captureDocsRevisionProjection(data) !== entry.revisionProjection) {
+                        throw new Error('projection unavailable or changed');
+                    }
+                    entry.revisionId = data.revisionId;
+                } catch {
+                    throw new UserError('The Docs revision could not be verified after possible comment or document changes. Read the document again before editing.');
+                }
+            }
             // Update modifiedTime on successful check
             entry.modifiedTime = currentModifiedTime;
         } catch (error) {
@@ -297,6 +319,7 @@ export function trackMutation(fileId, newRevisionId) {
         // doesn't show our own edits as "external" changes.
         entry.content = null;
         entry.revisionId = typeof newRevisionId === 'string' ? newRevisionId : null;
+        entry.revisionProjection = null;
     }
 }
 
@@ -352,6 +375,7 @@ export function requireRereadBeforeMutation(fileId, reason) {
         entry.modifiedTime = null;
         entry.content = null;
         entry.revisionId = null;
+        entry.revisionProjection = null;
         entry.requiresReread = reason || 'a previous write changed it in a way we could not track.';
     }
 }
@@ -374,4 +398,13 @@ export function getLastReadContent(fileId) {
 /** Return the Google Docs revision ID from the last read, or null. */
 export function getLastReadRevisionId(fileId) {
     return logForCurrentSession().get(fileId)?.revisionId ?? null;
+}
+
+/** Full Docs projection hash from the read that armed this legacy tracker entry. */
+export function getLastReadRevisionProjection(fileId) {
+    return logForCurrentSession().get(fileId)?.revisionProjection ?? null;
+}
+
+export function lastReadIncludedTabs(fileId) {
+    return logForCurrentSession().get(fileId)?.includeTabsContent ?? false;
 }

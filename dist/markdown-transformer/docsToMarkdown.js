@@ -474,7 +474,9 @@ function extractFormattedText(elements, options) {
     return result;
 }
 function convertTextRun(textRun, options) {
-    let text = textRun.content ?? '';
+    // Docs represents an in-paragraph soft return as U+000B. Export an explicit
+    // Markdown hard break so import preserves the same in-paragraph boundary.
+    let text = (textRun.content ?? '').replace(/\u000B/g, '  \n');
     const style = textRun.textStyle;
     if (!style)
         return text;

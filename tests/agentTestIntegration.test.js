@@ -120,7 +120,7 @@ describe('agent-test CLI integration', () => {
         try {
             const listing = await command(session, 'list');
             expect(listing.result).toMatchObject({ code: 0, signal: null });
-            expect(listing.body.result.tools).toHaveLength(160);
+            expect(listing.body.result.tools).toHaveLength(161);
             expect(listing.body.result.tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(['createDocument', 'readDocument', 'appendText']));
 
             const describe = await command(session, 'describe', 'createDocument');
@@ -260,7 +260,7 @@ describe('agent-test CLI integration', () => {
 
             const list = await nativeRequest(session, { jsonrpc: '2.0', id: 3, method: 'tools/list', params: protocolMeta });
             expect(list.status).toBe(200);
-            expect((await list.json()).result.tools).toHaveLength(160);
+            expect((await list.json()).result.tools).toHaveLength(161);
 
             const schemaFailure = await nativeRequest(session, {
                 jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'createDocument', arguments: {}, ...protocolMeta },

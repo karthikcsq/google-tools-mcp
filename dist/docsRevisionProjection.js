@@ -1,0 +1,34 @@
+// Canonical, in-memory-only observation used before re-arming a Docs revision.
+// A revision ID is opaque: it tells us that something changed, never what did.
+// Re-arming is therefore allowed only when the same complete Docs response
+// (apart from revisionId itself) has been observed twice.
+import { createHash } from 'node:crypto';
+
+function canonicalize(value) {
+    if (Array.isArray(value)) return value.map(canonicalize);
+    if (!value || typeof value !== 'object') return value;
+    const output = {};
+    for (const key of Object.keys(value).sort()) {
+        // This is the only deliberate omission. Every body, text, style,
+        // structure, tab and list field returned by Docs remains part of the
+        // projection.
+        output[key] = canonicalize(value[key]);
+    }
+    return output;
+}
+
+/**
+ * Hash a complete Docs response/active tab fragment without retaining its
+ * content in the tracker or read-handle record. A reduced field-mask response
+ * is not a valid projection: callers must deliberately supply a full read.
+ */
+export function captureDocsRevisionProjection(document) {
+    if (!document || typeof document !== 'object') return null;
+    const hasBody = document.body && typeof document.body === 'object';
+    const hasTabs = Array.isArray(document.tabs);
+    if (!hasBody && !hasTabs) return null;
+    const { revisionId, ...observed } = document;
+    return createHash('sha256')
+        .update(JSON.stringify(canonicalize(observed)), 'utf8')
+        .digest('hex');
+}

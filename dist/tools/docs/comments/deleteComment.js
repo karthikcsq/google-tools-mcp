@@ -2,7 +2,7 @@ import { publicError, isPublicError, wrapOperationError } from '../../../errors.
 import { z } from 'zod';
 import { getDriveClient } from '../../../clients.js';
 import { DocumentIdParameter } from '../../../types.js';
-import { refreshTrackedRevisionAfterComment } from './trackedRevision.js';
+import { priorCommentProjection, refreshTrackedRevisionAfterComment } from './trackedRevision.js';
 export function register(server) {
     server.addTool({
         name: 'deleteComment',
@@ -14,11 +14,12 @@ export function register(server) {
             log.info(`Deleting comment ${args.commentId} from doc ${args.documentId}`);
             try {
                 const drive = await getDriveClient();
+                const before = await priorCommentProjection(args.documentId);
                 await drive.comments.delete({
                     fileId: args.documentId,
                     commentId: args.commentId,
                 });
-                await refreshTrackedRevisionAfterComment(args.documentId, log);
+                await refreshTrackedRevisionAfterComment(args.documentId, log, before);
                 const docUrl = `https://docs.google.com/document/d/${args.documentId}/edit`;
                 return `${docUrl}\nComment ${args.commentId} has been deleted.`;
             }

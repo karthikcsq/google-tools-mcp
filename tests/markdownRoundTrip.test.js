@@ -236,6 +236,64 @@ describe('markdown export round-trips through the importer', () => {
         expect(markdown).toContain('2. Second step.\n\n## Risks');
     });
 
+    it('reports dropped comments and placeholder links, retaining legitimate encoded links', () => {
+        const source = '<!-- draft note -->\n\n[signup](%%SIGNUP%%) [good](https://example.test/a%20b)';
+        const { requests, warnings } = convertMarkdownToRequests(source, 1);
+        expect(warnings.join('\n')).toMatch(/draft note/);
+        expect(warnings.join('\n')).toMatch(/SIGNUP/);
+        const links = requests.flatMap((r) => r.updateTextStyle?.textStyle?.link?.url ?? []);
+        expect(links).toEqual(['https://example.test/a%20b']);
+        expect(requests.some((r) => r.insertText?.text.includes('signup'))).toBe(true);
+    });
+
+    it('round-trips a Docs soft return through an explicit Markdown hard break in either mode', () => {
+        const markdown = docsJsonToMarkdown({ body: { content: [para([run('first\u000bsecond\n')])] } });
+        expect(markdown).toBe('first  \nsecond');
+        for (const lineBreakMode of ['preserve', 'commonmark']) {
+            const { requests } = convertMarkdownToRequests(markdown, 1, undefined, { lineBreakMode });
+            expect(requests.map((r) => r.insertText?.text ?? '').join('')).toContain('first\u000bsecond');
+        }
+    });
+
+    it('round-trips repeated ordered parents with bullet children through the submitted batches (#185)', async () => {
+        const { insertMarkdown } = await import('../dist/markdown-transformer/index.js');
+        let body = '';
+        const assignments = new Map();
+        const lists = {};
+        const docs = { documents: {
+            get: async () => ({ data: {} }),
+            batchUpdate: async ({ requestBody }) => {
+                for (const { insertText, createParagraphBullets } of requestBody.requests) {
+                    if (insertText) {
+                        const at = insertText.location.index - 1;
+                        body = body.slice(0, at) + insertText.text + body.slice(at);
+                    }
+                    if (!createParagraphBullets) continue;
+                    const { range, bulletPreset } = createParagraphBullets;
+                    const listId = String(Object.keys(lists).length + 1);
+                    const glyph = bulletPreset.startsWith('NUMBERED') ? { glyphType: 'DECIMAL' } : { glyphSymbol: '*' };
+                    lists[listId] = { listProperties: { nestingLevels: [glyph, glyph] } };
+                    let start = 1;
+                    body = body.split('\n').map((line, index) => {
+                        const end = start + line.length;
+                        const selected = start < range.endIndex && end >= range.startIndex;
+                        start = end + 1;
+                        if (!selected) return line;
+                        const nestingLevel = line.match(/^\t*/)[0].length;
+                        assignments.set(index, { listId, nestingLevel });
+                        return line.slice(nestingLevel);
+                    }).join('\n');
+                }
+                return { data: {} };
+            },
+        } };
+        const markdown = Array.from({ length: 7 }, (_, i) => `${i + 1}. Question ${i + 1}\n   - Probe ${i + 1}`).join('\n');
+        await insertMarkdown(docs, 'mixed-list', markdown);
+        const content = body.trimEnd().split('\n').map((line, i) =>
+            para([run(line + '\n')], { bullet: assignments.get(i) }));
+        expect(docsJsonToMarkdown({ body: { content }, lists })).toBe(markdown);
+    });
+
     it('creates an ordered parent before its nested bullet child (#106)', () => {
         const doc = {
             body: {
