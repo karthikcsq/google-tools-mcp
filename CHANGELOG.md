@@ -20,6 +20,8 @@ into one release.
 
 ## [4.0.0-rc.3] - 2026-12-01
 
+[@ElliotDrel](https://github.com/ElliotDrel) updated Gmail composition and counting in [#194](https://github.com/karthikcsq/google-tools-mcp/pull/194).
+
 - Gmail drafts and sends preserve the supplied threaded reply body by default. Set `quoteThread` to append a plain-text or HTML quote.
 - Gmail attachment filenames preserve spaces and semicolons across MIME parameter continuations.
 - `listMessages` flags approximate estimates and supports bounded, ID-only counting with `countOnly`.

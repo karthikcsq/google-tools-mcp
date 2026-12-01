@@ -952,6 +952,18 @@ describe('tool execution: raw payload on the wire', () => {
         }
     });
 
+    it('quotes the complete HTML-only parent without embedding its markup or text attachments', async () => {
+        const parent = { payload: { headers: ORIGINAL_MESSAGE.payload.headers, parts: [
+            { filename: 'notes.txt', mimeType: 'text/plain', body: { data: Buffer.from('private attachment').toString('base64url') } },
+            { mimeType: 'text/html', body: { data: Buffer.from('<p>Fish &amp; chips</p><p>Last line</p>').toString('base64url') } },
+        ] } };
+        const gmail = { users: { threads: { get: async () => ({ data: { messages: [parent] } }) } } };
+        const raw = await constructRawMessage(gmail, { threadId: 'thread-1', body: '<p>Reply</p>', quoteThread: true });
+        const body = qpDecode(splitMessage(raw).body);
+        expect(body).toContain('Fish &amp; chips<br><br>Last line');
+        expect(body).not.toContain('private attachment');
+    });
+
     it('round-trips a continued ASCII filename through Python email', () => {
         const filename = 'Quarterly report; finance  '.repeat(7) + 'final.pdf';
         const header = buildContentDispositionHeader('attachment', filename);
