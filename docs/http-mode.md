@@ -330,3 +330,5 @@ with `Authorization: Bearer <token>`. Drop any configuration that references
   expiry affects everyone. Read state no longer leaks between them: it is scoped
   to a single request.
 - `google-tools-mcp auth` remains independent of the transport choice.
+
+Setup records selected clients in the profile?s `http-setup-manifest.json`. To stop requiring a client in doctor, run `google-tools-mcp setup --remove-client=codex` or `google-tools-mcp setup --remove-client=claude`.

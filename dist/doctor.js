@@ -9,7 +9,7 @@ export async function resolveDoctorTransport({ env = process.env, getHttpStatus 
     if (configured === 'http' || configured === 'httpstream') return 'http';
     if (configured) return 'stdio';
     const status = await getHttpStatus?.();
-    return status?.healthy ? 'http' : 'stdio';
+    return status?.healthy || status?.state ? 'http' : 'stdio';
 }
 
 export async function readPersistedHttpToken({ configDir = getConfigDir(), lstat = fs.lstat, readFile = fs.readFile } = {}) {
@@ -49,7 +49,13 @@ export async function createDoctorDesiredEntryResolver({ launch, transport, env 
 }
 
 export function formatDoctorReport(report, json = false) {
-    const safe = redactDiagnostic(report);
+    const safe = { ...redactDiagnostic(report) };
+    const status = report.token?.status;
+    if (['valid', 'missing', 'invalid', 'scope-mismatch', 'refresh-failed', 'not-applicable'].includes(status)) {
+        safe.token = { status };
+        safe.problems = (report.problems ?? []).map((problem, i) => problem === `OAuth token: ${status}` ? problem : safe.problems[i]);
+    }
+    if (typeof report.credentials?.configured === 'boolean') safe.credentials = { ...redactDiagnostic(report.credentials), configured: report.credentials.configured };
     if (json) return `${JSON.stringify(safe, null, 2)}\n`;
     return [safe.healthy ? 'Setup is healthy.' : 'Setup problems found:',
         ...(safe.problems || []).map(problem => `- ${problem}`),

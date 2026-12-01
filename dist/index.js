@@ -24,7 +24,7 @@ const HELP_TEXT = [
     '',
     '  (no command)     Start the stdio MCP server',
     '  auth             Run Google OAuth authorization',
-    '  setup [--reauth] Configure credentials and MCP clients',
+    '  setup [--reauth | --remove-client=codex|claude] Configure credentials and MCP clients',
     '  doctor [--json]  Inspect credentials, clients, and shared HTTP health',
     '  serve            Run the managed shared HTTP service in the foreground',
     '  start [--json]   Start or attach to the shared HTTP service',
@@ -36,7 +36,7 @@ const HELP_TEXT = [
 const KNOWN_COMMANDS = new Set(['auth', 'setup', 'update', 'doctor', 'serve', 'start', 'status', 'restart', 'stop']);
 const EARLY_OPTION_SETS = Object.freeze({
     auth: new Set(),
-    setup: new Set(['--reauth']),
+    setup: new Set(['--reauth', '--remove-client=codex', '--remove-client=claude']),
     update: new Set(),
     doctor: new Set(['--json']),
     serve: new Set(),
@@ -153,9 +153,11 @@ if (['start', 'status', 'restart', 'stop'].includes(subcommand)) {
     const launch = { command: process.execPath, args: [entrypointPath] };
     try {
         if (subcommand === 'status') {
-            const report = effectiveTransport() === 'stdio'
+            let service;
+            const transport = await resolveDoctorTransport({ getHttpStatus: async () => (service = await getHttpServiceStatus()) });
+            const report = transport === 'stdio'
                 ? stdioStatusReport()
-                : httpStatusReport(await getHttpServiceStatus());
+                : httpStatusReport(service ?? await getHttpServiceStatus());
             process.stdout.write(statusOutput(report, json));
             await exitOperationsCli(report.healthy ? 0 : 1);
         }
@@ -196,6 +198,14 @@ if (['start', 'status', 'restart', 'stop'].includes(subcommand)) {
 if (process.argv[2] === 'setup') {
     const { runSetup } = await import('./setup.js');
     try {
+        const removal = process.argv.slice(3).find(arg => arg.startsWith('--remove-client='));
+        if (removal) {
+            const { readSetupManifest, writeSetupManifest } = await import('./service/setupManifest.js');
+            const configDir = getConfigDir();
+            const manifest = await readSetupManifest({ configDir });
+            if (manifest) await writeSetupManifest({ ...manifest, configDir, selectedClients: manifest.selectedClients.filter(client => client !== removal.split('=')[1]) });
+            process.exit(0);
+        }
         await runSetup({ reauth: process.argv.slice(3).includes('--reauth') });
         process.exit(0);
     } catch (error) {

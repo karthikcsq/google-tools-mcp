@@ -106,7 +106,7 @@ export const RETRY_SAFE_READ_TOOL_NAMES = new Set([
     'readSpreadsheet', 'getSpreadsheetInfo', 'getTable', 'listTables', 'readCellFormat',
     'getMessage', 'listMessages', 'batchGetMessages', 'getAttachment', 'getThread', 'listThreads',
     'batchGetThreads', 'getDraft', 'listDrafts', 'getProfile', 'getEvents', 'getFree', 'getBusy',
-    'listRecurringEventInstances', 'listCalendars', 'listTaskLists', 'listTasks', 'getPresentation',
+    'get_form', 'get_form_response', 'list_form_responses', 'listRecurringEventInstances', 'listCalendars', 'listTaskLists', 'listTasks', 'getPresentation',
     'getSpeakerNotes', 'exportSlideThumbnail', 'mapsDirections', 'mapsGeocode', 'mapsPlaceDetails',
     'mapsReverseGeocode', 'mapsSearchNearby', 'mapsSearchPlaces',
 ]);
@@ -123,7 +123,7 @@ const RETRY_SAFE_READ_ACTIONS = Object.freeze({
     manageCalendar: new Set(['get', 'list']),
 });
 const RETRY_BACKOFF_MS = Object.freeze([100, 200]);
-const MAX_RETRY_DELAY_MS = 30_000;
+const MAX_RETRY_DELAY_MS = 10_000;
 
 export function isRetrySafeReadTool(toolName, args = {}) {
     if (RETRY_SAFE_READ_TOOL_NAMES.has(toolName)) return true;
@@ -135,7 +135,7 @@ export function hasUncertainLocalOutput(toolName) {
     return LOCAL_OUTPUT_TOOL_NAMES.has(toolName);
 }
 
-function retryAfterDelayMs(error, now) {
+export function retryAfterDelayMs(error, now = Date.now) {
     let value;
     findErrorCause(error, (candidate) => {
         const headers = candidate?.response?.headers;
@@ -144,10 +144,10 @@ function retryAfterDelayMs(error, now) {
         return typeof value === 'string' && value.length > 0;
     });
     if (typeof value !== 'string') return null;
-    if (/^\d+$/.test(value)) return Math.min(Number(value) * 1000, MAX_RETRY_DELAY_MS);
+    if (/^\d+$/.test(value)) return Number(value) * 1000;
     const retryAt = Date.parse(value);
     if (Number.isNaN(retryAt)) return null;
-    return Math.min(Math.max(0, retryAt - now()), MAX_RETRY_DELAY_MS);
+    return Math.max(0, retryAt - now());
 }
 
 function retryDelayMs(error, baseDelay, { random, now }) {
@@ -174,8 +174,12 @@ export async function executeRetrySafeTool(toolName, args, execute, {
         // explicit read set above receives two bounded exponential retries.
         if (!isRetrySafeReadTool(toolName, args) || !classifyUpstreamError(error)?.retryable) throw error;
         let lastError = error;
+        let remaining = MAX_RETRY_DELAY_MS;
         for (const baseDelay of RETRY_BACKOFF_MS) {
-            await wait(retryDelayMs(lastError, baseDelay, { random, now }));
+            const delay = retryDelayMs(lastError, baseDelay, { random, now });
+            if (delay > remaining) throw lastError;
+            remaining -= delay;
+            await wait(delay);
             try {
                 return await withAuthRetry(execute);
             } catch (retryError) {

@@ -26,7 +26,7 @@ independent review.
 
 ### Fixed
 
-- Version, help, and invalid CLI arguments exit before configuration and runtime
+- Unknown arguments exit 1. Version, help, and invalid CLI arguments exit before configuration and runtime
   imports. Status reports the effective transport, and doctor distinguishes
   installed but unconfigured clients from required client selections. Setup
   persists successful selections so doctor can detect a selected client that

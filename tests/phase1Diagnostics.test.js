@@ -139,6 +139,14 @@ describe('Phase 1 diagnostic contracts', () => {
         expect(isRetrySafeReadTool('manageFilter', { action: 'get' })).toBe(true);
     });
 
+    it('leaves a long server throttle to the caller', async () => {
+        const failure = apiError(429, 'rateLimitExceeded', 'slow down', { get: () => '90' });
+        let calls = 0;
+        await expect(executeRetrySafeTool('get_form', {}, async () => { calls++; throw failure; },
+            { wait: () => { throw Error('unexpected retry'); } })).rejects.toBe(failure);
+        expect(calls).toBe(1);
+    });
+
     it('honors a bounded Retry-After response before retrying a read', async () => {
         const waits = [];
         let attempts = 0;
@@ -148,6 +156,13 @@ describe('Phase 1 diagnostic contracts', () => {
             return 'ok';
         }, { wait: async (delay) => waits.push(delay), random: () => 0, now: () => 0 })).resolves.toBe('ok');
         expect(waits).toEqual([1000]);
+    });
+
+    it('prints only the verified doctor token status', async () => {
+        const { formatDoctorReport } = await import('../dist/doctor.js');
+        const report = { token: { status: 'missing', secret: 'private' }, problems: ['OAuth token: missing'] };
+        expect(JSON.parse(formatDoctorReport(report, true)).token).toEqual({ status: 'missing' });
+        expect(formatDoctorReport(report)).toContain('OAuth token: missing');
     });
 
     it('reports an installed but unconfigured client without failing doctor', async () => {

@@ -70,6 +70,13 @@ describe('early CLI bootstrap', () => {
         await expect(runCommand(['--help'])).resolves.toMatchObject({ code: 0, stdout: expect.stringContaining(`google-tools-mcp ${PACKAGE_VERSION}`) });
     });
 
+    it('prints a readable missing-token status from doctor --json', async () => {
+        const result = await runCommand(['doctor', '--json'], { env: { GOOGLE_MCP_TRANSPORT: 'stdio', PATH: '' } });
+        const report = JSON.parse(result.stdout);
+        expect(report.token.status).toBe('missing');
+        expect(report.problems).toContain('OAuth token: missing');
+    });
+
     it('reports stdio status as a neutral shared-service result', async () => {
         const result = await runCommand(['status', '--json'], {
             env: { GOOGLE_MCP_TRANSPORT: undefined },

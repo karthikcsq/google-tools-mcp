@@ -40,7 +40,7 @@ jest.unstable_mockModule('@googleapis/sheets', () => ({ sheets: () => ({}) }));
 jest.unstable_mockModule('@googleapis/slides', () => ({ slides: () => ({}) }));
 jest.unstable_mockModule('@googleapis/tasks', () => ({ tasks: () => ({}) }));
 
-const { registerAllTools } = await import('../dist/tools/index.js');
+const { registerAllTools, isRetrySafeReadTool } = await import('../dist/tools/index.js');
 const { createV2HttpHandler, MCP_PROTOCOL_VERSION, prepareMcpServerFactory } = await import('../dist/mcpServer.js');
 const { resetClients } = await import('../dist/clients.js');
 
@@ -98,8 +98,18 @@ afterEach(() => {
 });
 
 describe('production registered tool diagnostics', () => {
+    it('requires review of every registration without automatic read retries', async () => {
+        const names = [];
+        await registerAllTools({ addTool: tool => names.push(tool.name) });
+        expect(names.filter(name => !isRetrySafeReadTool(name)).sort()).toMatchSnapshot();
+        for (const name of ['get_form', 'get_form_response', 'list_form_responses']) {
+            expect(names).toContain(name);
+            expect(isRetrySafeReadTool(name)).toBe(true);
+        }
+    });
+
     it('records the same validated Google 404 detail returned by the registered tool', async () => {
-        const error = apiError(404, 'notFound', 'Requested file no longer exists.');
+        const error = apiError(404, 'notFound', 'Requested file no longer exists. project 123456 projects/123456 user@example.com "/private/item" C:\\Private Files\\item');
         error.message = 'private transport diagnostics';
         driveGet = async () => { throw error; };
         const handler = await createProductionHandler();
@@ -108,11 +118,12 @@ describe('production registered tool diagnostics', () => {
             const message = result.result.content[0].text;
             expect(message).toContain('HTTP 404 (NOT_FOUND)');
             expect(message).toContain('Requested file no longer exists.');
+            expect(message).not.toMatch(/123456|user@example|Private Files|private\/item/);
             expect(message).not.toContain(error.message);
             const diagnostics = await (await handler.fetch(toolRequest('troubleshoot'))).json();
             const report = JSON.parse(diagnostics.result.content[0].text);
             expect(report.recentLogs.lastFailures).toContainEqual(expect.objectContaining({
-                tool: 'getFileInfo', status: 404, errMsg: message,
+                tool: 'getFileInfo', status: 404, errMsg: 'not-found',
             }));
         } finally {
             await handler.close();

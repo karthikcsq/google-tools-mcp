@@ -179,8 +179,8 @@ export function getApiErrorDetail(error) {
     return { description, code: Number.isInteger(rawCode) ? rawCode : undefined };
 }
 
-const RATE_LIMIT_REASONS = new Set(['rateLimitExceeded', 'userRateLimitExceeded', 'RESOURCE_EXHAUSTED']);
-const QUOTA_EXHAUSTED_REASONS = new Set(['quotaExceeded', 'dailyLimitExceeded', 'DAILY_LIMIT_EXCEEDED']);
+const RATE_LIMIT_REASONS = new Set(['rateLimitExceeded', 'userRateLimitExceeded', 'RATE_LIMIT_EXCEEDED', 'sharingRateLimitExceeded', 'calendarUsageLimitsExceeded', 'RESOURCE_EXHAUSTED']);
+const QUOTA_EXHAUSTED_REASONS = new Set(['quotaExceeded', 'storageQuotaExceeded', 'dailyLimitExceeded', 'DAILY_LIMIT_EXCEEDED']);
 const AUTH_REASONS = new Set(['authError', 'invalidCredentials', 'UNAUTHENTICATED']);
 const PERMISSION_REASONS = new Set(['forbidden', 'domainPolicy', 'PERMISSION_DENIED']);
 const NOT_FOUND_REASONS = new Set(['notFound', 'NOT_FOUND']);
@@ -227,6 +227,10 @@ function upstreamReasons(error) {
         const payload = error?.response?.data?.error;
         if (typeof payload?.status === 'string') reasons.add(payload.status);
         if (typeof payload?.reason === 'string') reasons.add(payload.reason);
+        if (error?.response?.data?.error === 'invalid_grant') reasons.add('UNAUTHENTICATED');
+        for (const detail of Array.isArray(payload?.details) ? payload.details : []) {
+            if (typeof detail?.reason === 'string') reasons.add(detail.reason);
+        }
         if (Array.isArray(payload?.errors)) {
             for (const detail of payload.errors) {
                 if (typeof detail?.reason === 'string') reasons.add(detail.reason);
@@ -322,15 +326,22 @@ export function classifyUpstreamError(error) {
     });
 }
 
+export function sanitizeGoogleDetail(text) {
+    return redactDiagnostic(text)
+        .replace(/projects?[ /=:_]+(?:number[: ]*)?\d+/gi, '[redacted project]')
+        .replace(/[\w.%+-]+@[\w.-]+\.[A-Za-z]{2,}/g, '[redacted email]')
+        .replace(/(["'])(?:[A-Za-z]:[\\/]|\/).*?\1/g, '[redacted path]')
+        .replace(/\b[A-Za-z]:[\\/][^\r\n"'<>]*/g, '[redacted path]')
+        .replace(/(^|\s)\/[^\s]+/g, '$1[redacted path]');
+}
+
 /** Format only structured response fields for the caller and recent failures. */
 export function formatGoogleFailure(error, failure) {
     const upstream = findErrorCause(error, candidate => candidate.response && upstreamStatus(candidate) !== undefined);
     if (!upstream) return upstreamStatus(error) === undefined ? failure.message : `HTTP ${failure.status}. ${failure.message}`;
     const reasons = [...upstreamReasons(upstream)].filter(value => /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(value)).slice(0, 4);
     const detail = getApiErrorDetail(upstream);
-    const description = detail && redactDiagnostic(detail.description)
-        .replace(/(?:[A-Za-z]:[\\/]|(?:^|\s)\/)[^\s]+/g, ' [redacted path]')
-        .replace(/project_number:\d+/gi, 'project_number:[redacted]');
+    const description = detail && sanitizeGoogleDetail(detail.description);
     return [`HTTP ${upstreamStatus(upstream)} (${failure.code}).`, failure.message, ...reasons, description?.slice(0, 1024)].filter(Boolean).join(' ');
 }
 

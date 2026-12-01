@@ -28,7 +28,7 @@ function normalizeManifest(value) {
     // is the proof required before managed update may touch a service.
     const supervisor = value.supervisor === null || value.supervisor === undefined
         ? null : String(value.supervisor).trim();
-    if (!/^[A-Za-z0-9._-]{1,80}$/.test(profile) || !['stdio', 'http'].includes(transport) || !selectedClients.length
+    if (!/^[A-Za-z0-9._-]{1,80}$/.test(profile) || !['stdio', 'http'].includes(transport) || !Array.isArray(value.selectedClients)
         || (supervisor !== null && !/^[A-Za-z0-9._-]{1,160}$/.test(supervisor))) {
         throw new Error('Setup manifest is incomplete.');
     }
@@ -38,7 +38,10 @@ function normalizeManifest(value) {
 
 export async function readSetupManifest({ configDir, readFile = fs.readFile } = {}) {
     try { return normalizeManifest(JSON.parse(await readFile(getSetupManifestPath(configDir), 'utf8'))); }
-    catch (error) { if (error?.code === 'ENOENT') return null; throw error; }
+    catch (error) { if (error?.code === 'ENOENT') return null;
+        if (error?.code) throw error;
+        console.warn('Ignoring an invalid setup manifest. Run setup to record client selections again.');
+        return null; }
 }
 
 export async function writeSetupManifest({ configDir, profile, transport, selectedClients, supervisor = null, updatedAt = new Date().toISOString() } = {}, {

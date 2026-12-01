@@ -24,7 +24,7 @@ The repository already uses the latest published official MCP SDK packages. Repl
 | Current CI | [Tests](https://github.com/karthikcsq/google-tools-mcp/actions/runs/33976682024) and [npm publish](https://github.com/karthikcsq/google-tools-mcp/actions/runs/33976716427) succeeded on this SHA. PR CI tests Node 20/22 on Linux; publishing tests Node 24. |
 | Release controls | Live main is unprotected and repository ruleset listing is empty. Publish is tag-triggered; the named npm environment is deliberately not a reviewer gate. |
 
-Machine-readable snapshots and command output are in [the audit task list](../../.planning/audit-task-list.md). All current issue bodies and comments were collected. Historical issue/PR metadata and bodies were collected across all pages; detailed historical review is concentrated on the migration, subsequent fixes, and closure decisions. This is an architecture, backlog, code-path and test audit, not a claim of exhaustive live execution of all 160 tools. No Google account data was mutated and no runtime/client configuration was changed.
+All current issue bodies and comments were collected. Historical issue/PR metadata and bodies were collected across all pages; detailed historical review is concentrated on the migration, subsequent fixes, and closure decisions. This is an architecture, backlog, code-path and test audit, not a claim of exhaustive live execution of all 160 tools. No Google account data was mutated and no runtime/client configuration was changed.
 
 ## What the new standard actually changes
 

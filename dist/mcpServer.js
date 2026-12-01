@@ -5,10 +5,10 @@ import { createRequire } from 'node:module';
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import { serveStdio, StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { toNodeHandler } from '@modelcontextprotocol/node';
-import { hasUncertainLocalOutput, isRetrySafeReadTool, registerAllTools } from './tools/index.js';
+import { retryAfterDelayMs, hasUncertainLocalOutput, isRetrySafeReadTool, registerAllTools } from './tools/index.js';
 import { getArgumentShape, logger as defaultLogger, logToolCall } from './logger.js';
 import { checkHttpAuth, extractBearerToken, isOriginAllowed } from './httpAuth.js';
-import { classifyUpstreamError, formatGoogleFailure, getRecoveryMessage, getPublicErrorMessage, isPublicError, registerSecret, redactDiagnostic } from './errors.js';
+import { classifyUpstreamError, formatGoogleFailure, sanitizeGoogleDetail, getRecoveryMessage, getPublicErrorMessage, isPublicError, registerSecret, redactDiagnostic } from './errors.js';
 import { createHttpRequestContext, createStdioConnectionContext, fingerprintCredential, runWithRequestContext, closeStdioConnection } from './requestContext.js';
 import { applyResultAnnotations, runWithResultAnnotations, shutdownReadHandleRuntime } from './handleRuntime.js';
 import { randomBytes } from 'node:crypto';
@@ -64,6 +64,9 @@ function failureForTool(error, toolName, args) {
     // A confirmed throttle says the API rejected this request. Preserve its
     // backoff guidance, while executeRetrySafeTool still never replays writes.
     const isConfirmedRateLimit = failure.code === 'RATE_LIMITED' && (failure.status === 403 || failure.status === 429);
+    if (isConfirmedRateLimit && !isRetrySafeReadTool(toolName, args) && toolName !== 'modifyMessage') {
+        return { ...failure, retryable: false, message: 'The change may be partially applied. Inspect its current state before retrying after a delay.' };
+    }
     if (failure.retryable && hasUncertainLocalOutput(toolName) && !isConfirmedRateLimit) {
         return {
             ...failure,
@@ -95,8 +98,10 @@ function toolFailure(error, toolName, logger, args) {
     // structured outputs, while exposing a closed error contract to clients
     // that can act on retryability.  Every field is fixed by errors.js; caught
     // upstream messages, paths, request URLs, and stacks stay server-side.
+    const delay = retryAfterDelayMs(error);
+    const toolDetail = getRecoveryMessage(error) ?? publicMessage?.split('\n\n')[0] ?? '';
     return {
-        content: [{ type: 'text', text: [formatGoogleFailure(error, failure), redactDiagnostic(getRecoveryMessage(error) ?? '')].filter(Boolean).join('\n') }],
+        content: [{ type: 'text', text: [formatGoogleFailure(error, failure), sanitizeGoogleDetail(toolDetail), delay !== null && `Retry-After: ${Math.ceil(delay / 1000)} seconds.`].filter(Boolean).join('\n') }],
         structuredContent: { error: {
             code: failure.code,
             status: failure.status,
@@ -116,7 +121,7 @@ function classifyToolError(error, toolName, args) {
     }
     const failure = failureForTool(error, toolName, args);
     return {
-        outcome: 'error', errCode: failure.code, errMsg: formatGoogleFailure(error, failure),
+        outcome: 'error', errCode: failure.code, errMsg: failure.reason,
         errStatus: failure.status, retryable: failure.retryable,
     };
 }
