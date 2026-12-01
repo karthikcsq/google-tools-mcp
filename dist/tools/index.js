@@ -312,7 +312,7 @@ export async function registerAllTools(destination) {
     server.addTool({
         name: 'logout',
         description:
-            'Log out of the current Google account by deleting the saved OAuth token. The next tool call will require re-authentication.',
+            'Log out of the current Google account by deleting the saved OAuth token. Run npx google-tools-mcp auth in a terminal before calling Google tools again.',
         parameters: z.object({}),
         execute: async () => {
             const tokenPath = getTokenPath();
@@ -324,7 +324,7 @@ export async function registerAllTools(destination) {
             resetClients();
             return JSON.stringify({
                 success: true,
-                message: 'Logged out. The next tool call will require re-authentication.',
+                message: 'Logged out. Run npx google-tools-mcp auth in a terminal before calling Google tools again.',
             });
         },
     });

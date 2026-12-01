@@ -191,7 +191,7 @@ function stateMatches(expected, received) {
     return a.length === b.length && timingSafeEqual(a, b);
 }
 
-async function authenticate(requestedScopes) {
+async function authenticate(requestedScopes, service) {
     const { client_secret, client_id } = await loadClientSecrets();
     const server = http.createServer();
     const requestedPort = getOAuthCallbackPort();
@@ -331,7 +331,14 @@ async function authenticate(requestedScopes) {
             'https://myaccount.google.com/permissions and run `google-tools-mcp auth` again.');
     }
     await saveCredentials(oAuth2Client);
-    logger.info('Authentication successful!');
+    const granted = oAuth2Client.credentials.scopes ?? [];
+    const missing = requestedScopes.filter(scope => !granted.includes(scope));
+    if (missing.length) {
+        const services = Object.keys(SERVICE_SCOPES).filter(key => SERVICE_SCOPES[key].some(scope => missing.includes(scope)));
+        const message = 'Consent omitted requested permissions for ' + services.join(', ') + '.';
+        if (service) throw new Error(message);
+        logger.warn(message);
+    } else logger.info('Authentication successful!');
     return oAuth2Client;
 }
 
@@ -354,9 +361,16 @@ export async function authorize() {
             const saved = client.credentials;
             const { credentials } = await client.refreshAccessToken();
             const scopes = credentials.scope?.trim().split(/\s+/).filter(Boolean) ?? saved.scopes;
+            client.reloadGrant = async () => {
+                const updated = await loadSavedCredentialsIfExist();
+                if (!updated) return false;
+                client.setCredentials(updated.credentials);
+                client.grantedScopes = updated.credentials.scopes;
+                return true;
+            };
             client.grantedScopes = scopes;
             client.setCredentials({ ...credentials, refresh_token: credentials.refresh_token || saved.refresh_token, scopes });
-            if (client.credentials.refresh_token !== saved.refresh_token || JSON.stringify(scopes) !== JSON.stringify(saved.scopes)) {
+            if (client.credentials.refresh_token !== saved.refresh_token || JSON.stringify(scopes && [...new Set(scopes)].sort()) !== JSON.stringify(saved.scopes && [...new Set(saved.scopes)].sort())) {
                 await saveCredentials(client);
             }
             const expiryDate = credentials.expiry_date
@@ -384,7 +398,8 @@ export async function runAuthFlow(service) {
     if (service === undefined) return authenticate(SCOPES);
     const saved = await loadSavedCredentialsIfExist();
     const granted = saved?.credentials.scopes ?? [];
-    const missing = SERVICE_SCOPES[service].filter(scope => !granted.includes(scope));
+    const requested = service === 'sheets' ? [...SERVICE_SCOPES.sheets, ...SERVICE_SCOPES.drive] : SERVICE_SCOPES[service];
+    const missing = requested.filter(scope => !granted.includes(scope));
     // A fully granted service may still need a new token after revocation.
-    return authenticate(missing.length ? missing : SERVICE_SCOPES[service]);
+    return authenticate(missing.length ? missing : requested, service);
 }

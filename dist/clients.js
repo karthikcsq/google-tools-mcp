@@ -13,7 +13,7 @@ import { forms } from '@googleapis/forms';
 import { slides } from '@googleapis/slides';
 import { tasks } from '@googleapis/tasks';
 import { publicError, isPublicError, wrapOperationError } from './errors.js';
-import { checkServiceScope } from './authScopes.js';
+import { guardMethods } from './authScopes.js';
 import { authorize } from './auth.js';
 import { logger } from './logger.js';
 import { openBrowser } from './shellSafe.js';
@@ -246,10 +246,10 @@ export async function initializeGoogleClient() {
     if (googleDocs && googleDrive && googleSheets)
         return { authClient, googleDocs, googleDrive, googleSheets, googleScript };
     await ensureAuth();
-    if (!googleDocs) googleDocs = docs({ version: 'v1', auth: authClient });
-    if (!googleDrive) googleDrive = drive({ version: 'v3', auth: authClient });
-    if (!googleSheets) googleSheets = sheets({ version: 'v4', auth: authClient });
-    if (!googleScript) googleScript = script({ version: 'v1', auth: authClient });
+    if (!googleDocs) googleDocs = guardMethods(docs({ version: 'v1', auth: authClient }), 'docs', authClient);
+    if (!googleDrive) googleDrive = guardMethods(drive({ version: 'v3', auth: authClient }), 'drive', authClient);
+    if (!googleSheets) googleSheets = guardMethods(sheets({ version: 'v4', auth: authClient }), 'sheets', authClient);
+    if (!googleScript) googleScript = guardMethods(script({ version: 'v1', auth: authClient }), 'script', authClient);
     return { authClient, googleDocs, googleDrive, googleSheets, googleScript };
 }
 
@@ -257,7 +257,7 @@ export async function initializeGoogleClient() {
 export async function initializeGmailClient() {
     if (gmailClient) return { authClient, gmailClient };
     await ensureAuth();
-    if (!gmailClient) gmailClient = gmail({ version: 'v1', auth: authClient });
+    if (!gmailClient) gmailClient = guardMethods(gmail({ version: 'v1', auth: authClient }), 'gmail', authClient);
     return { authClient, gmailClient };
 }
 
@@ -265,7 +265,7 @@ export async function initializeGmailClient() {
 export async function initializeCalendarClient() {
     if (calendarClient) return { authClient, calendarClient };
     await ensureAuth();
-    if (!calendarClient) calendarClient = calendar({ version: 'v3', auth: authClient });
+    if (!calendarClient) calendarClient = guardMethods(calendar({ version: 'v3', auth: authClient }), 'calendar', authClient);
     return { authClient, calendarClient };
 }
 
@@ -273,7 +273,7 @@ export async function initializeCalendarClient() {
 export async function initializeFormsClient() {
     if (formsClient) return { authClient, formsClient };
     await ensureAuth();
-    if (!formsClient) formsClient = forms({ version: 'v1', auth: authClient });
+    if (!formsClient) formsClient = guardMethods(forms({ version: 'v1', auth: authClient }), 'forms', authClient);
     return { authClient, formsClient };
 }
 
@@ -281,7 +281,7 @@ export async function initializeFormsClient() {
 export async function initializeSlidesClient() {
     if (slidesClient) return { authClient, slidesClient };
     await ensureAuth();
-    if (!slidesClient) slidesClient = slides({ version: 'v1', auth: authClient });
+    if (!slidesClient) slidesClient = guardMethods(slides({ version: 'v1', auth: authClient }), 'slides', authClient);
     return { authClient, slidesClient };
 }
 
@@ -349,21 +349,18 @@ export async function withAuthRetry(fn) {
 // --- Individual client getters ---
 export async function getDocsClient() {
     const { googleDocs: docs } = await initializeGoogleClient();
-    checkServiceScope(authClient, 'docs');
     if (!docs) throw publicError('Google Docs client is not initialized.');
     return docs;
 }
 
 export async function getDriveClient() {
     const { googleDrive: drive } = await initializeGoogleClient();
-    checkServiceScope(authClient, 'drive');
     if (!drive) throw publicError('Google Drive client is not initialized.');
     return drive;
 }
 
 export async function getSheetsClient() {
     const { googleSheets: sheets } = await initializeGoogleClient();
-    checkServiceScope(authClient, 'sheets');
     if (!sheets) throw publicError('Google Sheets client is not initialized.');
     return sheets;
 }
@@ -376,35 +373,30 @@ export async function getAuthClient() {
 
 export async function getScriptClient() {
     const { googleScript: script } = await initializeGoogleClient();
-    checkServiceScope(authClient, 'script');
     if (!script) throw publicError('Google Script client is not initialized.');
     return script;
 }
 
 export async function getGmailClient() {
     const { gmailClient: gmail } = await initializeGmailClient();
-    checkServiceScope(authClient, 'gmail');
     if (!gmail) throw publicError('Gmail client is not initialized.');
     return gmail;
 }
 
 export async function getCalendarClient() {
     const { calendarClient: calendar } = await initializeCalendarClient();
-    checkServiceScope(authClient, 'calendar');
     if (!calendar) throw publicError('Google Calendar client is not initialized.');
     return calendar;
 }
 
 export async function getFormsClient() {
     const { formsClient: forms } = await initializeFormsClient();
-    checkServiceScope(authClient, 'forms');
     if (!forms) throw publicError('Google Forms client is not initialized.');
     return forms;
 }
 
 export async function getSlidesClient() {
     const { slidesClient: slides } = await initializeSlidesClient();
-    checkServiceScope(authClient, 'slides');
     if (!slides) throw publicError('Google Slides client is not initialized.');
     return slides;
 }
@@ -413,13 +405,12 @@ export async function getSlidesClient() {
 export async function initializeTasksClient() {
     if (tasksClient) return { authClient, tasksClient };
     await ensureAuth();
-    if (!tasksClient) tasksClient = tasks({ version: 'v1', auth: authClient });
+    if (!tasksClient) tasksClient = guardMethods(tasks({ version: 'v1', auth: authClient }), 'tasks', authClient);
     return { authClient, tasksClient };
 }
 
 export async function getTasksClient() {
     const { tasksClient: tasks } = await initializeTasksClient();
-    checkServiceScope(authClient, 'tasks');
     if (!tasks) throw publicError('Google Tasks client is not initialized.');
     return tasks;
 }

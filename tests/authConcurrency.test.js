@@ -31,7 +31,7 @@ for (const [specifier, name] of [
     ['@googleapis/script', 'script'], ['@googleapis/gmail', 'gmail'], ['@googleapis/calendar', 'calendar'],
     ['@googleapis/forms', 'forms'], ['@googleapis/slides', 'slides'], ['@googleapis/tasks', 'tasks'],
 ]) {
-    jest.unstable_mockModule(specifier, () => ({ [name]: () => ({}) }));
+    jest.unstable_mockModule(specifier, () => ({ [name]: () => ({ calendarList: { list: async () => [] }, users: { getProfile: async () => ({}) } }) }));
 }
 
 const clients = await import('../dist/clients.js');
@@ -57,8 +57,8 @@ beforeEach(() => {
 describe('clients.js serializes authorization across concurrent requests', () => {
     it('allows Gmail calls after Calendar rejects the same partial grant', async () => {
         authorizeImpl = async () => ({ credentials: { scopes: ['https://www.googleapis.com/auth/gmail.modify'] } });
-        await expect(clients.getCalendarClient()).rejects.toThrow('auth --service calendar');
-        await expect(clients.getGmailClient()).resolves.toBeDefined();
+        await expect((await clients.getCalendarClient()).calendarList.list()).rejects.toThrow('auth --service calendar');
+        await expect((await clients.getGmailClient()).users.getProfile()).resolves.toBeDefined();
     });
 
     it('runs exactly one authorization when several cold requests arrive at once', async () => {

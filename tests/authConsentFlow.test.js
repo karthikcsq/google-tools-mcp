@@ -185,11 +185,26 @@ describe('auth.js interactive OAuth consent flow (issue #115)', () => {
         expect(oauth2Instances).toHaveLength(0);
     });
 
+    it('retains a revoked token without starting consent', async () => {
+        readFileImpl = async () => JSON.stringify({ refresh_token: 'RT' });
+        refreshAccessTokenImpl = async () => { throw new Error('invalid_grant'); };
+        await expect(authModule.authorize()).rejects.toThrow('revoked');
+        expect(unlinkCalls).toHaveLength(0);
+        expect(execFileCalls).toHaveLength(0);
+    });
+
+    it.each([undefined, ['old']])('records refreshed scopes for a legacy or changed grant', async scopes => {
+        readFileImpl = async () => JSON.stringify({ refresh_token: 'RT', scopes });
+        refreshAccessTokenImpl = async () => ({ credentials: { scope: 'new' } });
+        await authModule.authorize();
+        expect(JSON.parse(writeFileCalls[0][1]).scopes).toEqual(['new']);
+    });
+
     it('requests Calendar incrementally and persists only the actual grant', async () => {
         const calendar = 'https://www.googleapis.com/auth/calendar';
         const gmail = 'https://www.googleapis.com/auth/gmail.modify';
         getTokenImpl = async () => ({ tokens: { refresh_token: 'RT', scope: gmail } });
-        const flow = authModule.runAuthFlow('calendar');
+        const flow = expect(authModule.runAuthFlow('calendar')).rejects.toThrow('calendar');
         const instance = await driveOAuthCallback({ code: 'test-code' });
         await flow;
         expect(instance.lastAuthUrlOpts).toMatchObject({ scope: calendar, include_granted_scopes: true });
@@ -231,7 +246,7 @@ describe('auth.js interactive OAuth consent flow (issue #115)', () => {
     });
 
     it('saves credentials and succeeds on a normal exchange that returns a refresh token', async () => {
-        getTokenImpl = async () => ({ tokens: { access_token: 'AT4', refresh_token: 'RT4' } });
+        getTokenImpl = async () => ({ tokens: { access_token: 'AT4', refresh_token: 'RT4', scope: authModule.SCOPES.join(' ') } });
         const infoSpy = jest.spyOn(logger, 'info');
 
         const clientPromise = authModule.runAuthFlow();
