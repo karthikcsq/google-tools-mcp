@@ -1,6 +1,7 @@
 // Gmail Settings tools — consolidated dispatch tools (issue #31/#32/#33).
 // manageGmailSettings/manageSmime/manageFilter replace the former ~34 granular
 // account-config tools. Profile/watch stay granular (renamed to camelCase).
+import { writeFilter, previewFilter } from './filterOperations.js';
 import { z } from 'zod';
 import { UserError } from '../../errors.js';
 import { getGmailClient } from '../../clients.js';
@@ -268,11 +269,12 @@ export function register(server) {
     server.addTool({
         name: 'manageFilter',
         description:
-            'Manage Gmail message filters. action: create | delete | get | list. ' +
-            'create requires criteria and filterAction. get/delete require id.',
+            'Manage Gmail message filters. action: create | update | preview | delete | get | list. ' +
+            'create requires criteria and filterAction. get/delete/update require id. Update preserves omitted fields and returns the replacement ID and diff. Preview counts matches and samples metadata without writing (maximum 20 pages). Filters apply only to new mail unless applyToExisting is true on create/update. Existing mail receives label changes only.',
         parameters: z.object({
-            action: z.enum(['create', 'delete', 'get', 'list']).describe('The filter operation to perform'),
+            action: z.enum(['create', 'update', 'preview', 'delete', 'get', 'list']).describe('The filter operation to perform'),
             id: z.string().optional().describe('The filter ID (required for get and delete)'),
+            applyToExisting: z.boolean().optional(),
             criteria: z.object({
                 from: z.string().optional().describe("Sender's display name or email"),
                 to: z.string().optional().describe("Recipient's display name or email"),
@@ -283,7 +285,7 @@ export function register(server) {
                 excludeChats: z.boolean().optional().describe('Exclude chats from results'),
                 size: z.number().optional().describe('Size of RFC822 message in bytes'),
                 sizeComparison: z.enum(['smaller', 'larger']).optional().describe('Size comparison operator'),
-            }).optional().describe('Filter criteria (required for create)'),
+            }).strict().optional().describe('Filter criteria (required for create)'),
             filterAction: z.object({
                 addLabelIds: z.array(z.string()).optional().describe('Labels to add'),
                 removeLabelIds: z.array(z.string()).optional().describe('Labels to remove'),
@@ -294,7 +296,7 @@ export function register(server) {
             if (params.action === 'create' && (!params.criteria || !params.filterAction)) {
                 throw new UserError('manageFilter action="create" requires criteria and filterAction.');
             }
-            if (['get', 'delete'].includes(params.action) && !params.id) {
+            if (['get', 'delete', 'update'].includes(params.action) && !params.id) {
                 throw new UserError(`manageFilter action="${params.action}" requires id.`);
             }
             const gmail = await getGmailClient();
@@ -302,7 +304,11 @@ export function register(server) {
             let data;
             switch (params.action) {
                 case 'create':
-                    ({ data } = await filters.create({ userId: 'me', requestBody: { criteria: params.criteria, action: params.filterAction } }));
+                case 'update':
+                    data = await writeFilter(gmail, params);
+                    break;
+                case 'preview':
+                    data = await previewFilter(gmail.users.messages, params.criteria);
                     break;
                 case 'delete':
                     ({ data } = await filters.delete({ userId: 'me', id: params.id }));
