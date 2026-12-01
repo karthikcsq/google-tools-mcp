@@ -105,15 +105,6 @@ const getThreadHeaders = (thread) => {
     const lastMessage = parentMessage(thread);
     if (!lastMessage) return headers;
     const references = [];
-    let subjectHeader = findHeader(lastMessage.payload?.headers || [], 'subject');
-    if (subjectHeader) {
-        if (!subjectHeader.toLowerCase().startsWith('re:')) {
-            subjectHeader = `Re: ${subjectHeader}`;
-        }
-        // Encode AFTER the "Re: " prefix is applied, so the prefix is part of
-        // the encoded-word run rather than a stray literal beside it.
-        headers.push(`Subject: ${encodeHeaderValue(subjectHeader)}`);
-    }
     const messageIdHeader = findHeader(lastMessage.payload?.headers || [], 'message-id');
     if (messageIdHeader) {
         headers.push(`In-Reply-To: ${messageIdHeader}`);
@@ -146,7 +137,7 @@ export const constructRawMessage = async (gmail, params) => {
     }
     const headers = buildRecipientAndSubjectHeaders(params, thread);
     const htmlMode = Boolean(params.body && isHtmlBody(params.body));
-    return toBase64Url(assembleSinglePart(headers, await buildBodyText(params, thread, htmlMode), htmlMode));
+    return toBase64Url(assembleSinglePart(headers, await buildBodyText(gmail, params, thread, htmlMode), htmlMode));
 };
 
 // Shared by both builders: recipients with encoded display names, then either
@@ -157,13 +148,13 @@ const buildRecipientAndSubjectHeaders = (params, thread) => {
     if (params.to?.length) headers.push(foldHeader('To', encodeAddressList(params.to)));
     if (params.cc?.length) headers.push(foldHeader('Cc', encodeAddressList(params.cc)));
     if (params.bcc?.length) headers.push(foldHeader('Bcc', encodeAddressList(params.bcc)));
-    if (thread) {
-        headers.push(...getThreadHeaders(thread).map(foldThreadHeader));
-    } else if (params.subject) {
-        headers.push(foldHeader('Subject', encodeHeaderValue(params.subject)));
-    } else {
-        headers.push('Subject: (No Subject)');
-    }
+    const parent = thread && parentMessage(thread);
+    const threadSubject = findHeader(parent?.payload?.headers, 'subject') ||
+        thread?.messages?.map(message => findHeader(message.payload?.headers, 'subject')).find(Boolean);
+    const subject = params.subject || (parent && threadSubject && !/^re:/i.test(threadSubject)
+        ? `Re: ${threadSubject}` : threadSubject) || '(No Subject)';
+    headers.push(foldHeader('Subject', encodeHeaderValue(subject)));
+    if (thread) headers.push(...getThreadHeaders(thread).map(foldThreadHeader));
     return headers;
 };
 
@@ -174,24 +165,28 @@ const escapeHtml = (value) => String(value ?? '')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
-const quoteBodyPart = (part, type) => {
+const quoteBodyPart = async (gmail, messageId, part, type) => {
     if (part.filename || /^attachment\b/i.test(findHeader(part.headers, 'content-disposition') || '')) return '';
     if (part.mimeType === type && part.body?.data) return decodedBody(part.body).data;
+    if (part.mimeType === type && part.body?.attachmentId) {
+        const { data } = await gmail.users.messages.attachments.get({ userId: 'me', messageId, id: part.body.attachmentId });
+        return decodedBody(data).data;
+    }
     for (const child of part.parts || []) {
-        const text = quoteBodyPart(child, type);
+        const text = await quoteBodyPart(gmail, messageId, child, type);
         if (text) return text;
     }
     return '';
 };
 
-const buildBodyText = async (params, thread, htmlMode) => {
+const buildBodyText = async (gmail, params, thread, htmlMode) => {
     const body = params.body || '';
     if (!params.quoteThread || !thread) return body;
     const parent = parentMessage(thread);
     if (!parent?.payload) return body;
-    let history = quoteBodyPart(parent.payload, 'text/plain');
+    let history = await quoteBodyPart(gmail, parent.id, parent.payload, 'text/plain');
     if (!history) {
-        const html = quoteBodyPart(parent.payload, 'text/html');
+        const html = await quoteBodyPart(gmail, parent.id, parent.payload, 'text/html');
         if (html) {
             const { convert } = await import('html-to-text');
             history = convert(html, { wordwrap: false });
@@ -217,7 +212,7 @@ export const constructRawMessageWithAttachments = async (gmail, params) => {
     }
     const headers = buildRecipientAndSubjectHeaders(params, thread);
     const htmlMode = Boolean(params.body && isHtmlBody(params.body));
-    const bodyText = await buildBodyText(params, thread, htmlMode);
+    const bodyText = await buildBodyText(gmail, params, thread, htmlMode);
     return toBase64Url(assembleMultipart(headers, bodyText, htmlMode, params.attachments));
 };
 

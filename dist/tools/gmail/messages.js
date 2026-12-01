@@ -247,7 +247,7 @@ export function register(server) {
 
     server.addTool({
         name: 'listMessages',
-        description: 'List messages with optional filtering. Clean mode removes quoted reply history by default. Full mode limits decoded text bodies with maxBodyChars. Omit format to get bare IDs only. resultSizeEstimate is approximate. countOnly enumerates unique matching IDs from pageToken (or the beginning), up to 20 pages or 10 seconds, returning a total or an incomplete lower bound.',
+        description: 'List messages with optional filtering. Clean mode removes quoted reply history by default. Full mode limits decoded text bodies with maxBodyChars. Omit format to get bare IDs only. resultSizeEstimate is approximate. countOnly ignores maxResults and format. It enumerates unique matching IDs from pageToken (or the beginning), up to 20 pages or 10 seconds, returning a total or an incomplete lower bound.',
         parameters: z.object({
             countOnly: z.boolean().optional().describe("Count matching IDs without retrieving message details."),
             maxResults: z.number().optional().describe("Maximum number of messages to return (1-500)"),
@@ -279,9 +279,9 @@ export function register(server) {
                     }
                     for (const message of response.data.messages ?? []) ids.add(message.id);
                     pageToken = response.data.nextPageToken;
-                    if (!pageToken) return JSON.stringify({ total: ids.size, complete: true });
+                    if (!pageToken) return JSON.stringify(params.pageToken ? { counted: ids.size, resumed: true, complete: true } : { total: ids.size, complete: true });
                 }
-                return JSON.stringify({ lowerBound: ids.size, complete: false, nextPageToken: pageToken });
+                return JSON.stringify({ ...(params.pageToken ? { counted: ids.size, resumed: true } : { lowerBound: ids.size }), complete: false, nextPageToken: pageToken });
             }
             const { data } = await gmail.users.messages.list({
                 ...filters, maxResults: params.maxResults, pageToken: params.pageToken,

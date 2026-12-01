@@ -5,7 +5,8 @@
 // lands on the wire, so every assertion decodes the base64url `raw` field the
 // tool actually sends and inspects the exact header bytes.
 import { jest, describe, it, expect, beforeAll } from '@jest/globals';
-import { execFileSync } from 'node:child_process';
+import { simpleParser } from 'mailparser';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 
 import {
@@ -964,7 +965,54 @@ describe('tool execution: raw payload on the wire', () => {
         expect(body).not.toContain('private attachment');
     });
 
-    it('round-trips a continued ASCII filename through Python email', () => {
+    it.each(['sendMessage', 'createDraft', 'updateDraft'])('%s keeps draft-only subjects across compose paths', async name => {
+        const draft = { ...ORIGINAL_MESSAGE, labelIds: ['DRAFT'], payload: { headers: [{ name: 'Subject', value: 'Saved' }] } };
+        const stub = jest.spyOn(gmailStub.users.threads, 'get').mockResolvedValue({ data: { messages: [draft] } });
+        try {
+            for (const body of ['Reply', '<p>Reply</p>']) for (const subject of [undefined, 'Edited']) {
+                for (const attachments of [[], [{ filename: 'a.txt', mimeType: 'text/plain', base64Data: 'YQ==' }]]) {
+                    await tools.get(name).execute({ threadId: 't', id: 'd', body, attachments, subject }, {});
+                    expect(splitMessage(lastRaw()).headerBlock).toContain('Subject: ' + (subject || 'Saved'));
+                }
+            }
+        } finally { stub.mockRestore(); }
+    });
+
+    it('quotes detached inline text from the sent parent before a trailing draft', async () => {
+        const parent = { ...ORIGINAL_MESSAGE, payload: { ...ORIGINAL_MESSAGE.payload, mimeType: 'text/plain', body: { attachmentId: 'body' }, parts: [] } };
+        const get = jest.fn(async () => ({ data: { data: 'aGVsbG8=' } }));
+        const gmail = { users: { messages: { attachments: { get } }, threads: { get: async () => ({ data: { messages: [parent, { labelIds: ['DRAFT'] }] } }) } } };
+        const raw = splitMessage(await constructRawMessage(gmail, { threadId: 't', quoteThread: true }));
+        expect(raw.headerBlock).toContain('In-Reply-To: <original@example.com>');
+        expect(qpDecode(raw.body)).toContain('> hello');
+        expect(get).toHaveBeenCalledWith({ userId: 'me', messageId: parent.id, id: 'body' });
+    });
+
+    it('labels estimates and distinguishes resumed counts after a timeout', async () => {
+        const tool = tools.get('listMessages');
+        const controller = new AbortController();
+        const timeout = jest.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
+        gmailStub.users.messages.list = jest.fn().mockResolvedValueOnce({ data: { resultSizeEstimate: 201 } })
+            .mockResolvedValueOnce({ data: { messages: [{ id: 'a' }], nextPageToken: 'resume' } })
+            .mockImplementationOnce(async () => { controller.abort(); throw Error('timeout'); })
+            .mockResolvedValueOnce({ data: { messages: [{ id: 'b' }] } });
+        try {
+            expect(JSON.parse(await tool.execute({})).resultSizeEstimateIsApproximate).toBe(true);
+            expect(JSON.parse(await tool.execute({ countOnly: true }))).toEqual({ complete: false, lowerBound: 1, nextPageToken: 'resume' });
+            timeout.mockReturnValue(new AbortController().signal);
+            expect(JSON.parse(await tool.execute({ countOnly: true, pageToken: 'resume' }))).toEqual({ complete: true, counted: 1, resumed: true });
+        } finally { timeout.mockRestore(); delete gmailStub.users.messages.list; }
+    });
+
+    it('preserves section-edge spaces in mailparser', async () => {
+        const filename = 'Quarterly report; finance  '.repeat(7) + 'final.pdf';
+        const parsed = await simpleParser(assembleMultipart([], '', false, [{ filename, mimeType: 'text/plain', base64Data: 'YQ==' }]));
+        expect(parsed.attachments[0].filename).toBe(filename);
+    });
+
+    const python = process.platform === 'win32' ? 'python' : 'python3';
+    const pythonTest = spawnSync(python, ['-c', 'import email']).status === 0 ? it : it.skip;
+    pythonTest('round-trips a continued ASCII filename through Python email', () => {
         const filename = 'Quarterly report; finance  '.repeat(7) + 'final.pdf';
         const header = buildContentDispositionHeader('attachment', filename);
         const script = "import sys; from email import policy; from email.parser import BytesParser; print(BytesParser(policy=policy.default).parsebytes(sys.stdin.buffer.read()).get_filename())";

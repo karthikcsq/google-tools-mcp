@@ -412,7 +412,7 @@ export const asciiFallbackParameter = (value) => {
 export const encodeParameter = (name, value) => {
     const raw = String(value ?? '');
     const fallback = asciiFallbackParameter(raw);
-    const requiresExtended = needsEncoding(raw) || /[\x00-\x1F\x7F"\\]/.test(raw);
+    const requiresExtended = /^\s|\s$|\s{2}/.test(raw) || (raw.length > PARAMETER_SECTION_LENGTH && /\s/.test(raw)) || needsEncoding(raw) || /[\x00-\x1F\x7F"\\]/.test(raw);
     const encoded = requiresExtended ? percentEncode(raw) : raw;
     const sections = chunkPercentEncoded(encoded, PARAMETER_SECTION_LENGTH);
     if (!requiresExtended && sections.length === 1) return [`${name}="${fallback}"`];
