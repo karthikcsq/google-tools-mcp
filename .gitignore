@@ -9,5 +9,5 @@ coverage/
 live-smoke-results/
 .env.live-smoke
 
-# Raw Codex agent transcripts. Briefs are tracked; streaming output is not.
-.planning/out-*.md
+# Local agent scratch (briefs, transcripts, handoffs). Never tracked.
+.planning/

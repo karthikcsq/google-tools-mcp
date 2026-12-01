@@ -14,7 +14,7 @@ The format loosely follows [Keep a Changelog](https://keepachangelog.com/) and
 Each entry is **one logical change**: a merged pull request (all its commits
 collapsed into one version bump) or a standalone direct commit to `main`,
 recording **what changed**, **who contributed it**, and the **PR or commit** it
-came from. Planning notes under `docs/plans/` and `.planning/` are not logged.
+came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
