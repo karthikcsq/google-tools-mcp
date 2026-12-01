@@ -107,7 +107,7 @@ export async function insertMarkdown(docs, documentId, markdown, options) {
     const parseStart = performance.now();
     const conversionOptions = {
         ...(options?.firstHeadingAsTitle && { firstHeadingAsTitle: true }),
-        ...(options?.lineBreakMode === 'commonmark' && { lineBreakMode: 'commonmark' }),
+        ...(options?.lineBreakMode === 'preserve' && { lineBreakMode: 'preserve' }),
         ...(defaultForegroundColor && { defaultForegroundColor }),
     };
     const { requests, warnings } = convertMarkdownToRequests(markdown, startIndex, tabId, conversionOptions);

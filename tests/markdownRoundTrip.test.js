@@ -236,6 +236,23 @@ describe('markdown export round-trips through the importer', () => {
         expect(markdown).toContain('2. Second step.\n\n## Risks');
     });
 
+    it.each(['https://example.test/?q=50%25', 'tel:+18005551234', 'mailto:a@example.com?body=hello%0Aworld'])('retains valid URL %s', (url) => {
+        const { requests, warnings } = convertMarkdownToRequests(`[link](${url})`, 1);
+        expect(warnings).toEqual([]);
+        expect(requests.flatMap(r => r.updateTextStyle?.textStyle?.link?.url ?? [])).toEqual([url]);
+    });
+
+    it.each(['commonmark', 'preserve'])('preserves heading and monospace soft returns in %s', (lineBreakMode) => {
+        for (const paragraph of [
+            para([run('first\u000bsecond\n')], { paragraphStyle: { namedStyleType: 'HEADING_1' } }),
+            para([run('first\u000bsecond\n', { weightedFontFamily: { fontFamily: 'Courier New' } })]),
+        ]) {
+            const markdown = docsJsonToMarkdown({body: {content: [paragraph]}});
+            const { requests } = convertMarkdownToRequests(markdown, 1, undefined, {lineBreakMode});
+            expect(requests.map(r => r.insertText?.text ?? '').join('')).toContain('first\u000bsecond');
+        }
+    });
+
     it('reports dropped comments and placeholder links, retaining legitimate encoded links', () => {
         const source = '<!-- draft note -->\n\n[signup](%%SIGNUP%%) [good](https://example.test/a%20b)';
         const { requests, warnings } = convertMarkdownToRequests(source, 1);
@@ -288,10 +305,14 @@ describe('markdown export round-trips through the importer', () => {
             },
         } };
         const markdown = Array.from({ length: 7 }, (_, i) => `${i + 1}. Question ${i + 1}\n   - Probe ${i + 1}`).join('\n');
-        await insertMarkdown(docs, 'mixed-list', markdown);
+        for (const source of [markdown, '- Parent\n  1. First\n  2. Second']) {
+        body = '';
+        assignments.clear();
+        await insertMarkdown(docs, 'mixed-list', source);
         const content = body.trimEnd().split('\n').map((line, i) =>
             para([run(line + '\n')], { bullet: assignments.get(i) }));
-        expect(docsJsonToMarkdown({ body: { content }, lists })).toBe(markdown);
+        expect(docsJsonToMarkdown({ body: { content }, lists })).toBe(source);
+        }
     });
 
     it('creates an ordered parent before its nested bullet child (#106)', () => {

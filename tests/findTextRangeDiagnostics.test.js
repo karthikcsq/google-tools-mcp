@@ -56,6 +56,16 @@ describe('findTextRange structured failure', () => {
         expect(result.matches).toEqual([expect.objectContaining({ startIndex: 5, endIndex: 10, match: 'quick' })]);
         expect(result.matches[0].contextAfter).toContain('brown');
     });
+    it('requests nested tabs from the API for an exact match', async () => {
+        const body = docWithText('nested').data.body;
+        fakeDocs.documents.get = async ({ fields }) => ({data: {tabs: [{tabProperties: {tabId: 'root'},
+            ...(fields.split(',').includes('tabs') && {childTabs: [{tabProperties: {tabId: 'child'}, documentTab: {body}}]})}]}});
+        const tools = new Map();
+        registerFindText({addTool: t => tools.set(t.name, t)});
+        const result = await tools.get('findText').execute({documentId: 'doc', tabId: 'child', textToFind: 'nested'}, {log});
+        expect(JSON.parse(result).matches).toMatchObject([{startIndex: 1, endIndex: 7}]);
+    });
+
     it('maps UTF-16 matches at a structural gap and excludes text crossing the gap', () => {
         const data = { body: { content: [{ paragraph: { elements: [
             { startIndex: 1, endIndex: 2, textRun: { content: 'a' } },

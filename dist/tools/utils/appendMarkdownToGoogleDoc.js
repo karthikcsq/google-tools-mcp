@@ -6,7 +6,7 @@ import { DocumentIdParameter, MarkdownConversionError } from '../../types.js';
 import * as GDocsHelpers from '../../googleDocsApiHelpers.js';
 import { insertMarkdown, formatInsertResult, docsJsonToMarkdown } from '../../markdown-transformer/index.js';
 import { guardMutation } from '../../readTracker.js';
-import { ReadHandleParameter, beginDocsMutation } from '../../docsHandles.js';
+import { ReadHandleParameter, guardDocsFilePath, beginDocsMutation } from '../../docsHandles.js';
 export function register(server) {
     server.addTool({
         name: 'appendMarkdown',
@@ -33,13 +33,14 @@ export function register(server) {
                 .optional()
                 .default(false)
                 .describe('If true, the first H1 heading (# ...) in the markdown is styled as a Google Docs TITLE instead of Heading 1. Useful when the markdown represents a full document whose first line is the document title.'),
-            lineBreakMode: z.enum(['preserve', 'commonmark']).optional().default('preserve')
-                .describe("How literal Markdown newlines are imported: 'preserve' (default) writes Docs soft returns; 'commonmark' folds them to spaces. Explicit Markdown hard breaks always remain soft returns."),
+            lineBreakMode: z.enum(['preserve', 'commonmark']).optional().default('commonmark')
+                .describe("How literal Markdown newlines are imported: 'preserve' writes Docs soft returns; 'commonmark' (default) folds them to spaces. Explicit Markdown hard breaks always remain soft returns."),
             readHandle: ReadHandleParameter,
         }),
         execute: async (args, { log }) => {
             const docs = await getDocsClient();
             const lease = await beginDocsMutation(args.documentId, {
+                rearmWholeDocument: true,
                 tabId: args.tabId ?? null,
                 readHandle: args.readHandle,
                 legacyGuard: () => guardMutation(args.documentId, {
@@ -56,6 +57,7 @@ export function register(server) {
             // Resolve markdown content from filePath or inline parameter
             let markdown = args.markdown;
             if (args.filePath) {
+                await guardDocsFilePath(lease, args.filePath);
                 try {
                     markdown = await fs.readFile(args.filePath, 'utf-8');
                     log.info(`Read ${markdown.length} chars from file: ${args.filePath}`);

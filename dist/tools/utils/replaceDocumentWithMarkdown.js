@@ -37,7 +37,7 @@ import { DocumentIdParameter, MarkdownConversionError } from '../../types.js';
 import * as GDocsHelpers from '../../googleDocsApiHelpers.js';
 import { insertMarkdown, formatInsertResult, docsJsonToMarkdown } from '../../markdown-transformer/index.js';
 import { guardMutation } from '../../readTracker.js';
-import { ReadHandleParameter, beginDocsMutation } from '../../docsHandles.js';
+import { ReadHandleParameter, guardDocsFilePath, beginDocsMutation } from '../../docsHandles.js';
 import { fetchHeadingMap, gatherCollateral, formatCollateral } from '../../docsCollateral.js';
 import {
     writeWorkspaceFile,
@@ -130,8 +130,8 @@ export function register(server) {
                 .optional()
                 .default(true)
                 .describe('If true (default), the first H1 heading (# ...) in the markdown is styled as a Google Docs TITLE instead of Heading 1. Useful when the markdown represents a full document whose first line is the document title. Set to false if the first H1 should remain a Heading 1.'),
-            lineBreakMode: z.enum(['preserve', 'commonmark']).optional().default('preserve')
-                .describe("How literal Markdown newlines are imported: 'preserve' (default) writes Docs soft returns; 'commonmark' folds them to spaces. Explicit Markdown hard breaks always remain soft returns."),
+            lineBreakMode: z.enum(['preserve', 'commonmark']).optional().default('commonmark')
+                .describe("How literal Markdown newlines are imported: 'preserve' writes Docs soft returns; 'commonmark' (default) folds them to spaces. Explicit Markdown hard breaks always remain soft returns."),
             dryRun: z
                 .boolean()
                 .optional()
@@ -171,10 +171,7 @@ export function register(server) {
             // Resolve markdown content from filePath or inline parameter
             let markdown = args.markdown;
             if (args.filePath) {
-                if (lease.active && (!lease.editablePath || path.resolve(args.filePath) !== path.resolve(lease.editablePath))) {
-                    await lease.abort();
-                    throw publicError('On a modern runtime, filePath must be the private working-copy path returned by the same readHandle. Read the document again and use that exact path, or pass markdown inline.');
-                }
+                await guardDocsFilePath(lease, args.filePath);
                 try {
                     markdown = await fs.readFile(args.filePath, 'utf-8');
                     log.info(`Read ${markdown.length} chars from file: ${args.filePath}`);

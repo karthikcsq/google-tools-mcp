@@ -16,7 +16,7 @@ export function register(server) {
             const docs = await getDocsClient();
             const response = await docs.documents.get({
                 documentId: args.documentId, includeTabsContent: Boolean(args.tabId),
-                fields: `revisionId,${textSearchFields(args.tabId)}`,
+                fields: `revisionId,${args.tabId ? 'tabs' : textSearchFields()}`,
             });
             const matches = findTextOccurrencesInDoc(response.data, args.textToFind, args.tabId, args.maxMatches);
             const payload = { documentId: args.documentId, tabId: args.tabId ?? null, revisionId: response.data?.revisionId ?? null, matches };

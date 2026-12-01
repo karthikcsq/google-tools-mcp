@@ -6,7 +6,7 @@ import { DocumentIdParameter, NotImplementedError } from '../../types.js';
 import * as GDocsHelpers from '../../googleDocsApiHelpers.js';
 import { docsJsonToMarkdown } from '../../markdown-transformer/index.js';
 import { guardMutation } from '../../readTracker.js';
-import { ReadHandleParameter, beginDocsMutation } from '../../docsHandles.js';
+import { ReadHandleParameter, guardDocsFilePath, beginDocsMutation } from '../../docsHandles.js';
 export function register(server) {
     server.addTool({
         name: 'appendText',
@@ -30,6 +30,7 @@ export function register(server) {
         execute: async (args, { log }) => {
             const docs = await getDocsClient();
             const lease = await beginDocsMutation(args.documentId, {
+                rearmWholeDocument: true,
                 tabId: args.tabId ?? null,
                 readHandle: args.readHandle,
                 legacyGuard: () => guardMutation(args.documentId, {
@@ -46,6 +47,7 @@ export function register(server) {
             // Resolve text content from filePath or inline parameter
             let text = args.text;
             if (args.filePath) {
+                await guardDocsFilePath(lease, args.filePath);
                 try {
                     text = await fs.readFile(args.filePath, 'utf-8');
                     log.info(`Read ${text.length} chars from file: ${args.filePath}`);

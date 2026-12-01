@@ -13,6 +13,7 @@
 //     the 2026-07-28 migration removes.
 //
 // See docs/plans/mcp-2026-07-28-migration.md §2 and §3.
+import path from 'node:path';
 import { z } from 'zod';
 import { publicError } from './errors.js';
 import { ReadHandleError } from './readHandles.js';
@@ -332,13 +333,34 @@ function normalizeTargets(targets) {
  */
 export async function beginDocsMutation(documentId, {
     tabId = null, readHandle = null, expectedRevisionId = null, legacyGuard = null,
-    targetRange = null, reresolve = null, fetchSnapshot = null, fetchRevisionId = null,
+    rearmWholeDocument = false, targetRange = null, reresolve = null, fetchSnapshot = null, fetchRevisionId = null,
 } = {}) {
     if (!isHandleRuntimeActive()) {
         if (legacyGuard) await legacyGuard();
         return legacyLease(documentId);
     }
     const lease = await openV2Lease(documentId, { tabId, readHandle, expectedRevisionId });
+    if (rearmWholeDocument && lease.hasWholeDocumentBaseline) {
+        try {
+            const { getDocsClient, getDriveClient } = await import('./clients.js');
+            const docs = await getDocsClient();
+            await lease.guardTargets({
+                wholeDocument: true,
+                fetchRevisionId: async () => (await docs.documents.get({ documentId, fields: 'revisionId' })).data.revisionId,
+                fetchSnapshot: async () => {
+                    const { data } = await docs.documents.get({ documentId, includeTabsContent: !!tabId, fields: '*' });
+                    return { document: data, revisionId: data.revisionId };
+                },
+                fetchModifiedTime: async () => {
+                    const drive = await getDriveClient();
+                    return (await drive.files.get({ fileId: documentId, fields: 'modifiedTime', supportsAllDrives: true })).data.modifiedTime;
+                },
+            });
+        } catch (error) {
+            await lease.abort();
+            throw error;
+        }
+    }
     if (targetRange) {
         try {
             await lease.guardTargets({ targets: targetRange, reresolve, fetchSnapshot, fetchRevisionId });
@@ -424,6 +446,7 @@ async function openV2Lease(documentId, { tabId, readHandle, expectedRevisionId }
             return effectiveRevisionId ? { requiredRevisionId: effectiveRevisionId } : undefined;
         },
         readHandleRecord: record,
+        hasWholeDocumentBaseline: Boolean(getWorkspaceProjection(workspaceId)?.revision),
         editablePath: workspace?.editablePath ?? null,
 
         /**
@@ -742,4 +765,12 @@ async function openV2Lease(documentId, { tabId, readHandle, expectedRevisionId }
             catch { /* best effort */ }
         },
     });
+}
+
+export async function guardDocsFilePath(lease, filePath) {
+    if (getRequestContext()?.transport === 'http' &&
+        (!lease.editablePath || path.resolve(filePath) !== path.resolve(lease.editablePath))) {
+        await lease.abort();
+        throw publicError('HTTP filePath must be the private working copy returned by the same readHandle.');
+    }
 }

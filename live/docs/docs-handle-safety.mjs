@@ -25,6 +25,7 @@ export async function run(ctx) {
         handle(ctx, append, 'appendMarkdown');
 
         const replacementRead = await http.call('readDocument', { documentId: doc.id, format: 'markdown' });
+        await ctx.call('addComment', { documentId: doc.id, content: 'Revision-only probe', startIndex: 1, endIndex: 2 });
         const replace = await http.call('replaceDocumentWithMarkdown', {
             documentId: doc.id, markdown: 'Replacement proof.', readHandle: handle(ctx, replacementRead, 'replacement read'),
         });

@@ -460,7 +460,9 @@ Large documents paginate at element boundaries: set `maxResponseChars` (default 
 
 ## Local Working Copies
 
-`readDocument` (markdown format) saves what it reads to a local working-copy file, keyed by document ID and tab, so you can edit that file directly and push it back with `replaceDocumentWithMarkdown` using `filePath` instead of pasting content inline. `replaceDocumentWithMarkdown` also mirrors any inline `markdown=` push into that same file, so it always reflects what's actually on the document.
+Over HTTP, Docs text and Markdown writes accept only the private file path issued with the same read handle. Over stdio, an explicit `filePath` may point to your own local draft. Markdown imports use CommonMark soft-break folding by default. Set `lineBreakMode` to `preserve` for literal line breaks.
+
+Each Markdown read on HTTP or stdio returns a private editable file for that handle. Pass the file and handle back together to push your edits. Direct internal calls use the shared document/tab mirror and back up pending local edits on re-read.
 
 If the document contains content markdown can't represent (images, footnotes, a generated table of contents, or other Docs elements with no markdown equivalent), `readDocument` appends a warning after the markdown listing exactly what a full `replaceDocumentWithMarkdown` push would permanently remove. That warning is about a whole-body push: to rewrite one section of such a document, use `replaceRangeWithMarkdown`, which builds the same markdown structure inside a chosen range and checks fidelity only inside it, leaving the images and rules elsewhere alone.
 

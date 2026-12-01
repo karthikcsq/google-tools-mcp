@@ -20,37 +20,17 @@ function getLinkHref(token) {
 
 // Validate the decoded form as well as the literal Markdown destination so an
 // encoded unresolved placeholder cannot become a live link by accident.
-function decodeLinkDestination(value) {
-    let decoded = String(value ?? '').trim();
-    for (let pass = 0; pass < 2; pass++) {
-        try {
-            const next = decodeURIComponent(decoded);
-            if (next === decoded) break;
-            decoded = next;
-        } catch {
-            return null;
-        }
-    }
-    return decoded;
-}
 function validateLinkDestination(value) {
-    const decoded = decodeLinkDestination(value);
-    if (!decoded || /[\u0000-\u001F\u007F]/.test(decoded) || /\{\{[^}]+\}\}|<%=?[^%]*%>|\$\{[^}]+\}/.test(decoded)) {
-        return { valid: false, reason: 'it is empty, malformed, or contains an unresolved placeholder' };
+    let decoded = value;
+    try { decoded = decodeURIComponent(value); } catch { /* Inspect literal tokens instead. */ }
+    if (/%%[^%]+%%|\{\{[^}]+\}\}|<%=?[^%]*%>|\$\{[^}]+\}/.test(decoded)) {
+        return { valid: false, reason: 'it contains an unresolved placeholder' };
     }
-    let parsed;
-    try { parsed = new URL(value); }
-    catch { return { valid: false, reason: 'it is not an absolute http, https, or mailto destination' }; }
-    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-        return /^https?:\/\//i.test(value) && parsed.hostname ? { valid: true } : { valid: false, reason: 'its HTTP(S) destination has no host' };
-    }
-    if (parsed.protocol === 'mailto:') {
-        const address = decoded.slice('mailto:'.length).split(/[?#]/, 1)[0];
-        return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)
-            ? { valid: true }
-            : { valid: false, reason: 'its mailto destination has no valid mailbox' };
-    }
-    return { valid: false, reason: `the ${parsed.protocol} scheme is not supported` };
+    try {
+        const { protocol } = new URL(value);
+        if (['http:', 'https:', 'mailto:', 'tel:'].includes(protocol)) return { valid: true };
+    } catch { /* Relative and invalid destinations remain plain text. */ }
+    return { valid: false, reason: 'it is not a supported absolute URL' };
 }
 function sanitizeInsertText(text, context) {
     const raw = String(text);
@@ -304,7 +284,7 @@ export function convertMarkdownToRequests(markdown, startIndex = 1, tabId, optio
         // Preserve literal Markdown newlines as Docs soft returns by default.
         // Callers may select CommonMark's traditional space folding instead;
         // explicit Markdown hard breaks always remain soft returns.
-        lineBreakMode: options?.lineBreakMode === 'commonmark' ? 'commonmark' : 'preserve',
+        lineBreakMode: options?.lineBreakMode === 'preserve' ? 'preserve' : 'commonmark',
     };
     try {
         for (const token of tokens) {
@@ -505,6 +485,10 @@ function processToken(token, context) {
             context.paragraphFormattingStack.pop();
             break;
         case 'html_inline':
+            if (/^<br\s*\/?\s*>$/i.test(token.content)) {
+                insertText('\u000B', context);
+                break;
+            }
             handleHtmlInlineToken(token, context);
             break;
         case 'html_block':
@@ -1328,16 +1312,23 @@ function finalizeFormatting(context) {
             const startIndex = item.startIndex - removedTabs;
             removedTabs += item.nestingLevel;
             if (item.bulletPreset !== preset) {
-                children.push({ item, startIndex, endIndex: item.endIndex - removedTabs });
+                const previous = children.at(-1);
+                const child = { item, startIndex, endIndex: item.endIndex - removedTabs };
+                if (previous && previous.at(-1).item.bulletPreset === item.bulletPreset &&
+                    previous.at(-1).endIndex + 1 === startIndex) previous.push(child);
+                else children.push([child]);
             }
         }
-        for (const { item, startIndex, endIndex } of children.reverse()) {
-            if (item.nestingLevel) {
+        for (const siblings of children.reverse()) {
+            let restoredTabs = 0;
+            for (const { item, startIndex } of [...siblings].reverse()) {
+                if (!item.nestingLevel) continue;
+                restoredTabs += item.nestingLevel;
                 context.formatRequests.push({
                     insertText: { location: location({ index: startIndex }), text: '\t'.repeat(item.nestingLevel) },
                 });
             }
-            bullets(startIndex, endIndex + item.nestingLevel, item.bulletPreset);
+            bullets(siblings[0].startIndex, siblings.at(-1).endIndex + restoredTabs, siblings[0].item.bulletPreset);
         }
     }
 }

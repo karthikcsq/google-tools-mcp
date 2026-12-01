@@ -168,7 +168,7 @@ export async function guardMutation(fileId, opts) {
                 // read" it was compared against. Keep the newer baseline so a
                 // genuine later bump still trips, and let the write proceed: it
                 // is still guarded by the WriteControl revision downstream.
-                if (!entry.revisionId) {
+                if (!entry.revisionId && entry.revisionProjection) {
                     throw new UserError('Inconsistent Drive metadata: the modification time went backwards and no Docs revision is available to guard this write.');
                 }
                 logger.warn(`Drive reported an older modifiedTime for ${fileId} ` +
@@ -201,8 +201,11 @@ export async function guardMutation(fileId, opts) {
                     } catch (fetchError) {
                         logger.warn(`contentFetcher failed for ${fileId}: ${fetchError.message}`);
                     }
-                    if (currentRevisionId && currentRevisionId === entry.revisionId &&
+                    if (typeof currentContent === 'string' && currentRevisionId && currentRevisionId === entry.revisionId &&
                         (currentContent !== entry.content || Date.parse(currentModifiedTime) - Date.parse(entry.modifiedTime) >= 60_000)) {
+                        entry.modifiedTime = currentModifiedTime;
+                        entry.content = currentContent;
+                        entry.revisionProjection = null;
                         throw new UserError('Inconsistent Drive and Docs metadata: the Drive timestamp advanced while the Docs revision stayed unchanged. Verify the file metadata before retrying.');
                     }
                     if (typeof currentContent === 'string' && currentContent === entry.content) {
@@ -227,6 +230,7 @@ export async function guardMutation(fileId, opts) {
                         // guaranteed to conflict).
                         entry.modifiedTime = currentModifiedTime;
                         entry.revisionId = currentRevisionId;
+                        entry.revisionProjection = null;
                         logger.warn(`modifiedTime for ${fileId} changed but the content is byte-identical; ` +
                             'refreshing the baseline instead of reporting an external modification.');
                         return;
@@ -250,6 +254,7 @@ export async function guardMutation(fileId, opts) {
                         entry.content = currentContent;
                         entry.modifiedTime = currentModifiedTime;
                         entry.revisionId = currentRevisionId;
+                        entry.revisionProjection = null;
                         throw new UserError(
                             `This file was modified externally since you last read it ` +
                             `(last read: ${readAt}, last modified: ${currentModifiedTime}).\n\n` +

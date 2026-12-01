@@ -336,7 +336,7 @@ function convertParagraph(paragraph, lists, options, listState) {
     listState.lastWasListItem = false;
     if (headingLevel && text.trim()) {
         const hashes = '#'.repeat(Math.min(headingLevel, 6));
-        return `${separator}${hashes} ${text.trim()}\n\n`;
+        return `${separator}${hashes} ${text.trim().replace(/  \n/g, '<br>')}\n\n`;
     }
     if (text.trim()) {
         const trimmed = text.trim();
@@ -483,7 +483,7 @@ function convertTextRun(textRun, options) {
     // Detect code-styled text (monospace font) -- wrap in backticks and skip
     // other formatting since markdown code spans don't support nested formatting.
     if (isCodeStyled(style)) {
-        const trimmed = text.replace(/\n$/, '');
+        const trimmed = textRun.content.replace(/\n$/, '');
         if (trimmed) {
             return `\`${trimmed}\`${text.endsWith('\n') ? '\n' : ''}`;
         }

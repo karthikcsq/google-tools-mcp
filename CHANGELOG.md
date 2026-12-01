@@ -20,7 +20,7 @@ into one release.
 
 ## [4.0.0-rc.5] - 2026-12-01
 
-[@ElliotDrel](https://github.com/ElliotDrel) added a bounded Docs text search, isolated editable workspaces, and improved Markdown conversion and revision checks in [#193](https://github.com/karthikcsq/google-tools-mcp/pull/193).
+[@ElliotDrel](https://github.com/ElliotDrel) added a bounded Docs text search, HTTP handle-owned file inputs with explicit local drafts on stdio, CommonMark line folding by default, isolated editable workspaces, and improved Markdown conversion and revision checks in [#193](https://github.com/karthikcsq/google-tools-mcp/pull/193).
 
 ## [4.0.0-rc.4] - 2026-12-01
 

@@ -59,6 +59,13 @@ describe('comment tools re-arm the tracked Docs revision', () => {
         expect(getLastReadRevisionId(docId)).toBe('rev-after-comment');
     });
 
+    it('rejects a changed body at an identical Drive timestamp', async () => {
+        trackRead(docId, '2026-09-02T19:53:11.311Z', 'body', 'before', captureDocsRevisionProjection(projectionDocument()));
+        documentsGet.mockResolvedValue({data: {revisionId: 'after', body: {content: [{paragraph: {}}]}}});
+        await expect(guardMutation(docId)).rejects.toThrow(/read the document again/i);
+        expect(getLastReadRevisionId(docId)).toBe('before');
+    });
+
     const cases = [
         ['addComment', { documentId: docId, startIndex: 1, endIndex: 5, content: 'note' }],
         ['replyToComment', { documentId: docId, commentId: 'c1', content: 'reply' }],

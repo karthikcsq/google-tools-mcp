@@ -1425,6 +1425,8 @@ describe('workspace ownership: unique editable copies over shared immutable base
             documentsGet.mockImplementation(async () => docPayload('Hello world\n', 'comment-revision'));
             const args = { documentId: DOC_ID, readHandle: read.readHandle, markdown: 'replacement', dryRun: true };
             expect((await call(handler, 'replaceDocumentWithMarkdown', args)).isError).toBeFalsy();
+            documentsGet.mockImplementation(async () => docPayload('Changed body\n', 'another-revision'));
+            expect(textOf(await call(handler, 'replaceDocumentWithMarkdown', args))).toMatch(/whole-body state/);
             time = '2026-09-02T12:01:00Z';
             expect(textOf(await call(handler, 'replaceDocumentWithMarkdown', args))).toMatch(/modification time changed/);
         } finally { await handler.close(); }

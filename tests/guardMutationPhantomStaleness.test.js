@@ -75,11 +75,18 @@ describe('guardMutation — phantom staleness (#119)', () => {
         expect(getLastReadRevisionId(id)).toBe('rev-after-autosave');
     });
 
+    it.each(['Sheets', 'Drive'])('accepts a lagging %s timestamp without a Docs revision', async (id) => {
+        trackRead(id, '2026-08-28T03:00:00Z');
+        mockDriveReturning('2026-08-28T02:00:00Z');
+        await expect(guardMutation(id)).resolves.toBeUndefined();
+    });
+
     it('distinguishes a large timestamp jump at the same opaque revision (#136)', async () => {
         trackRead('jump', '2026-08-28T02:00:00Z', 'body', 'opaque');
         mockDriveReturning('2026-08-28T03:00:00Z');
         await expect(guardMutation('jump', { contentFetcher: async () => ({ content: 'body', revisionId: 'opaque' }) }))
             .rejects.toThrow(/inconsistent Drive and Docs metadata/i);
+        await expect(guardMutation('jump')).resolves.toBeUndefined();
     });
 
     it('still raises with a real diff when the content actually changed', async () => {
