@@ -1,8 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import * as fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { Readable } from 'node:stream';
 
 const TOKEN = 'production-tool-diagnostics-token';
 
 let driveList;
+let driveGet;
 let docsGet;
 let gmailList;
 let gmailBatchModify;
@@ -14,7 +19,10 @@ jest.unstable_mockModule('../dist/auth.js', () => ({
 }));
 
 jest.unstable_mockModule('@googleapis/drive', () => ({
-    drive: () => ({ files: { list: (...args) => driveList(...args) } }),
+    drive: () => ({ files: {
+        list: (...args) => driveList(...args),
+        get: (...args) => driveGet(...args),
+    } }),
 }));
 jest.unstable_mockModule('@googleapis/docs', () => ({
     docs: () => ({ documents: { get: (...args) => docsGet(...args) } }),
@@ -77,6 +85,9 @@ async function createProductionHandler() {
 beforeEach(() => {
     resetClients();
     driveList = async () => ({ data: { files: [] } });
+    driveGet = async (request) => request.alt === 'media'
+        ? { data: Readable.from([Buffer.from('download')]) }
+        : { data: { id: 'file-1', name: 'download.bin', mimeType: 'application/octet-stream' } };
     docsGet = async () => ({ data: { title: 'Document', tabs: [] } });
     gmailList = async () => ({ data: { messages: [] } });
     gmailBatchModify = async () => ({ data: {} });
@@ -133,6 +144,67 @@ describe('production registered tool diagnostics', () => {
         }
     });
 
+    it('does not replay a real interrupted download after it writes local bytes', async () => {
+        const privateDetail = 'socket reset at C:/private/download/token.json';
+        const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'google-tools-mcp-download-'));
+        const destination = path.join(tempDir, 'download.bin');
+        let mediaCalls = 0;
+        let emittedChunks = 0;
+        driveGet = async (request) => {
+            if (request.alt !== 'media') {
+                return { data: { id: 'file-1', name: 'download.bin', mimeType: 'application/octet-stream' } };
+            }
+            mediaCalls += 1;
+            return { data: Readable.from((async function* () {
+                emittedChunks += 1;
+                yield Buffer.from('partial download');
+                throw Object.assign(new Error(privateDetail), { code: 'ECONNRESET' });
+            }())) };
+        };
+        const handler = await createProductionHandler();
+        try {
+            const response = await (await handler.fetch(toolRequest('downloadFile', {
+                fileId: 'file-1', localPath: destination,
+            }))).json();
+            expect(mediaCalls).toBe(1);
+            expect(emittedChunks).toBe(1);
+            await expect(fs.access(destination)).resolves.toBeUndefined();
+            expect(response.result.structuredContent.error).toEqual({
+                code: 'SERVICE_UNAVAILABLE', status: 503, retryable: false, reason: 'outcome-unknown',
+            });
+            expect(response.result.content[0].text).toContain('local output may have been written');
+            expect(response.result.content[0].text).not.toContain('Google did not confirm');
+            expect(JSON.stringify(response.result)).not.toContain(privateDetail);
+        } finally {
+            await handler.close();
+            await fs.rm(tempDir, { recursive: true, force: true });
+        }
+    });
+
+    it.each([
+        [403, 'userRateLimitExceeded'],
+        [429, 'rateLimitExceeded'],
+    ])('keeps a real registered Gmail mutation throttled at %i without replaying it', async (status, reason) => {
+        const privateDetail = `rate limited at C:/private/gmail/${status}/token.json`;
+        let calls = 0;
+        gmailBatchModify = async () => {
+            calls += 1;
+            throw apiError(status, reason, privateDetail);
+        };
+        const handler = await createProductionHandler();
+        try {
+            const response = await (await handler.fetch(toolRequest('modifyMessage', { ids: ['message-1'] }))).json();
+            expect(calls).toBe(1);
+            expect(response.result.structuredContent.error).toEqual({
+                code: 'RATE_LIMITED', status, retryable: true, reason: 'rate-limit',
+            });
+            expect(response.result.content[0].text).toContain('Retry with exponential backoff');
+            expect(JSON.stringify(response.result)).not.toContain(privateDetail);
+        } finally {
+            await handler.close();
+        }
+    });
+
     it.each([
         ['a 503 API response', () => apiError(503, 'backendError', 'backend unavailable at C:/private/gmail/token.json')],
         ['a closed Node transport', () => Object.assign(new Error('socket reset at C:/private/gmail/token.json'), { code: 'ECONNRESET' })],
@@ -151,6 +223,7 @@ describe('production registered tool diagnostics', () => {
                 code: 'SERVICE_UNAVAILABLE', status: 503, retryable: false, reason: 'outcome-unknown',
             });
             expect(response.result.content[0].text).toContain('did not confirm whether this change completed');
+            expect(response.result.content[0].text).toContain('partial tool state before retrying');
             expect(JSON.stringify(response.result)).not.toContain(privateDetail);
         } finally {
             await handler.close();

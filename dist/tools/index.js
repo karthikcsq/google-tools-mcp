@@ -101,7 +101,7 @@ const HINT_EXCLUDED_TOOLS = new Set(['troubleshoot', 'feedback', 'help', 'logout
 export const RETRY_SAFE_READ_TOOL_NAMES = new Set([
     'readDocument', 'listTabs', 'listHeadings', 'getFormatting', 'getComment', 'listComments',
     'listDriveFiles', 'searchDocuments', 'getFileInfo', 'listFolderContents', 'getFolderInfo',
-    'listSharedDrives', 'listSharedWithMe', 'downloadFile', 'getFilePath', 'listPermissions',
+    'listSharedDrives', 'listSharedWithMe', 'getFilePath', 'listPermissions',
     'listRevisions', 'getRevision', 'readFile', 'readDriveFile', 'searchFileContents',
     'readSpreadsheet', 'getSpreadsheetInfo', 'getTable', 'listTables', 'readCellFormat',
     'getMessage', 'listMessages', 'batchGetMessages', 'getAttachment', 'getThread', 'listThreads',
@@ -110,6 +110,10 @@ export const RETRY_SAFE_READ_TOOL_NAMES = new Set([
     'getSpeakerNotes', 'exportSlideThumbnail', 'mapsDirections', 'mapsGeocode', 'mapsPlaceDetails',
     'mapsReverseGeocode', 'mapsSearchNearby', 'mapsSearchPlaces',
 ]);
+
+// Downloads can leave a partial local destination when their stream fails.
+// They are reads from Google, but cannot safely replay the whole tool call.
+const LOCAL_OUTPUT_TOOL_NAMES = new Set(['downloadFile']);
 
 const RETRY_SAFE_READ_ACTIONS = Object.freeze({
     manageGmailSettings: new Set(['get', 'list']),
@@ -125,6 +129,10 @@ export function isRetrySafeReadTool(toolName, args = {}) {
     if (RETRY_SAFE_READ_TOOL_NAMES.has(toolName)) return true;
     const actions = RETRY_SAFE_READ_ACTIONS[toolName];
     return Boolean(actions && actions.has(args?.action));
+}
+
+export function hasUncertainLocalOutput(toolName) {
+    return LOCAL_OUTPUT_TOOL_NAMES.has(toolName);
 }
 
 function retryAfterDelayMs(error, now) {

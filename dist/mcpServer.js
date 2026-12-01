@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import { serveStdio, StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { toNodeHandler } from '@modelcontextprotocol/node';
-import { isRetrySafeReadTool, registerAllTools } from './tools/index.js';
+import { hasUncertainLocalOutput, isRetrySafeReadTool, registerAllTools } from './tools/index.js';
 import { getArgumentShape, logger as defaultLogger, logToolCall } from './logger.js';
 import { checkHttpAuth, extractBearerToken, isOriginAllowed } from './httpAuth.js';
 import { classifyUpstreamError, getPublicErrorMessage, isPublicError, registerSecret, redactDiagnostic } from './errors.js';
@@ -61,12 +61,23 @@ function failureForTool(error, toolName, args) {
     const failure = classifyUpstreamError(error) || {
         code: 'INTERNAL_ERROR', status: 500, retryable: false, reason: 'internal-error', message: GENERIC_TOOL_FAILURE,
     };
-    if (failure.retryable && !isRetrySafeReadTool(toolName, args)) {
+    // A confirmed throttle says the API rejected this request. Preserve its
+    // backoff guidance, while executeRetrySafeTool still never replays writes.
+    const isConfirmedRateLimit = failure.code === 'RATE_LIMITED' && (failure.status === 403 || failure.status === 429);
+    if (failure.retryable && hasUncertainLocalOutput(toolName) && !isConfirmedRateLimit) {
         return {
             ...failure,
             retryable: false,
             reason: 'outcome-unknown',
-            message: 'Google did not confirm whether this change completed. Inspect the current state before deciding what to do next.',
+            message: 'The download was interrupted after local output may have been written. Inspect the destination before retrying.',
+        };
+    }
+    if (failure.retryable && !isRetrySafeReadTool(toolName, args) && !isConfirmedRateLimit) {
+        return {
+            ...failure,
+            retryable: false,
+            reason: 'outcome-unknown',
+            message: 'Google did not confirm whether this change completed. Inspect the current and any partial tool state before retrying; a rejected multi-step operation may have applied earlier steps.',
         };
     }
     return failure;
