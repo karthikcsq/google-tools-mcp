@@ -18,6 +18,7 @@ const { register: registerDeleteChart } = await import('../dist/tools/sheets/del
 const { register: registerDeleteColumns } = await import('../dist/tools/sheets/deleteColumns.js');
 const { register: registerDeleteTable } = await import('../dist/tools/sheets/deleteTable.js');
 const { register: registerCopyFormatting } = await import('../dist/tools/sheets/copyFormatting.js');
+const { register: registerAutoResize } = await import('../dist/tools/sheets/autoResizeColumns.js');
 const { register: registerFormatCells } = await import('../dist/tools/sheets/formatCells.js');
 
 const log = { info() {}, error() {}, warn() {}, debug() {} };
@@ -69,6 +70,7 @@ describe('legacy Sheets lease metadata adapters', () => {
     });
 
     it.each([
+        ['autoResizeColumns', registerAutoResize, { sheetName: 'Sheet2' }],
         ['deleteSheet', registerDeleteSheet, { sheetId: 1 }],
         ['deleteChart', registerDeleteChart, { chartId: 17 }],
         ['deleteColumns', registerDeleteColumns, { sheetName: 'Sheet1', columns: [{ startIndex: 2, endIndex: 3 }] }],

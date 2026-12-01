@@ -59,6 +59,7 @@ const { register: registerDeleteChart } = await import('../dist/tools/sheets/del
 const { register: registerWriteSpreadsheet } = await import('../dist/tools/sheets/writeSpreadsheet.js');
 const { register: registerBatchWrite } = await import('../dist/tools/sheets/batchWrite.js');
 const { register: registerCreateSpreadsheet } = await import('../dist/tools/sheets/createSpreadsheet.js');
+const { register: registerAutoResize } = await import('../dist/tools/sheets/autoResizeColumns.js');
 const { register: registerReadCellFormat } = await import('../dist/tools/sheets/readCellFormat.js');
 const { register: registerFormatCells } = await import('../dist/tools/sheets/formatCells.js');
 const { register: registerCopyFormatting } = await import('../dist/tools/sheets/copyFormatting.js');
@@ -141,6 +142,7 @@ async function buildFactory() {
             registerBatchWrite(server);
             registerCreateSpreadsheet(server);
             registerReadCellFormat(server);
+            registerAutoResize(server);
             registerFormatCells(server);
             registerCopyFormatting(server);
             registerGetFileInfo(server);
@@ -996,6 +998,41 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
             expect(write.isError).toBe(true);
             expect(textOf(write)).toMatch(/does not authorize|spreadsheet changed/i);
             expect(valuesUpdate).not.toHaveBeenCalled();
+        } finally { await handler.close(); }
+    });
+
+    it('requires observed widths for each resized column and returns refreshed widths', async () => {
+        let width = 100;
+        const columnCount = 2;
+        const batchUpdate = jest.fn(async () => { width = 150; return { data: {} }; });
+        fakeDrive = { files: { get: async () => ({ data: { version: '1' } }) } };
+        fakeSheets = { spreadsheets: {
+            get: async () => ({ data: { sheets: [{
+                properties: { sheetId: 0, title: 'Tab', gridProperties: { rowCount: 10, columnCount } },
+                data: [{ startColumn: 1, columnMetadata: [{ pixelSize: width }] }],
+            }] } }),
+            batchUpdate,
+        } };
+        const handler = createV2HttpHandler(await buildFactory(), { auth: { token: TOKEN } });
+        const args = { spreadsheetId: 'width-sheet' };
+        const read = () => call(handler, 'readCellFormat', { ...args, range: 'B5' });
+        const resize = (options) => call(handler, 'autoResizeColumns', { ...args, ...options });
+        try {
+            expect((await resize({})).isError).toBe(true);
+            const first = await read();
+            expect(JSON.parse(textOf(first)).columnWidths).toEqual([{ column: 2, pixelSize: 100 }]);
+            expect((await resize({ readHandle: first.readHandle })).isError).toBe(true);
+            width = 125;
+            expect((await resize({ columns: 'B', readHandle: first.readHandle })).isError).toBe(true);
+            expect(batchUpdate).not.toHaveBeenCalled();
+            const fresh = await read();
+            const write = await resize({ columns: 'B', readHandle: fresh.readHandle });
+            expect(write.readHandle).toBeTruthy();
+            expect(textOf(write)).toContain('"pixelSize":150');
+            expect(batchUpdate.mock.calls[0][0].requestBody.requests[0].autoResizeDimensions.dimensions)
+                .toEqual({ sheetId: 0, dimension: 'COLUMNS', startIndex: 1, endIndex: 2 });
+            expect((await resize({ columns: 'B', readHandle: fresh.readHandle })).isError).toBe(true);
+            expect((await resize({ columns: 'B', readHandle: write.readHandle })).isError).toBeFalsy();
         } finally { await handler.close(); }
     });
 

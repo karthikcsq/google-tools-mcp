@@ -301,7 +301,7 @@ async function captureCellStateRange(sheets, spreadsheetId, range) {
         spreadsheetId,
         ranges: [range.canonical],
         includeGridData: true,
-        fields: 'sheets(properties(sheetId,title),data(startRow,startColumn,rowData(values(userEnteredFormat,dataValidation))))',
+        fields: 'sheets(properties(sheetId,title),data(startRow,startColumn,columnMetadata(pixelSize),rowData(values(userEnteredFormat,dataValidation))))',
     });
     const sheet = response?.data?.sheets?.find((entry) => entry?.properties?.sheetId === range.sheetId);
     if (!sheet || sheet?.properties?.sheetId !== range.sheetId || hash(sheet?.properties?.title ?? '') !== range.titleHash) {
@@ -311,7 +311,15 @@ async function captureCellStateRange(sheets, spreadsheetId, range) {
     if (data.rowData !== undefined && !Array.isArray(data.rowData)) {
         throw publicError('Google returned malformed grid data for this baseline. Read the spreadsheet again.');
     }
+    const columnWidths = [];
+    for (const [offset, column] of (data.columnMetadata ?? []).entries()) {
+        const index = (data.startColumn ?? 0) + offset;
+        if (index >= range.startColumn && index < range.endColumn && Number.isSafeInteger(column?.pixelSize) && column.pixelSize > 0) {
+            columnWidths.push({ column: index + 1, pixelSize: column.pixelSize });
+        }
+    }
     return {
+        columnWidths,
         descriptor: descriptor(range),
         dataStartRow: data.startRow ?? range.startRow,
         dataStartColumn: data.startColumn ?? range.startColumn,
@@ -434,7 +442,7 @@ function displayCellStateRange(captured, range) {
             });
         }
     }
-    return { range: range.canonical, cells };
+    return { range: range.canonical, cells, columnWidths: captured.columnWidths };
 }
 
 /** Fetch the exact existing format and dropdown state that a format write replaces. */
@@ -468,6 +476,7 @@ export async function readSheetsCellStateBaseline({ drive, sheets, spreadsheetId
         descriptor: entry.descriptor,
         dataStartRow: entry.dataStartRow,
         dataStartColumn: entry.dataStartColumn,
+        columnWidths: entry.columnWidths,
         rows: entry.rows,
     }));
     return {
@@ -782,6 +791,19 @@ export async function beginSheetsMutation({ spreadsheetId, readHandle, drive, sh
     }
 }
 
+export function resizeDimensions(sheets, { sheetName, columns }) {
+    const sheet = sheetName ? sheets.find((entry) => entry.title === sheetName) : sheets[0];
+    if (!sheet) throw publicError('Requested sheet was not found.');
+    const match = columns === undefined ? null : /^([A-Z]+)(?:\s*:\s*([A-Z]+))?$/i.exec(columns.trim());
+    if (columns !== undefined && !match) throw publicError('Use a column or column range such as A or A:S.');
+    const startIndex = match ? columnToIndex(match[1]) : 0;
+    const endIndex = match ? columnToIndex(match[2] ?? match[1]) + 1 : sheet.columnCount;
+    if (!Number.isSafeInteger(sheet.columnCount) || endIndex > sheet.columnCount || startIndex >= endIndex) {
+        throw publicError('Column range is outside the current sheet grid.');
+    }
+    return { sheetId: sheet.sheetId, dimension: 'COLUMNS', startIndex, endIndex };
+}
+
 /**
  * Same lease protocol as value writes, using the format/validation projection
  * captured by readCellFormat. Formatting writes must not rely on Drive version
@@ -793,6 +815,7 @@ export async function beginSheetsCellStateMutation({
     drive,
     sheets,
     targets,
+    columnResize,
     legacyGuard = null,
 }) {
     if (!isHandleRuntimeActive()) {
@@ -836,11 +859,13 @@ export async function beginSheetsCellStateMutation({
                 'This mutation requires a handle returned by readCellFormat for the exact bounded destination range.',
             );
         }
-        assertValueTargets(
-            { kind: SHEETS_VALUES_KIND, ranges: metadata.ranges },
-            targets,
-        );
-        assertNoOverlaps(targets);
+        if (!columnResize) {
+            assertValueTargets(
+                { kind: SHEETS_VALUES_KIND, ranges: metadata.ranges },
+                targets,
+            );
+            assertNoOverlaps(targets);
+        }
         const descriptors = normalizeBaselineRanges(metadata.ranges);
         const current = await readSheetsCellStateBaseline({
             drive,
@@ -855,8 +880,23 @@ export async function beginSheetsCellStateMutation({
             await abort();
             throw publicError(SHEETS_REREAD_REQUIRED);
         }
+        const dimensions = columnResize && resizeDimensions(current.sheets, columnResize);
+        function requireWidths(baseline) {
+            if (!dimensions) return;
+            const widths = new Set();
+            baseline.ranges.forEach((range, i) => {
+                if (range.sheetId === dimensions.sheetId) {
+                    for (const width of baseline.displayRanges[i].columnWidths) widths.add(width.column);
+                }
+            });
+            for (let index = dimensions.startIndex; index < dimensions.endIndex; index++) {
+                if (!widths.has(index + 1)) throw publicError('Use readCellFormat on a bounded row spanning every column to resize. Each column must have an observed pixel width.');
+            }
+        }
+        requireWidths(current);
         return {
             active: true,
+            dimensions,
             sheets: current.sheets,
             async write(perform) {
                 let response;
@@ -884,6 +924,7 @@ export async function beginSheetsCellStateMutation({
                         spreadsheetId,
                         descriptors,
                     });
+                    requireWidths(observed);
                     const successor = store.completeSuccess(
                         rawLease.operationId,
                         {
