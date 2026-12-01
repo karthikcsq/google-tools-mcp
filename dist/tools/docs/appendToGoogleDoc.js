@@ -52,10 +52,12 @@ export function register(server) {
                     text = await fs.readFile(args.filePath, 'utf-8');
                     log.info(`Read ${text.length} chars from file: ${args.filePath}`);
                 } catch (err) {
-throw wrapOperationError('read local text file', err, { code: err?.code });
+                    await lease.abort();
+                    throw wrapOperationError('read local text file', err, { code: err?.code });
                 }
             }
             if (!text || text.length === 0) {
+                await lease.abort();
                 throw publicError('Either text or filePath must be provided with non-empty content.');
             }
             log.info(`Appending to Google Doc: ${args.documentId}${args.tabId ? ` (tab: ${args.tabId})` : ''}`);

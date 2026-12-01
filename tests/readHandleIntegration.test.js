@@ -1335,7 +1335,9 @@ describe('v2 stdio: implicit state is pinned to one connection', () => {
                     writeControl: { requiredRevisionId: nextRevision },
                     replies: [{ replaceAllText: { occurrencesChanged: 1 } }],
                 } });
-                documentsGet.mockResolvedValue(docPayload(replaceText, nextRevision));
+                // The next revision becomes observable after the batch commits.
+                documentsGet.mockResolvedValueOnce(docPayload(findText, revision))
+                    .mockResolvedValue(docPayload(replaceText, nextRevision));
                 const write = await client.send('findAndReplace', { documentId: DOC_ID, findText, replaceText, readHandle: handle });
                 expect(write.structuredContent.content[0].text).toContain('Replaced 1 occurrence');
                 expect(batchUpdate.mock.lastCall[0].requestBody.writeControl.requiredRevisionId).toBe(revision);
@@ -1416,6 +1418,18 @@ describe('v2 stdio: implicit state is pinned to one connection', () => {
 });
 
 describe('workspace ownership: unique editable copies over shared immutable baselines', () => {
+    it('pins an append to the verified revision after comment activity', async () => {
+        fakeDrive.files.get = async () => ({ data: { modifiedTime: '2026-09-02T12:00:00Z' } });
+        const handler = createV2HttpHandler(await buildFactory(), { auth: { token: TOKEN } });
+        try {
+            const read = await call(handler, 'readDocument', { documentId: DOC_ID, format: 'markdown' });
+            documentsGet.mockImplementation(async () => docPayload('Hello world\n', 'comment-revision'));
+            const result = await call(handler, 'appendText', {documentId: DOC_ID, readHandle: read.readHandle, text: 'append'});
+            expect(result.isError).toBeFalsy();
+            expect(batchUpdate.mock.calls[0][0].requestBody.writeControl.requiredRevisionId).toBe('comment-revision');
+        } finally { await handler.close(); }
+    });
+
     it('re-arms a whole-document replacement only for an unchanged body and timestamp (#145)', async () => {
         let time = '2026-09-02T12:00:00Z';
         fakeDrive.files.get = async () => ({ data: { modifiedTime: time } });

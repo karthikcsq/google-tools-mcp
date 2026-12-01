@@ -206,7 +206,7 @@ export async function guardMutation(fileId, opts) {
                         entry.modifiedTime = currentModifiedTime;
                         entry.content = currentContent;
                         entry.revisionProjection = null;
-                        throw new UserError('Inconsistent Drive and Docs metadata: the Drive timestamp advanced while the Docs revision stayed unchanged. Verify the file metadata before retrying.');
+                        throw new UserError('Inconsistent Drive and Docs metadata: the Drive timestamp advanced while the Docs revision stayed unchanged. Check the reported metadata and retry against the refreshed baseline. Read the document again if its contents are unexpected.');
                     }
                     if (typeof currentContent === 'string' && currentContent === entry.content) {
                         // The timestamp moved but the content did not: an
