@@ -15,7 +15,7 @@
 export const name = 'issue-124-copyfile-name';
 export const issue = 124;
 export const description = 'copyFile must honour the name parameter, or reject it, rather than silently dropping it.';
-export const expectedOnBase = 'fail';
+export const expectedOnBase = 'pass';
 
 export async function run(ctx) {
     const source = await ctx.createDoc(ctx.title('#124 copy source'), ctx.fixture('issue-124-copy-source.md'));

@@ -14,7 +14,7 @@
 export const name = 'issue-106-mirror-rewritten-list-structure';
 export const issue = 106;
 export const description = 'The working copy must not gain whitespace-only lines, and markdown export must preserve nesting depth.';
-export const expectedOnBase = 'fail';
+export const expectedOnBase = 'pass';
 
 const SUB_ITEM = 'Follow up on the table count and space capacity.';
 

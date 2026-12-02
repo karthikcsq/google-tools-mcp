@@ -16,7 +16,7 @@
 export const name = 'issue-86-comment-reply-awareness';
 export const issue = 86;
 export const description = 'Acceptance: listComments must report real reply counts, and updateComment must exist.';
-export const expectedOnBase = 'fail';
+export const expectedOnBase = 'pass';
 
 const ANCHOR = 'The first paragraph is the anchor a comment is attached to.';
 

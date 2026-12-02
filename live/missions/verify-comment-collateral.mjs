@@ -26,6 +26,11 @@
 // A pass means: a reply is counted, a dry run and a real replace both name the
 // anchor they remove, 'block' refuses before touching the document, and a body
 // write after our own comment traffic is not refused as a revision conflict.
+export const loopbackTools = {
+    readDocument: 'documentId',
+    replaceDocumentWithMarkdown: 'documentId',
+};
+
 export const name = 'verify-comment-collateral';
 export const goal =
     'Confirm listComments counts replies (#141), replaceDocumentWithMarkdown reports the comment anchors '
@@ -75,7 +80,7 @@ export async function run(ctx) {
         + 'The tracked revisionId went stale on a comment write; that is the regression the comment tools re-arm against.',
     );
 
-    const http = await ctx.startLoopbackMcp();
+    const http = await ctx.startLoopbackMcp(loopbackTools);
     try {
         const beforeComment = await http.call('readDocument', { documentId: doc.id, format: 'markdown' });
         ctx.assert(beforeComment.readHandle, 'Expected an HTTP read handle before updating the comment.');

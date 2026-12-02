@@ -18,6 +18,12 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
+## [4.0.0-rc.17] - 2026-12-01
+
+### Fixed
+
+- Live smoke scenarios register their own HTTP tools with per-resource ownership checks. The Docs stale-handle probe refreshes the external editor's read before changing the document.
+
 ## [4.0.0-rc.16] - 2026-12-01
 
 PR [#214](https://github.com/karthikcsq/google-tools-mcp/pull/214) by

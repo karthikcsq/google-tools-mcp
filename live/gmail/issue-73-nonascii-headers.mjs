@@ -18,7 +18,7 @@
 export const name = 'issue-73-nonascii-headers';
 export const issue = 73;
 export const description = 'Acceptance: a non-ASCII subject and a long non-ASCII attachment filename must survive a draft round trip.';
-export const expectedOnBase = 'fail';
+export const expectedOnBase = 'pass';
 
 function headerValue(draft, wanted) {
     const headers = draft.message?.payload?.headers || [];

@@ -4,6 +4,20 @@
 // registry own every file. The read/mutate sequence then goes through an actual
 // TCP loopback HTTP server built from this worktree's production registrations
 // and wrappers. No file outside ctx.folderId is ever named by a mutation.
+export const loopbackTools = {
+    readSpreadsheet: 'spreadsheetId',
+    writeSpreadsheet: 'spreadsheetId',
+    batchWrite: 'spreadsheetId',
+    clearRange: 'spreadsheetId',
+    readCellFormat: 'spreadsheetId',
+    formatCells: 'spreadsheetId',
+    getSpreadsheetInfo: 'spreadsheetId',
+    deleteColumns: 'spreadsheetId',
+    deleteSheet: 'spreadsheetId',
+    getFileInfo: 'fileId',
+    deleteFile: 'fileId',
+};
+
 export const name = 'resource-read-handles';
 export const issue = '156-159';
 export const description = 'HTTP Sheets and Drive handles allow a bounded flow, reject stale state, and clean up owned artifacts.';
@@ -28,7 +42,19 @@ export async function run(ctx) {
     ctx.track(spreadsheet.id, 'drive');
 
     const document = await ctx.createDoc(ctx.title('#159 Drive HTTP delete'), ctx.fixture('issue-124-copy-source.md'));
-    const http = await ctx.startLoopbackMcp();
+    const http = await ctx.startLoopbackMcp(loopbackTools);
+    async function readInfo() {
+        // Each handle check can make several Sheets reads. Retry this read-only
+        // observation once after Google's per-minute quota window resets.
+        const args = { spreadsheetId: spreadsheet.id };
+        let result = await http.call('getSpreadsheetInfo', args);
+        if (result.isError && /HTTP 429 \(RATE_LIMITED\)/.test(textOf(result))) {
+            await new Promise(resolve => setTimeout(resolve, 61_000));
+            result = await http.call('getSpreadsheetInfo', args);
+        }
+        ctx.assert(!result.isError, textOf(result));
+        return result;
+    }
     try {
         const range = 'Sheet1!A1:B2';
         const read = await http.call('readSpreadsheet', { spreadsheetId: spreadsheet.id, range });
@@ -92,7 +118,7 @@ export async function run(ctx) {
         ctx.assert(legacyReadback.cells.some((cell) => cell.userEnteredFormat?.textFormat?.italic === true), 'Legacy whole-column formatting did not reach Google.');
 
         // Destructive structure operations require separate value authority.
-        let info = await http.call('getSpreadsheetInfo', { spreadsheetId: spreadsheet.id });
+        let info = await readInfo();
         let structureHandle = assertOk(ctx, info, 'HTTP deletion structure');
         let sheetInfo = JSON.parse(info.content[0].text).sheets.find((sheet) => sheet.title === 'Sheet1');
         const columnsArgs = { spreadsheetId: spreadsheet.id, sheetName: 'Sheet1', columns: [{ startIndex: 1, endIndex: 1 }], readHandle: structureHandle };
@@ -100,11 +126,11 @@ export async function run(ctx) {
         const columnValues = await http.call('readSpreadsheet', { spreadsheetId: spreadsheet.id, range: `Sheet1!A1:A${sheetInfo.rows}` });
         const deletedColumns = await http.call('deleteColumns', { ...columnsArgs, valueReadHandle: assertOk(ctx, columnValues, 'HTTP whole-column value observation') });
         ctx.assert(!deletedColumns.isError && !deletedColumns.readHandle, `Column deletion failed or returned a successor: ${textOf(deletedColumns)}`);
-        info = await http.call('getSpreadsheetInfo', { spreadsheetId: spreadsheet.id });
+        info = await readInfo();
         ctx.assert(JSON.parse(info.content[0].text).sheets.find((sheet) => sheet.title === 'Sheet1').columns === sheetInfo.columns - 1, 'Column deletion was absent from Google readback.');
 
         await ctx.call('addSheet', { spreadsheetId: spreadsheet.id, sheetTitle: 'OwnedDeletion' });
-        info = await http.call('getSpreadsheetInfo', { spreadsheetId: spreadsheet.id });
+        info = await readInfo();
         structureHandle = assertOk(ctx, info, 'HTTP new-tab structure');
         sheetInfo = JSON.parse(info.content[0].text).sheets.find((sheet) => sheet.title === 'OwnedDeletion');
         const sheetArgs = { spreadsheetId: spreadsheet.id, sheetId: sheetInfo.sheetId, readHandle: structureHandle };
@@ -113,7 +139,7 @@ export async function run(ctx) {
         ctx.assert(sheetInfo.columns === 26, 'Live fixture has an unexpected default width.');
         const deletedSheet = await http.call('deleteSheet', { ...sheetArgs, valueReadHandle: assertOk(ctx, tabValues, 'HTTP full-tab value observation') });
         ctx.assert(!deletedSheet.isError && !deletedSheet.readHandle, `Sheet deletion failed or returned a successor: ${textOf(deletedSheet)}`);
-        info = await http.call('getSpreadsheetInfo', { spreadsheetId: spreadsheet.id });
+        info = await readInfo();
         ctx.assert(!JSON.parse(info.content[0].text).sheets.some((sheet) => sheet.sheetId === sheetInfo.sheetId), 'Sheet deletion was absent from Google readback.');
 
         // getFileInfo carries the observed metadata baseline. Rename through

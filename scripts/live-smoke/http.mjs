@@ -9,21 +9,28 @@ import { truncateDeep } from './journal.mjs';
 
 const SILENT = { debug() {}, info() {}, warn() {}, error() {} };
 
-export async function startLoopbackMcp({ guard, journal, tools, registry, scenario }) {
+export function registerLoopbackTools(server, { loopbackTools, tools, registry, scenario, guard }) {
+    for (const [name, idField] of Object.entries(loopbackTools)) {
+        const tool = tools.get(name);
+        if (!tool || !['documentId', 'spreadsheetId', 'fileId'].includes(idField)) {
+            throw new Error(`Invalid loopback registration for ${name} (${idField}).`);
+        }
+        server.addTool({ ...tool, async execute(args, context) {
+            if (!args[idField] || !registry.some((item) => item.id === args[idField] && item.scenario === scenario)) {
+                throw new Error('Loopback scenario requires a resource created by this scenario.');
+            }
+            await guard.ensureInstrumented();
+            return tool.execute(args, context);
+        } });
+    }
+}
+
+export async function startLoopbackMcp({ loopbackTools, guard, journal, tools, registry, scenario }) {
     const token = randomBytes(32).toString('base64url');
     const factory = await prepareMcpServerFactory({
         logger: SILENT,
         registerTools(server) {
-            for (const name of ['readDocument', 'appendMarkdown', 'replaceDocumentWithMarkdown', 'findText']) {
-                const tool = tools.get(name);
-                server.addTool({ ...tool, async execute(args, context) {
-                    if (!registry.some((item) => item.id === args.documentId && item.scenario === scenario)) {
-                        throw new Error('Loopback scenario requires a document created by this scenario.');
-                    }
-                    await guard.ensureInstrumented();
-                    return tool.execute(args, context);
-                } });
-            }
+            registerLoopbackTools(server, { loopbackTools, tools, registry, scenario, guard });
         },
     });
     const runtime = await startV2HttpServer(factory, {

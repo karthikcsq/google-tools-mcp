@@ -13,7 +13,7 @@
 export const name = 'issue-108-stale-guard-unrelated-change';
 export const issue = 108;
 export const description = 'An external change that does not overlap the target range must not block a modifyText edit.';
-export const expectedOnBase = 'fail';
+export const expectedOnBase = 'pass';
 
 const TARGET = 'Doors open at six.';
 const STALE = /modified externally since you last read it|changed since you last read it/i;

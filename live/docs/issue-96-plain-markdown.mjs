@@ -15,7 +15,7 @@
 export const name = 'issue-96-plain-markdown';
 export const issue = 96;
 export const description = 'readDocument must accept plainMarkdown and suppress HTML color spans, matching readDriveFile.';
-export const expectedOnBase = 'fail';
+export const expectedOnBase = 'pass';
 
 const COLORED = 'Live 1-on-1 console';
 

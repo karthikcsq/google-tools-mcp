@@ -21,7 +21,7 @@
 export const name = 'issue-116-equals-stripped';
 export const issue = 116;
 export const description = 'A draft body must come back from getDraft with every "=" and both URLs intact.';
-export const expectedOnBase = 'fail';
+export const expectedOnBase = 'pass';
 
 const URL_ONE = 'https://example.com/page?tab=t.0#heading=h.abc';
 const URL_TWO = 'https://www.linkedin.com/feed/update/urn:li:share:7495913127058976769/?actorCompanyId=106734664';
