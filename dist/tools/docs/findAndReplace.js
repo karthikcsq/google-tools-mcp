@@ -33,6 +33,7 @@ export function register(server) {
         execute: async (args, { log }) => {
             const docs = await getDocsClient();
             const lease = await beginDocsMutation(args.documentId, {
+                rearmWholeDocument: true,
                 tabId: args.tabId ?? null,
                 readHandle: args.readHandle,
                 legacyGuard: () => guardMutation(args.documentId, {

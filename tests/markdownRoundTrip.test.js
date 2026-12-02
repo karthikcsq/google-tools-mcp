@@ -236,6 +236,102 @@ describe('markdown export round-trips through the importer', () => {
         expect(markdown).toContain('2. Second step.\n\n## Risks');
     });
 
+    it.each(['https://example.test/?q=50%25', 'tel:+18005551234', 'mailto:a@example.com?body=hello%0Aworld'])('retains valid URL %s', (url) => {
+        const { requests, warnings } = convertMarkdownToRequests(`[link](${url})`, 1);
+        expect(warnings).toEqual([]);
+        expect(requests.flatMap(r => r.updateTextStyle?.textStyle?.link?.url ?? [])).toEqual([url]);
+    });
+
+    it.each(['commonmark', 'preserve'])('keeps repeated and edge soft returns in one paragraph in %s', (lineBreakMode) => {
+        for (const value of ['\v', '\v\v', 'a\vb', 'a\v\vb', '\va', 'a\v', '\va\v\vb\v']) {
+            const markdown = docsJsonToMarkdown({body: {content: [para([run(value + '\n')])]}});
+            const {requests} = convertMarkdownToRequests(markdown, 1, undefined, {lineBreakMode});
+            expect(requests.map(r => r.insertText?.text ?? '').join('')).toBe(value + '\n');
+        }
+    });
+
+    it.each(['commonmark', 'preserve'])('preserves a soft return inside a table cell in %s', (lineBreakMode) => {
+        const cell = value => ({content: [para([run(value + '\n')])]});
+        const tableRows = [{tableCells: [cell('A'), cell('B')]}, {tableCells: [cell('first\u000bsecond'), cell('other')]}];
+        const markdown = docsJsonToMarkdown({body: {content: [{table: {rows: 2, columns: 2, tableRows}}]}});
+        expect(markdown).toContain('first<br>second');
+        const {requests} = convertMarkdownToRequests(markdown, 1, undefined, {lineBreakMode});
+        expect(requests.some(r => r.insertText?.text === 'first\u000bsecond')).toBe(true);
+    });
+
+    it.each(['commonmark', 'preserve'])('preserves heading and monospace soft returns in %s', (lineBreakMode) => {
+        for (const paragraph of [
+            para([run('first\u000bsecond\n')], { paragraphStyle: { namedStyleType: 'HEADING_1' } }),
+            para([run('first\u000bsecond\n', { weightedFontFamily: { fontFamily: 'Courier New' } })]),
+        ]) {
+            const markdown = docsJsonToMarkdown({body: {content: [paragraph]}});
+            const { requests } = convertMarkdownToRequests(markdown, 1, undefined, {lineBreakMode});
+            expect(requests.map(r => r.insertText?.text ?? '').join('')).toContain('first\u000bsecond');
+        }
+    });
+
+    it('reports dropped comments and placeholder links, retaining legitimate encoded links', () => {
+        const source = '<!-- draft note -->\n\n[signup](%%SIGNUP%%) [good](https://example.test/a%20b)';
+        const { requests, warnings } = convertMarkdownToRequests(source, 1);
+        expect(warnings.join('\n')).toMatch(/draft note/);
+        expect(warnings.join('\n')).toMatch(/SIGNUP/);
+        const links = requests.flatMap((r) => r.updateTextStyle?.textStyle?.link?.url ?? []);
+        expect(links).toEqual(['https://example.test/a%20b']);
+        expect(requests.some((r) => r.insertText?.text.includes('signup'))).toBe(true);
+    });
+
+    it('round-trips a Docs soft return through an explicit Markdown hard break in either mode', () => {
+        const markdown = docsJsonToMarkdown({ body: { content: [para([run('first\u000bsecond\n')])] } });
+        expect(markdown).toBe('first  \nsecond');
+        for (const lineBreakMode of ['preserve', 'commonmark']) {
+            const { requests } = convertMarkdownToRequests(markdown, 1, undefined, { lineBreakMode });
+            expect(requests.map((r) => r.insertText?.text ?? '').join('')).toContain('first\u000bsecond');
+        }
+    });
+
+    it('round-trips repeated ordered parents with bullet children through the submitted batches (#185)', async () => {
+        const { insertMarkdown } = await import('../dist/markdown-transformer/index.js');
+        let body = '';
+        const assignments = new Map();
+        const lists = {};
+        const docs = { documents: {
+            get: async () => ({ data: {} }),
+            batchUpdate: async ({ requestBody }) => {
+                for (const { insertText, createParagraphBullets } of requestBody.requests) {
+                    if (insertText) {
+                        const at = insertText.location.index - 1;
+                        body = body.slice(0, at) + insertText.text + body.slice(at);
+                    }
+                    if (!createParagraphBullets) continue;
+                    const { range, bulletPreset } = createParagraphBullets;
+                    const listId = String(Object.keys(lists).length + 1);
+                    const glyph = bulletPreset.startsWith('NUMBERED') ? { glyphType: 'DECIMAL' } : { glyphSymbol: '*' };
+                    lists[listId] = { listProperties: { nestingLevels: [glyph, glyph] } };
+                    let start = 1;
+                    body = body.split('\n').map((line, index) => {
+                        const end = start + line.length;
+                        const selected = start < range.endIndex && end >= range.startIndex;
+                        start = end + 1;
+                        if (!selected) return line;
+                        const nestingLevel = line.match(/^\t*/)[0].length;
+                        assignments.set(index, { listId, nestingLevel });
+                        return line.slice(nestingLevel);
+                    }).join('\n');
+                }
+                return { data: {} };
+            },
+        } };
+        const markdown = Array.from({ length: 7 }, (_, i) => `${i + 1}. Question ${i + 1}\n   - Probe ${i + 1}`).join('\n');
+        for (const source of [markdown, '- Parent\n  1. First\n  2. Second']) {
+        body = '';
+        assignments.clear();
+        await insertMarkdown(docs, 'mixed-list', source);
+        const content = body.trimEnd().split('\n').map((line, i) =>
+            para([run(line + '\n')], { bullet: assignments.get(i) }));
+        expect(docsJsonToMarkdown({ body: { content }, lists })).toBe(source);
+        }
+    });
+
     it('creates an ordered parent before its nested bullet child (#106)', () => {
         const doc = {
             body: {

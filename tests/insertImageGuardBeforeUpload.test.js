@@ -8,6 +8,8 @@
 import { describe, expect, it, jest, beforeAll, afterAll, afterEach } from '@jest/globals';
 import * as fs from 'node:fs/promises';
 import fsSync from 'node:fs';
+import { PassThrough } from 'node:stream';
+import { createInterface } from 'node:readline';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
@@ -37,7 +39,7 @@ jest.unstable_mockModule('../dist/clients.js', () => ({
     withAuthRetry: (fn) => fn(),
 }));
 
-const { createV2HttpHandler, prepareMcpServerFactory, MCP_PROTOCOL_VERSION } = await import('../dist/mcpServer.js');
+const { createV2HttpHandler, startV2Stdio, prepareMcpServerFactory, MCP_PROTOCOL_VERSION } = await import('../dist/mcpServer.js');
 const { register: registerReadDocument } = await import('../dist/tools/docs/readGoogleDoc.js');
 const { register: registerInsertImage } = await import('../dist/tools/docs/insertImage.js');
 const { resetHandleRuntimeState } = await import('../dist/handleRuntime.js');
@@ -130,6 +132,23 @@ async function call(handler, name, args, token = TOKEN) {
     return body.result;
 }
 
+function stdioClient(factory) {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const lines = createInterface({ input: output })[Symbol.asyncIterator]();
+    const runtime = startV2Stdio(factory, {input, output});
+    let id = 0;
+    return {
+        async send(name, args) {
+            const request = await modernCall(name, args).json();
+            request.id = ++id;
+            input.write(JSON.stringify(request) + '\n');
+            return JSON.parse((await lines.next()).value).result;
+        },
+        close: () => runtime.close(),
+    };
+}
+
 function textOf(result) {
     return result.content.map((entry) => entry.text ?? '').join('');
 }
@@ -161,7 +180,7 @@ describe('insertImage guard-before-upload (#87 gap 1), standard path', () => {
                 index: 1,
             });
             expect(result.isError).toBe(true);
-            expect(textOf(result)).toMatch(/requires a readHandle/i);
+            expect(textOf(result)).toMatch(/local file.*stdio/i);
             expect(uploadCreate).not.toHaveBeenCalled();
             expect(batchUpdate).not.toHaveBeenCalled();
         } finally { await handler.close(); }
@@ -184,15 +203,27 @@ describe('insertImage guard-before-upload (#87 gap 1), standard path', () => {
         } finally { await handler.close(); }
     });
 
+    it('denies a local image over HTTP even with a valid document handle', async () => {
+        const { uploadCreate } = setUpGoogleMocks();
+        const handler = createV2HttpHandler(await buildFactory(), { auth: { token: TOKEN } });
+        try {
+            const read = await call(handler, 'readDocument', { documentId: DOC_ID, format: 'markdown' });
+            const result = await call(handler, 'insertImage', {documentId: DOC_ID, localImagePath: tmpImagePath,
+                index: 1, readHandle: read.readHandle});
+            expect(textOf(result)).toMatch(/local file.*stdio/i);
+            expect(uploadCreate).not.toHaveBeenCalled();
+        } finally { await handler.close(); }
+    });
+
     it('uploads then writes once a valid readHandle authorizes the mutation', async () => {
         const { uploadCreate, batchUpdate } = setUpGoogleMocks();
         const factory = await buildFactory();
-        const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
+        const client = stdioClient(factory);
         try {
-            const read = await call(handler, 'readDocument', { documentId: DOC_ID, format: 'markdown' });
+            const read = await client.send('readDocument', { documentId: DOC_ID, format: 'markdown' });
             expect(read.readHandle).toBeTruthy();
 
-            const write = await call(handler, 'insertImage', {
+            const write = await client.send('insertImage', {
                 documentId: DOC_ID,
                 localImagePath: tmpImagePath,
                 index: 1,
@@ -205,7 +236,7 @@ describe('insertImage guard-before-upload (#87 gap 1), standard path', () => {
             const uploadOrder = uploadCreate.mock.invocationCallOrder[0];
             const writeOrder = batchUpdate.mock.invocationCallOrder[0];
             expect(uploadOrder).toBeLessThan(writeOrder);
-        } finally { await handler.close(); }
+        } finally { await client.close(); }
     });
 
     // Fix 1: a failed Drive upload wrote nothing to the document, so the
@@ -216,12 +247,12 @@ describe('insertImage guard-before-upload (#87 gap 1), standard path', () => {
     it('an upload failure releases the lease so the SAME readHandle succeeds on retry', async () => {
         const { uploadCreate, batchUpdate } = setUpGoogleMocks({ failUploadTimes: 1 });
         const factory = await buildFactory();
-        const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
+        const client = stdioClient(factory);
         try {
-            const read = await call(handler, 'readDocument', { documentId: DOC_ID, format: 'markdown' });
+            const read = await client.send('readDocument', { documentId: DOC_ID, format: 'markdown' });
             expect(read.readHandle).toBeTruthy();
 
-            const failedWrite = await call(handler, 'insertImage', {
+            const failedWrite = await client.send('insertImage', {
                 documentId: DOC_ID,
                 localImagePath: tmpImagePath,
                 index: 1,
@@ -233,7 +264,7 @@ describe('insertImage guard-before-upload (#87 gap 1), standard path', () => {
 
             // Retry with the exact same handle — a fail()-terminalized handle
             // would be rejected here as already-consumed/invalid.
-            const retryWrite = await call(handler, 'insertImage', {
+            const retryWrite = await client.send('insertImage', {
                 documentId: DOC_ID,
                 localImagePath: tmpImagePath,
                 index: 1,
@@ -242,7 +273,7 @@ describe('insertImage guard-before-upload (#87 gap 1), standard path', () => {
             expect(retryWrite.isError).toBeFalsy();
             expect(uploadCreate).toHaveBeenCalledTimes(2);
             expect(batchUpdate).toHaveBeenCalledTimes(1);
-        } finally { await handler.close(); }
+        } finally { await client.close(); }
     });
 });
 
@@ -265,7 +296,7 @@ describe('insertImage guard-before-upload (#87 gap 1), Apps Script local-file pa
                 index: 1,
             });
             expect(result.isError).toBe(true);
-            expect(textOf(result)).toMatch(/requires a readHandle/i);
+            expect(textOf(result)).toMatch(/local file.*stdio/i);
             expect(uploadCreate).not.toHaveBeenCalled();
         } finally { await handler.close(); }
     });
@@ -273,10 +304,10 @@ describe('insertImage guard-before-upload (#87 gap 1), Apps Script local-file pa
     it('uploads then inserts via Apps Script once a valid readHandle authorizes the mutation', async () => {
         const { uploadCreate } = setUpGoogleMocks();
         const factory = await buildFactory();
-        const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
+        const client = stdioClient(factory);
         try {
-            const read = await call(handler, 'readDocument', { documentId: DOC_ID, format: 'markdown' });
-            const write = await call(handler, 'insertImage', {
+            const read = await client.send('readDocument', { documentId: DOC_ID, format: 'markdown' });
+            const write = await client.send('insertImage', {
                 documentId: DOC_ID,
                 localImagePath: tmpImagePath,
                 index: 1,
@@ -288,6 +319,6 @@ describe('insertImage guard-before-upload (#87 gap 1), Apps Script local-file pa
             const uploadOrder = uploadCreate.mock.invocationCallOrder[0];
             const scriptOrder = fakeScript.scripts.run.mock.invocationCallOrder[0];
             expect(uploadOrder).toBeLessThan(scriptOrder);
-        } finally { await handler.close(); }
+        } finally { await client.close(); }
     });
 });

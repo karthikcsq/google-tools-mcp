@@ -75,7 +75,7 @@ describe('MCP SDK v2 compatibility spike', () => {
     // docs/decisions/2026-08-16-mcp-sdk-v2-compatibility-spike.md; PR 4 removed
     // fastmcp from the dependency tree, so its half cannot be re-run here and
     // this test keeps the half that still describes shipping behavior.
-    it('registers all 160 default schemas through the official SDK with root Zod v4', async () => {
+    it('registers all 161 default schemas through the official SDK with root Zod v4', async () => {
         const restoreAliases = defaultAliasEnvironment();
         const { adapter, definitions: officialDefinitions, officialServer } = createOfficialSdkRegistrationAdapter();
 
@@ -83,8 +83,8 @@ describe('MCP SDK v2 compatibility spike', () => {
             await registerAllTools(adapter);
 
             const officialNames = officialDefinitions.map(({ name }) => name);
-            expect(officialNames).toHaveLength(160);
-            expect(new Set(officialNames).size).toBe(160);
+            expect(officialNames).toHaveLength(161);
+            expect(new Set(officialNames).size).toBe(161);
         } finally {
             await officialServer.close();
             restoreAliases();
