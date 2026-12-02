@@ -273,3 +273,25 @@ describe('Slides tools keep raw API failures internal', () => {
         expect(error.message).not.toContain(LEAKY_PATH);
     });
 });
+
+it('keeps delete and backfill diagnostics server-side while reporting recovery details', async () => {
+    const { writeFilter } = await import('../dist/tools/gmail/filterOperations.js');
+    const error = Object.assign(new Error(LEAKY_PATH), { response: { status: 429 } });
+    const fail = jest.fn().mockRejectedValue(error);
+    const filters = {
+        get: async () => ({ data: { id: 'old', action: { addLabelIds: ['IMPORTANT'] } } }),
+        create: async () => ({ data: { id: 'new' } }),
+        delete: fail,
+    };
+    const gmail = { users: { settings: { filters }, messages: { list: fail } } };
+    const log = { error: jest.fn() };
+    const params = { action: 'update', id: 'old', criteria: { from: 'A' }, applyToExisting: true };
+    const deletion = await writeFilter(gmail, params, log).catch(e => e.message);
+    expect(deletion).toMatch(/new.*old.*rate limit.*skipped/);
+    expect(deletion).not.toContain(LEAKY_PATH);
+    filters.delete = async () => ({});
+    const result = await writeFilter(gmail, params, log);
+    expect(result.appliedToExisting).toMatchObject({ reason: expect.stringMatching(/rate limit/), modified: 0, complete: false, matchCountExact: false, retry: { action: 'update', id: 'new', applyToExisting: true } });
+    expect(JSON.stringify(result)).not.toContain(LEAKY_PATH);
+    expect(log.error).toHaveBeenCalledTimes(2);
+});
