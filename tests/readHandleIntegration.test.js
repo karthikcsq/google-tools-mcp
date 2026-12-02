@@ -50,6 +50,7 @@ const { register: registerReadDocument } = await import('../dist/tools/docs/read
 const { register: registerFindAndReplace } = await import('../dist/tools/docs/findAndReplace.js');
 const { registerAllTools } = await import('../dist/tools/index.js');
 const { setResultHandle, setResultWarning, setResultResourceState } = await import('../dist/handleRuntime.js');
+const { register: registerReplacement } = await import('../dist/tools/utils/replaceDocumentWithMarkdown.js');
 const { register: registerAppendText } = await import('../dist/tools/docs/appendToGoogleDoc.js');
 const { registerSheetsTools, additiveExemptions } = await import('../dist/tools/sheets/index.js');
 const { register: registerGetFileInfo } = await import('../dist/tools/drive/getFileInfo.js');
@@ -123,6 +124,7 @@ async function buildFactory() {
             registerAppendText(server);
             registerFindAndReplace(server);
             registerSheetsTools(server);
+            registerReplacement(server);
             registerGetFileInfo(server);
             registerDeleteFile(server);
             registerProbe(server);
@@ -1410,7 +1412,9 @@ describe('v2 stdio: implicit state is pinned to one connection', () => {
                     writeControl: { requiredRevisionId: nextRevision },
                     replies: [{ replaceAllText: { occurrencesChanged: 1 } }],
                 } });
-                documentsGet.mockResolvedValue(docPayload(replaceText, nextRevision));
+                // The next revision becomes observable after the batch commits.
+                documentsGet.mockResolvedValueOnce(docPayload(findText, revision))
+                    .mockResolvedValue(docPayload(replaceText, nextRevision));
                 const write = await client.send('findAndReplace', { documentId: DOC_ID, findText, replaceText, readHandle: handle });
                 expect(write.structuredContent.content[0].text).toContain('Replaced 1 occurrence');
                 expect(batchUpdate.mock.lastCall[0].requestBody.writeControl.requiredRevisionId).toBe(revision);
@@ -1491,12 +1495,81 @@ describe('v2 stdio: implicit state is pinned to one connection', () => {
 });
 
 describe('workspace ownership: unique editable copies over shared immutable baselines', () => {
+    it('refuses a revision-only replacement after an index read', async () => {
+        const handler = createV2HttpHandler(await buildFactory(), { auth: { token: TOKEN } });
+        try {
+            const read = await call(handler, 'readDocument', { documentId: DOC_ID, format: 'index' });
+            expect(read.readHandle).toBeTruthy();
+            documentsGet.mockResolvedValue(docPayload('Hello world\n', 'moved'));
+            const result = await call(handler, 'replaceDocumentWithMarkdown', {
+                documentId: DOC_ID, readHandle: read.readHandle, markdown: 'updated', dryRun: true,
+            });
+            expect(result.isError).toBe(true);
+            expect(textOf(result)).toMatch(/projection was unavailable/);
+        } finally { await handler.close(); }
+    });
+
+    it('pins an append to the verified revision after comment activity', async () => {
+        fakeDrive.files.get = async () => ({ data: { modifiedTime: '2026-09-02T12:00:00Z' } });
+        const handler = createV2HttpHandler(await buildFactory(), { auth: { token: TOKEN } });
+        try {
+            const read = await call(handler, 'readDocument', { documentId: DOC_ID, format: 'markdown' });
+            documentsGet.mockImplementation(async () => docPayload('Hello world\n', 'comment-revision'));
+            const result = await call(handler, 'appendText', {documentId: DOC_ID, readHandle: read.readHandle, text: 'append'});
+            expect(result.isError).toBeFalsy();
+            expect(batchUpdate.mock.calls[0][0].requestBody.writeControl.requiredRevisionId).toBe('comment-revision');
+        } finally { await handler.close(); }
+    });
+
+    it('re-arms a whole-document replacement only for an unchanged body and timestamp (#145)', async () => {
+        let time = '2026-09-02T12:00:00Z';
+        fakeDrive.files.get = async () => ({ data: { modifiedTime: time } });
+        const handler = createV2HttpHandler(await buildFactory(), { auth: { token: TOKEN } });
+        try {
+            const read = await call(handler, 'readDocument', { documentId: DOC_ID, format: 'markdown' });
+            documentsGet.mockImplementation(async () => docPayload('Hello world\n', 'comment-revision'));
+            const args = { documentId: DOC_ID, readHandle: read.readHandle, markdown: 'replacement', dryRun: true };
+            expect((await call(handler, 'replaceDocumentWithMarkdown', args)).isError).toBeFalsy();
+            documentsGet.mockImplementation(async () => docPayload('Changed body\n', 'another-revision'));
+            expect(textOf(await call(handler, 'replaceDocumentWithMarkdown', args))).toMatch(/whole-body state/);
+            time = '2026-09-02T12:01:00Z';
+            expect(textOf(await call(handler, 'replaceDocumentWithMarkdown', args))).toMatch(/modification time changed/);
+        } finally { await handler.close(); }
+    });
+
+    it('shares JSON output and baseline identity across rotating image download URLs', async () => {
+        let serial = 0;
+        documentsGet.mockImplementation(async () => {
+            const response = docPayload();
+            response.data.inlineObjects = { image: {inlineObjectProperties: {embeddedObject: {
+                imageProperties: {sourceUri: 'source', contentUri: 'temporary-' + ++serial},
+            }}} };
+            return response;
+        });
+        const handler = createV2HttpHandler(await buildFactory(), { auth: { token: TOKEN } });
+        try {
+            const args = { documentId: DOC_ID, format: 'json' };
+            const first = await call(handler, 'readDocument', args);
+            const ids = await listBaselines();
+            expect(ids).toHaveLength(1);
+            const second = await call(handler, 'readDocument', args);
+            expect(first.readHandle).toBeTruthy();
+            expect(second.readHandle).toBeTruthy();
+            expect(second.content[0].text).toBe(first.content[0].text);
+            expect(first.content[0].text).toContain('sourceUri');
+            expect(first.content[0].text).not.toContain('contentUri');
+            expect(await listBaselines()).toEqual(ids);
+        } finally { await handler.close(); }
+    });
+
     it('gives two identical reads distinct editable files backed by one baseline', async () => {
         const factory = await buildFactory();
         const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
         try {
-            const readA = await call(handler, 'readDocument', { documentId: DOC_ID, format: 'markdown' });
-            const readB = await call(handler, 'readDocument', { documentId: DOC_ID, format: 'markdown' });
+            const [readA, readB] = await Promise.all([
+                call(handler, 'readDocument', { documentId: DOC_ID, format: 'markdown' }),
+                call(handler, 'readDocument', { documentId: DOC_ID, format: 'markdown' }),
+            ]);
             const pathA = localPathFrom(readA);
             const pathB = localPathFrom(readB);
 
@@ -1510,6 +1583,15 @@ describe('workspace ownership: unique editable copies over shared immutable base
             // An edit through A's workspace is invisible in B's.
             await fs.writeFile(pathA, 'edited only in A', 'utf-8');
             expect(await fs.readFile(pathB, 'utf-8')).toBe('Hello world');
+            const wrong = await call(handler, 'replaceDocumentWithMarkdown', {
+                documentId: DOC_ID, readHandle: readB.readHandle, filePath: pathA, dryRun: true,
+            });
+            expect(wrong.isError).toBe(true);
+            expect(textOf(wrong)).toMatch(/same readHandle/);
+            const own = await call(handler, 'replaceDocumentWithMarkdown', {
+                documentId: DOC_ID, readHandle: readA.readHandle, filePath: pathA, dryRun: true,
+            });
+            expect(own.isError).toBeFalsy();
         } finally { await handler.close(); }
     });
 

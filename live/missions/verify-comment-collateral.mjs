@@ -75,7 +75,16 @@ export async function run(ctx) {
         + 'The tracked revisionId went stale on a comment write; that is the regression the comment tools re-arm against.',
     );
 
-    await ctx.call('updateComment', { documentId: doc.id, commentId, content: 'Probe comment, edited in place: does the replace warn about me?' });
+    const http = await ctx.startLoopbackMcp();
+    try {
+        const beforeComment = await http.call('readDocument', { documentId: doc.id, format: 'markdown' });
+        ctx.assert(beforeComment.readHandle, 'Expected an HTTP read handle before updating the comment.');
+        await ctx.call('updateComment', { documentId: doc.id, commentId, content: 'Probe comment, edited in place: does the replace warn about me?' });
+        const preview = await http.call('replaceDocumentWithMarkdown', {
+            documentId: doc.id, markdown: 'Replacement preview', dryRun: true, readHandle: beforeComment.readHandle,
+        });
+        ctx.assert(!preview.isError, 'A target-less handle replacement preview must accept the comment-only revision.');
+    } finally { await http.close(); }
     expectWrite('appendText after addComment + replyToComment + updateComment',
         await ctx.tryCall('appendText', { documentId: doc.id, text: 'Appended after comment traffic, no re-read.' }));
 

@@ -10,6 +10,7 @@ import { register as batchModifyText } from './batchModifyText.js';
 import { register as findAndReplace } from './findAndReplace.js';
 import { register as replaceRangeWithMarkdown } from './replaceRangeWithMarkdown.js';
 import { register as listHeadings } from './listHeadings.js';
+import { register as findText } from './findText.js';
 // Structure
 import { register as insertTable } from './insertTable.js';
 import { register as insertTableWithData } from './insertTableWithData.js';
@@ -31,6 +32,7 @@ export function registerDocsTools(server) {
     findAndReplace(server);
     replaceRangeWithMarkdown(server);
     listHeadings(server);
+    findText(server);
     // Structure
     insertTable(server);
     insertTableWithData(server);
