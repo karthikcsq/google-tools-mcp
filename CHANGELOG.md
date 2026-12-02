@@ -20,6 +20,8 @@ into one release.
 
 ## [4.0.0] - 2026-12-01
 
+PR [#224](https://github.com/karthikcsq/google-tools-mcp/pull/224) by [@ElliotDrel](https://github.com/ElliotDrel), with Codex implementation.
+
 ### Breaking changes and migration from 3.x
 
 - On HTTP and stdio, pass the latest `readHandle` to guarded Sheets edits and Drive deletions. Read the target ranges with `readSpreadsheet` before writing values, use `getSpreadsheetInfo` for structure, and use `readCellFormat` for formatting or column widths. Deleting sheets or columns requires both structure and value handles. Read Drive metadata with `getFileInfo` before `deleteFile`. Use the successor handle after a write, or read again after expiry, a conflict, or a server restart. Row appends remain exempt. See the [operation-by-operation guide](docs/http-mode.md#the-readhandle-contract-on-http).
