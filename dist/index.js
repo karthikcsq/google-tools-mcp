@@ -105,7 +105,7 @@ if (subcommand === '--help' || subcommand === '-h' || subcommand === 'help') {
         'Usage: google-tools-mcp [command]',
         '',
         '  (no command)     Start the stdio MCP server',
-        '  auth             Run Google OAuth authorization',
+        '  auth [--service SERVICE]  Authorize docs, drive, sheets, script, gmail, gmail-delete (permanent deletion), calendar, forms, slides, tasks, or serviceusage',
         '  setup [--reauth] Configure credentials and MCP clients',
         '  doctor [--json]  Inspect credentials, clients, and shared HTTP health',
         '  serve            Run the managed shared HTTP service in the foreground',
@@ -159,7 +159,8 @@ if (process.argv[2] === 'doctor') {
 if (process.argv[2] === 'auth') {
     const { runAuthFlow } = await import('./auth.js');
     try {
-        await runAuthFlow();
+        const { parseAuthService } = await import('./authScopes.js');
+        await runAuthFlow(parseAuthService(process.argv.slice(3)));
         logger.info('Authorization complete. You can now start the MCP server.');
         process.exit(0);
     } catch (error) {
@@ -308,7 +309,7 @@ try {
             'before this process starts (commonly npx re-resolving the dependency tree on every launch); ' +
             'see the README troubleshooting section for a fix.');
     }
-    logger.info('Google auth will run automatically on first tool call.');
+    logger.info('Run npx google-tools-mcp auth in a terminal to authorize Google access.');
     // One lifecycle owner for SIGINT/SIGTERM and, on stdio, the stdin-EOF
     // shutdown path the SDK's own transport does not provide.
     installRuntimeLifecycle(runtime, { useStdio: !useHttp, logger });

@@ -25,7 +25,7 @@ npx -y google-tools-mcp setup
 
 - **One command to install.** No cloning repos, no building from source, no Docker. Just `npx -y google-tools-mcp setup` and it works.
 - **One login for everything.** A single OAuth flow gives you Drive, Docs, Sheets, Gmail, Calendar, Forms, Slides, and Tasks. No juggling multiple tokens or servers.
-- **Saved authorization.** No browser popup until your first tool call. The token is saved for reuse; [production OAuth setup](docs/production-oauth.md) avoids Testing's seven-day expiry. Revocation or permission changes can still require consent again.
+- **Saved authorization.** Run `npx google-tools-mcp auth` in a terminal before calling tools. The token is saved for reuse; [production OAuth setup](docs/production-oauth.md) avoids Testing's seven-day expiry. Revocation or permission changes can still require consent again.
 - **Read anything in your Drive.** PDFs, Word docs (.docx), spreadsheets — your AI agent can read them directly. No extra setup.
 - **160 tools, zero config.** Every tool is available the moment the server starts. Send emails, create Docs and Slides, manage Tasks and calendar events, build forms, search places — it's all there.
 - **Switch between Google accounts.** Set a profile name and keep work and personal accounts completely separate.
@@ -255,7 +255,7 @@ Every example above works with `npx -y google-tools-mcp` in place of `google-too
 
 ### Step 4: Authenticate
 
-On your first tool call, the server will automatically open your browser for Google OAuth consent. Sign in and grant access — the token is saved to `~/.config/google-tools-mcp/token.json` for future use.
+Run `npx google-tools-mcp auth` to open Google consent and save the grant. Tool calls return immediately when the refresh token is missing. You can consent to individual services. For example, `npx google-tools-mcp auth --service calendar` requests Calendar alongside previously granted access. Retry the tool after consent. Valid service names are `docs`, `drive`, `sheets`, `script`, `gmail`, `gmail-delete` (requests `gmail.messages.delete` for permanent deletion of Gmail messages and threads), `calendar`, `forms`, `slides`, `tasks`, and `serviceusage`.
 
 **Remote MCP host / local browser:** Set `GOOGLE_MCP_OAUTH_PORT` to a fixed loopback port and create a persistent SSH local forward from the browser machine. See [Remote OAuth with a persistent SSH tunnel](docs/remote-oauth-tunnel.md).
 

@@ -18,9 +18,15 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
+## [4.0.0-rc.8] - 2026-12-01
+
+- Run the broker lifecycle and cancellation tests separately from concurrent Jest workers to keep Windows worker contention from starving broker startup. [@ElliotDrel](https://github.com/ElliotDrel), [#208](https://github.com/karthikcsq/google-tools-mcp/pull/208).
+
 ## [4.0.0-rc.7] - 2026-12-01
 
-- Run the broker lifecycle and cancellation tests separately from concurrent Jest workers so Windows CPU contention cannot starve startup during a full test run. [@ElliotDrel](https://github.com/ElliotDrel), [#208](https://github.com/karthikcsq/google-tools-mcp/pull/208).
+### Fixed
+
+- Tool calls report missing authorization immediately. Partial OAuth grants survive refresh and upgrades, and `auth --service` requests incremental consent.
 
 ## [4.0.0-rc.6] - 2026-12-01
 
