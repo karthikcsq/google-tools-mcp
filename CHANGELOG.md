@@ -20,7 +20,7 @@ into one release.
 
 ## [4.0.0-rc.7] - 2026-12-01
 
-- [@ElliotDrel](https://github.com/ElliotDrel) added read-before-write guards for tab renames, freeze settings, row groups, and table ranges. [PR #206](https://github.com/karthikcsq/google-tools-mcp/pull/206).
+- [@ElliotDrel](https://github.com/ElliotDrel) added read-before-write guards for tab renames, freeze settings, row groups, and table ranges. [PR #207](https://github.com/karthikcsq/google-tools-mcp/pull/207).
 
 ## [4.0.0-rc.6] - 2026-12-01
 
