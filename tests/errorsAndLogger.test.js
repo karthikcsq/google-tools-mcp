@@ -49,6 +49,12 @@ function expectNoSecrets(value) {
 }
 
 describe('local error boundary', () => {
+    it('redacts quoted credential keys in JSON and single-quoted diagnostics', () => {
+        const input = '{"access_token":"ya29.x","MY_API_KEY": "k-999","GOOGLE_MCP_HTTP_TOKEN":"private-abc"}';
+        expect(redactDiagnostic(input)).not.toMatch(/ya29\.x|k-999|private-abc/);
+        expect(redactDiagnostic("'MY_API_KEY' : 'single-secret'")).not.toContain('single-secret');
+    });
+
     it('preserves intentional public errors and rejects name/message forgeries', () => {
         const userError = new UserError('Choose a valid document ID.');
         const forgedByName = Object.assign(new Error('Choose a valid document ID.'), { name: 'UserError' });

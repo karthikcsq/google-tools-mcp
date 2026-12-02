@@ -70,7 +70,7 @@ export function register(server) {
                 .describe('If true, only return unresolved comments whose latest reply (if any) was not written by the authenticated user. Heuristic: a comment with no replies counts as unanswered; a comment last replied to by the authenticated user counts as answered even if that reply did not resolve it. Filtering happens AFTER fetching this page: count and comments reflect the post-filter page, while nextPageToken is computed from the pre-filter page, so a page that filters down to zero comments can still carry a nextPageToken — follow it rather than reading an empty page as "no more results".'),
         }),
         execute: async (args, { log }) => {
-            log.info(`Listing comments for document ${args.documentId}`);
+            log.info("Listing comments for document", args.documentId);
             try {
                 const drive = await getDriveClient();
                 const response = await drive.comments.list({
@@ -123,7 +123,7 @@ export function register(server) {
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error listing comments: ${error.message || error}`);
+                log.error("Error listing comments:", error.message || error);
                 throw wrapOperationError('list document comments', error, { status: error?.code });
             }
         },

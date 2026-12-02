@@ -61,7 +61,7 @@ export function register(server) {
                 await guardLocalInputPath(args.filePath, lease);
                 try {
                     markdown = await fs.readFile(args.filePath, 'utf-8');
-                    log.info(`Read ${markdown.length} chars from file: ${args.filePath}`);
+                    log.info("Read", `${markdown.length} chars from file: ${args.filePath}`);
                 } catch (err) {
                     // A local fs error message carries server-side absolute paths,
                     // so it stays an internal cause (matching appendToGoogleDoc).
@@ -71,7 +71,7 @@ export function register(server) {
             if (!markdown || markdown.length === 0) {
                 throw new UserError('Either markdown or filePath must be provided with non-empty content.');
             }
-            log.info(`Appending markdown to doc ${args.documentId} (${markdown.length} chars)${args.tabId ? ` in tab ${args.tabId}` : ''}`);
+            log.info("Appending markdown to doc", `${args.documentId} (${markdown.length} chars)${args.tabId ? ` in tab ${args.tabId}` : ''}`);
             try {
                 // The guard's authorized revision: the validated read handle's on
                 // the v2 runtime, the tracked read's on the legacy one.
@@ -106,7 +106,7 @@ export function register(server) {
                     throw new UserError('No content found in document/tab');
                 }
                 let startIndex = bodyContent[bodyContent.length - 1].endIndex - 1;
-                log.info(`Document end index: ${startIndex}`);
+                log.info("Document end index:", startIndex);
                 // 2. Add spacing if needed
                 if (args.addNewlineIfNeeded && startIndex > 1) {
                     const location = { index: startIndex };
@@ -123,7 +123,7 @@ export function register(server) {
                     ], writeControlChain.current);
                     writeControlChain.advance(spacingResult);
                     startIndex += 2;
-                    log.info(`Added spacing, new start index: ${startIndex}`);
+                    log.info("Added spacing, new start index:", startIndex);
                 }
                 // 3. Convert and append markdown
                 const result = await insertMarkdown(docs, args.documentId, markdown, {
@@ -136,7 +136,7 @@ export function register(server) {
                     writeControl: writeControlChain.current,
                 });
                 const debugSummary = formatInsertResult(result);
-                log.info(debugSummary);
+                log.info("Markdown conversion summary:", debugSummary);
                 const docUrl = `https://docs.google.com/document/d/${args.documentId}/edit`;
                 // insertMarkdown chains the guard across its own internal split batches
                 // and returns the final revision as batchUpdate.finalWriteControl; fold
@@ -153,7 +153,7 @@ export function register(server) {
                 // Settle the lease as a failed write so a dirty per-handle workspace
                 // is retained for recovery rather than silently reclaimed.
                 await lease.fail();
-                log.error(`Error appending markdown: ${error.message}`);
+                log.error("Error appending markdown:", error.message);
                 if (error instanceof UserError || error instanceof MarkdownConversionError) {
                     throw error;
                 }

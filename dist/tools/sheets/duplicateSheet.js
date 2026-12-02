@@ -21,7 +21,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
-            log.info(`Duplicating sheet ID ${args.sheetId} in spreadsheet ${args.spreadsheetId}${args.newSheetName ? ` as "${args.newSheetName}"` : ''}`);
+            log.info("Duplicating sheet ID", `${args.sheetId} in spreadsheet ${args.spreadsheetId}${args.newSheetName ? ` as "${args.newSheetName}"` : ''}`);
             try {
                 const response = await sheets.spreadsheets.batchUpdate({
                     spreadsheetId: args.spreadsheetId,
@@ -44,7 +44,7 @@ export function register(server) {
                 return `${sheetUrl}\nSuccessfully duplicated sheet as "${duplicatedSheet.title}" (Sheet ID: ${duplicatedSheet.sheetId}).`;
             }
             catch (error) {
-                log.error(`Error duplicating sheet in spreadsheet ${args.spreadsheetId}: ${error.message || error}`);
+                log.error("Error duplicating sheet in spreadsheet", `${args.spreadsheetId}: ${error.message || error}`);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('duplicate sheet', error, { status: error?.code });

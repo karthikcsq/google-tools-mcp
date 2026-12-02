@@ -123,7 +123,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
-            log.info(`Downloading file: ${args.fileId}`);
+            log.info("Downloading file:", args.fileId);
 
             try {
                 // Get file metadata first
@@ -200,7 +200,7 @@ export function register(server) {
                 // Download the file
                 if (isGoogleWorkspace) {
                     log.info(
-                        `Exporting ${EXPORT_FORMATS[file.mimeType].label} as ${args.exportFormat || EXPORT_FORMATS[file.mimeType].defaultFormat}`
+                        "Exporting", `${EXPORT_FORMATS[file.mimeType].label} as ${args.exportFormat || EXPORT_FORMATS[file.mimeType].defaultFormat}`
                     );
                     const exportResponse = await drive.files.export(
                         { fileId: args.fileId, mimeType: exportMimeType },
@@ -211,7 +211,7 @@ export function register(server) {
                         createWriteStream(destPath)
                     );
                 } else {
-                    log.info(`Downloading binary file: ${file.name}`);
+                    log.info("Downloading binary file:", file.name);
                     const downloadResponse = await drive.files.get(
                         {
                             fileId: args.fileId,
@@ -249,15 +249,16 @@ export function register(server) {
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error(
-                    `Error downloading file: ${error.message || error}`
+                    "Error downloading file:", error.message || error
                 );
                 if (error.code === 404)
                     throw publicError(
-                        `File not found (ID: ${args.fileId}).`
+                        `File not found (ID: ${args.fileId}).`, error
                     );
                 if (error.code === 403)
                     throw publicError(
-                        'Permission denied. Make sure you have access to this file.'
+                        'Permission denied. Make sure you have access to this file.',
+                        error
                     );
                 throw wrapOperationError('download Drive file', error, { status: error?.code });
             }

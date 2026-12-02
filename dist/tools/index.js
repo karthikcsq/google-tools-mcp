@@ -14,7 +14,7 @@ import { getTokenPath, SCOPES } from '../auth.js';
 import { getConfigDir, getLoadedConfigFiles, getConfigWarnings } from '../config.js';
 import { resetClients, withAuthRetry, getAuthClientIfReady } from '../clients.js';
 import { getLogFilePath, getStructuredLogFilePath, logger, readRecentToolCalls } from '../logger.js';
-import { getPublicErrorMessage, publicError } from '../errors.js';
+import { classifyUpstreamError, describeGoogleFailure, findErrorCause, getPublicErrorMessage, publicError } from '../errors.js';
 import { drive as driveApi } from '@googleapis/drive';
 import { gmail as gmailApi } from '@googleapis/gmail';
 import { calendar as calendarApi } from '@googleapis/calendar';
@@ -23,6 +23,17 @@ import { registerLegacyAliases } from './legacyAliases.js';
 export function contactsScopeStatus(grantedScopes) {
     if (!Array.isArray(grantedScopes)) return 'optional';
     return methodScopes.contacts['people.get'].some(scope => grantedScopes.includes(scope)) ? 'configured' : 'no_scope';
+}
+
+function publicActivity(record) {
+    return {
+        tool: record.tool,
+        reqId: record.reqId,
+        errCode: record.errCode,
+        errMsg: record.outcome === 'ok' ? null : record.errMsg,
+        ...(Number.isInteger(record.errStatus) && { status: record.errStatus }),
+        ...(typeof record.retryable === 'boolean' && { retryable: record.retryable }),
+    };
 }
 
 const REPO = 'karthikcsq/google-tools-mcp';
@@ -78,7 +89,10 @@ export async function tryGhCli(title, body, label, { run = runArgv } = {}) {
         const issueUrl = String(stdout).trim().split('\n').pop();
         return { ok: true, issueUrl };
     } catch (err) {
-        return { ok: false, reason: `gh CLI failed: ${err.stderr || err.message || err}` };
+        const reason = err?.code === 'ENOENT' ? 'gh CLI not installed'
+            : err?.code === 4 || /gh auth login|not logged (?:in|into)|authentication required/i.test(String(err?.stderr ?? ''))
+                ? 'gh CLI not authenticated' : 'gh CLI failed';
+        return { ok: false, reason };
     } finally {
         try { await fs.unlink(tmpFile); } catch {}
     }
@@ -101,6 +115,103 @@ const ERROR_HINT =
 // Tools that should NOT have the hint appended (would be circular/noisy).
 const HINT_EXCLUDED_TOOLS = new Set(['troubleshoot', 'feedback', 'help', 'logout']);
 
+// Retrying an API call after its response was lost can duplicate a write. Keep
+// the automatic retry surface deliberately small and explicit until tool
+// metadata can declare operation semantics. Action-based tools are included
+// only for their listed read actions.
+export const RETRY_SAFE_READ_TOOL_NAMES = new Set([
+    'readDocument', 'findText', 'listTabs', 'listHeadings', 'getFormatting', 'getComment', 'listComments',
+    'listDriveFiles', 'searchDocuments', 'getFileInfo', 'listFolderContents', 'getFolderInfo',
+    'listSharedDrives', 'listSharedWithMe', 'getFilePath', 'listPermissions',
+    'listRevisions', 'getRevision', 'readFile', 'readDriveFile', 'searchFileContents',
+    'readSpreadsheet', 'getSpreadsheetInfo', 'getTable', 'listTables', 'readCellFormat',
+    'getMessage', 'listMessages', 'batchGetMessages', 'getAttachment', 'getThread', 'listThreads',
+    'batchGetThreads', 'getDraft', 'listDrafts', 'getProfile', 'getEvents', 'getFree', 'getBusy',
+    'get_form', 'get_form_response', 'list_form_responses', 'listRecurringEventInstances', 'listCalendars', 'listTaskLists', 'listTasks', 'getPresentation',
+    'getSpeakerNotes', 'exportSlideThumbnail', 'mapsDirections', 'mapsGeocode', 'mapsPlaceDetails',
+    'mapsReverseGeocode', 'mapsSearchNearby', 'mapsSearchPlaces',
+]);
+
+// Downloads can leave a partial local destination when their stream fails.
+// They are reads from Google, but cannot safely replay the whole tool call.
+const LOCAL_OUTPUT_TOOL_NAMES = new Set(['downloadFile']);
+
+const RETRY_SAFE_READ_ACTIONS = Object.freeze({
+    manageGmailSettings: new Set(['get', 'list']),
+    manageSmime: new Set(['get', 'list']),
+    manageFilter: new Set(['get', 'list']),
+    manageLabel: new Set(['get', 'list']),
+    manageCalendar: new Set(['get', 'list']),
+});
+const RETRY_BACKOFF_MS = Object.freeze([100, 200]);
+const MAX_RETRY_DELAY_MS = 10_000;
+
+export function isRetrySafeReadTool(toolName, args = {}) {
+    if (RETRY_SAFE_READ_TOOL_NAMES.has(toolName)) return true;
+    const actions = RETRY_SAFE_READ_ACTIONS[toolName];
+    return Boolean(actions && actions.has(args?.action));
+}
+
+export function hasUncertainLocalOutput(toolName) {
+    return LOCAL_OUTPUT_TOOL_NAMES.has(toolName);
+}
+
+export function retryAfterDelayMs(error, now = Date.now) {
+    let value;
+    findErrorCause(error, (candidate) => {
+        const headers = candidate?.response?.headers;
+        if (typeof headers?.get === 'function') value = headers.get('retry-after');
+        else if (headers && typeof headers === 'object') value = headers['retry-after'] ?? headers['Retry-After'];
+        return typeof value === 'string' && value.length > 0;
+    });
+    if (typeof value !== 'string') return null;
+    if (/^\d+$/.test(value)) return Number(value) * 1000;
+    const retryAt = Date.parse(value);
+    if (Number.isNaN(retryAt)) return null;
+    return Math.max(0, retryAt - now());
+}
+
+function retryDelayMs(error, baseDelay, { random, now }) {
+    const serverDelay = retryAfterDelayMs(error, now);
+    if (serverDelay !== null) return serverDelay;
+    // Keep the retry window bounded while spreading concurrent read clients so
+    // they do not immediately create the next rate-limit spike together.
+    const sample = Number(random());
+    const jitter = Number.isFinite(sample) ? Math.min(Math.max(sample, 0), 1) : 0.5;
+    return Math.round(baseDelay * (0.75 + (jitter * 0.5)));
+}
+
+export async function executeRetrySafeTool(toolName, args, execute, {
+    wait = (delay) => new Promise(resolve => setTimeout(resolve, delay)),
+    random = Math.random,
+    now = () => Date.now(),
+} = {}) {
+    try {
+        return await withAuthRetry(execute);
+    } catch (error) {
+        // Auth recovery is safe for every tool because Google rejected the
+        // request before the API operation ran. Transport retries are different:
+        // a missing response cannot prove whether a mutation landed, so only the
+        // explicit read set above receives two bounded exponential retries.
+        if (!isRetrySafeReadTool(toolName, args) || !classifyUpstreamError(error)?.retryable) throw error;
+        let lastError = error;
+        let remaining = MAX_RETRY_DELAY_MS;
+        for (const baseDelay of RETRY_BACKOFF_MS) {
+            const delay = retryDelayMs(lastError, baseDelay, { random, now });
+            if (delay > remaining) throw lastError;
+            remaining -= delay;
+            await wait(delay);
+            try {
+                return await withAuthRetry(execute);
+            } catch (retryError) {
+                lastError = retryError;
+                if (!classifyUpstreamError(retryError)?.retryable) throw retryError;
+            }
+        }
+        throw lastError;
+    }
+}
+
 function appendHintToError(error, toolName) {
     if (getMissingScope(error) || HINT_EXCLUDED_TOOLS.has(toolName)) return error;
     if (!error) return error;
@@ -110,7 +221,7 @@ function appendHintToError(error, toolName) {
     if (existingMsg.includes('`troubleshoot` tool')) return error;
     // Public errors are immutable by design. Preserve their explicit caller-safe
     // status while adding the established troubleshooting guidance.
-    if (publicMessage !== undefined) return publicError(existingMsg + ERROR_HINT);
+    if (publicMessage !== undefined) return publicError(existingMsg + ERROR_HINT, error);
     try {
         error.message = existingMsg + ERROR_HINT;
     } catch {
@@ -224,7 +335,7 @@ export async function registerAllTools(destination) {
                 ...definition,
                 async execute(...args) {
                     try {
-                        return await withAuthRetry(() => definition.execute.apply(this, args));
+                        return await executeRetrySafeTool(definition.name, args[0], () => definition.execute.apply(this, args));
                     } catch (error) {
                         throw appendHintToError(error, definition.name);
                     }
@@ -237,7 +348,7 @@ export async function registerAllTools(destination) {
     for (const { loader } of Object.values(CATEGORIES)) {
         await loader(server);
     }
-    logger.info(`Loaded all ${Object.keys(CATEGORIES).length} categories in ${Math.round(performance.now() - started)}ms.`);
+    logger.info("Loaded all", `${Object.keys(CATEGORIES).length} categories in ${Math.round(performance.now() - started)}ms.`);
 
     // Register backward-compatible snake_case aliases for the renamed/consolidated
     // tools. Opt-in: set GOOGLE_MCP_ENABLE_LEGACY_ALIASES=true to register them.
@@ -376,7 +487,7 @@ export async function registerAllTools(destination) {
                         : 'unknown';
                 } catch (err) {
                     report.auth.status = 'expired_or_revoked';
-                    report.auth.refreshError = err.message;
+                    report.auth.refreshError = describeGoogleFailure(err, 'Token refresh failed.');
                 }
             } else {
                 report.auth.status = report.auth.tokenFile === 'present' ? 'not_initialized' : 'missing';
@@ -390,7 +501,7 @@ export async function registerAllTools(destination) {
                     const res = await drive.about.get({ fields: 'user' });
                     report.services.drive = { status: 'ok', account: res.data.user?.emailAddress || 'unknown' };
                 } catch (err) {
-                    report.services.drive = { status: 'error', error: err.message };
+                    report.services.drive = { status: 'error', error: describeGoogleFailure(err, 'Service check failed.') };
                 }
 
                 // Gmail
@@ -399,7 +510,7 @@ export async function registerAllTools(destination) {
                     const res = await gmail.users.getProfile({ userId: 'me' });
                     report.services.gmail = { status: 'ok', email: res.data.emailAddress || 'unknown' };
                 } catch (err) {
-                    report.services.gmail = { status: 'error', error: err.message };
+                    report.services.gmail = { status: 'error', error: describeGoogleFailure(err, 'Service check failed.') };
                 }
 
                 // Calendar
@@ -408,7 +519,7 @@ export async function registerAllTools(destination) {
                     await calendar.calendarList.list({ maxResults: 1 });
                     report.services.calendar = { status: 'ok' };
                 } catch (err) {
-                    report.services.calendar = { status: 'error', error: err.message };
+                    report.services.calendar = { status: 'error', error: describeGoogleFailure(err, 'Service check failed.') };
                 }
 
                 // Forms — just check scope presence
@@ -451,26 +562,14 @@ export async function registerAllTools(destination) {
                 for (const record of recent.records) {
                     toolCalls[record.tool] = (toolCalls[record.tool] || 0) + 1;
                     if (record.outcome !== 'ok') {
-                        errorsByCode[record.errCode] = (errorsByCode[record.errCode] || 0) + 1;
-                        failures.push({ tool: record.tool, reqId: record.reqId, errCode: record.errCode, errMsg: record.errMsg });
+                        if (record.errCode !== null) errorsByCode[record.errCode] = (errorsByCode[record.errCode] || 0) + 1;
+                        failures.push(publicActivity(record));
                     }
                 }
                 report.recentLogs = { source: recent.filePath, toolCalls, errorsByCode, lastFailures: failures.slice(-5) };
             } else {
-            // --- Legacy plain-log fallback ---
-            const logFilePath = getLogFilePath();
-            if (logFilePath) {
-                try {
-                    const logContent = await fs.readFile(logFilePath, 'utf8');
-                    const lines = logContent.trimEnd().split('\n');
-                    report.recentLogs = lines.slice(-20);
-                } catch (err) {
-                    report.recentLogs = err.code === 'ENOENT' ? '(log file not found)' : `(error reading log: ${err.message})`;
-                }
-            } else {
-                report.recentLogs = '(file logging not enabled — set GOOGLE_MCP_LOG_FILE to enable)';
-            }
-
+                // Historical plain logs can contain raw upstream payloads.
+                report.recentLogs = { toolCalls: {}, errorsByCode: {}, lastFailures: [] };
             }
 
             // --- Environment ---
@@ -581,7 +680,7 @@ export async function registerAllTools(destination) {
                 authStatus = 'missing';
             }
 
-            const enabledScopes = SCOPES.map(s => s.split('/').pop());
+            const enabledScopes = Object.values(SERVICE_SCOPES).flat().map(s => s.split('/').pop());
 
             // Build markdown body
             const diagnostics = [
@@ -594,7 +693,7 @@ export async function registerAllTools(destination) {
 
             const recent = args.includeDiagnostics ? readRecentToolCalls() : null;
             const recentDiagnostics = recent?.records?.length
-                ? `\n\n## Recent Activity (review before submitting)\n\n${JSON.stringify(recent.records.slice(-20), null, 2)}`
+                ? `\n\n## Recent Activity (review before submitting)\n\n${JSON.stringify(recent.records.slice(-20).map(publicActivity), null, 2)}`
                 : '';
 
             const body = [

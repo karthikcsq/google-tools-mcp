@@ -70,7 +70,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
-            log.info(`Creating table "${args.name}" in spreadsheet: ${args.spreadsheetId}`);
+            log.info("Creating table \"", `${args.name}" in spreadsheet: ${args.spreadsheetId}`);
             let lease;
             try {
                 lease = await beginSheetsStructureMutation({
@@ -117,7 +117,7 @@ export function register(server) {
             }
             catch (error) {
                 await lease?.abort();
-                log.error(`Error creating table: ${error.message || error}`);
+                log.error("Error creating table:", error.message || error);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('create table', error, { status: error?.code });

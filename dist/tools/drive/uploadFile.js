@@ -74,7 +74,7 @@ export function register(server) {
             const ext = path.extname(args.localPath).toLowerCase();
             const mimeType = args.mimeType || MIME_TYPES[ext] || 'application/octet-stream';
 
-            log.info(`Uploading "${args.localPath}" as "${fileName}" (${mimeType}, ${stats.size} bytes)`);
+            log.info("Uploading \"", `${args.localPath}" as "${fileName}" (${mimeType}, ${stats.size} bytes)`);
 
             try {
                 const fileMetadata = { name: fileName };
@@ -102,11 +102,11 @@ export function register(server) {
                 }, null, 2);
             } catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error uploading file: ${error.message || error}`);
+                log.error("Error uploading file:", error.message || error);
                 if (error.code === 404)
-                    throw publicError('Destination folder not found. Check the parentFolderId.');
+                    throw publicError('Destination folder not found. Check the parentFolderId.', error);
                 if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have write access to the destination folder.');
+                    throw publicError('Permission denied. Make sure you have write access to the destination folder.', error);
 throw wrapOperationError('upload file', error, { status: error?.code });
             }
         },

@@ -25,7 +25,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
-            log.info(`Removing all row groups from spreadsheet ${args.spreadsheetId}`);
+            log.info("Removing all row groups from spreadsheet", args.spreadsheetId);
             let lease;
             try {
                 lease = await beginSheetsStructureMutation({
@@ -65,7 +65,7 @@ export function register(server) {
             }
             catch (error) {
                 await lease?.abort();
-                log.error(`Error removing row groups: ${error.message || error}`);
+                log.error("Error removing row groups:", error.message || error);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('remove row groups', error, { status: error?.code });

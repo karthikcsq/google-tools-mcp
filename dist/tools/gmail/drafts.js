@@ -160,7 +160,7 @@ export function register(server) {
                 const { data } = await gmail.users.drafts.send({ userId: 'me', requestBody: { id: params.id } });
                 return JSON.stringify(data);
             } catch (error) {
-                throw new UserError('Error sending draft, are you sure you have at least one recipient?');
+                throw new UserError('Error sending draft, are you sure you have at least one recipient?', error);
             }
         },
     });

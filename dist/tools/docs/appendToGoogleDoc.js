@@ -51,7 +51,7 @@ export function register(server) {
                 await guardLocalInputPath(args.filePath, lease);
                 try {
                     text = await fs.readFile(args.filePath, 'utf-8');
-                    log.info(`Read ${text.length} chars from file: ${args.filePath}`);
+                    log.info("Read", `${text.length} chars from file: ${args.filePath}`);
                 } catch (err) {
                     await lease.abort();
                     throw wrapOperationError('read local text file', err, { code: err?.code });
@@ -61,7 +61,7 @@ export function register(server) {
                 await lease.abort();
                 throw publicError('Either text or filePath must be provided with non-empty content.');
             }
-            log.info(`Appending to Google Doc: ${args.documentId}${args.tabId ? ` (tab: ${args.tabId})` : ''}`);
+            log.info("Appending to Google Doc:", `${args.documentId}${args.tabId ? ` (tab: ${args.tabId})` : ''}`);
             try {
                 // Determine if we need tabs content
                 const needsTabsContent = !!args.tabId;
@@ -108,7 +108,7 @@ export function register(server) {
                 // fresh content, so this always applies when a default resolves.
                 const { color: defaultColor, error: defaultColorError } = await GDocsHelpers.getDefaultTextColor(docs, args.documentId);
                 if (defaultColorError) {
-                    log.warn(`appendText: could not fetch document default text color for ${args.documentId}: ${defaultColorError.message}`);
+                    log.warn("appendText: could not fetch document default text color for", `${args.documentId}: ${defaultColorError.message}`);
                 }
                 const defaultColorRequest = GDocsHelpers.buildDefaultColorStyleRequest(endIndex, endIndex + textToInsert.length, defaultColor, args.tabId);
                 if (defaultColorRequest) {
@@ -118,12 +118,12 @@ export function register(server) {
                     (writeControl) => GDocsHelpers.executeBatchUpdate(docs, args.documentId, requests, writeControl),
                     (response) => response?.writeControl?.requiredRevisionId,
                 );
-                log.info(`Successfully appended to doc: ${args.documentId}${args.tabId ? ` (tab: ${args.tabId})` : ''}`);
+                log.info("Successfully appended to doc:", `${args.documentId}${args.tabId ? ` (tab: ${args.tabId})` : ''}`);
                 const docUrl = `https://docs.google.com/document/d/${args.documentId}/edit`;
                 return `${docUrl}\nSuccessfully appended text to ${args.tabId ? `tab ${args.tabId} in ` : ''}document ${args.documentId}.`;
             }
             catch (error) {
-                log.error(`Error appending to doc ${args.documentId}: ${error.message || error}`);
+                log.error("Error appending to doc", `${args.documentId}: ${error.message || error}`);
                 if (isPublicError(error))
                     throw error;
                 if (error instanceof NotImplementedError)

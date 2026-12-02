@@ -22,7 +22,7 @@ export function register(server) {
                 });
                 return JSON.stringify({ success: true, message: `Deleted slide ${args.slideObjectId}` });
             } catch (error) {
-                log.error(`Error deleting slide: ${error.message || error}`);
+                log.error("Error deleting slide:", error.message || error);
                 throw wrapOperationError('delete slide', error, { status: error?.code });
             }
         },

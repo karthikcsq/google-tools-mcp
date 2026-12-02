@@ -386,7 +386,7 @@ export const CONSOLIDATED_ALIASES = {
 // ---------------------------------------------------------------------------
 export function registerLegacyAliases(server, registeredTools) {
     if (!legacyAliasesEnabled()) {
-        logger.info(`Legacy snake_case tool aliases are opt-in — set ${ENABLE_LEGACY_ALIASES_ENV}=true to register them.`);
+        logger.info("Legacy snake_case tool aliases are opt-in — set", `${ENABLE_LEGACY_ALIASES_ENV}=true to register them.`);
         return 0;
     }
     let count = 0;
@@ -394,7 +394,7 @@ export function registerLegacyAliases(server, registeredTools) {
     for (const [alias, targetName] of Object.entries(PURE_RENAMES)) {
         const target = registeredTools.get(targetName);
         if (!target) {
-            logger.warn(`Legacy alias "${alias}" skipped: target "${targetName}" not registered.`);
+            logger.warn("Legacy alias \"", `${alias}" skipped: target "${targetName}" not registered.`);
             continue;
         }
         server.addTool({
@@ -409,7 +409,7 @@ export function registerLegacyAliases(server, registeredTools) {
     for (const [alias, spec] of Object.entries(CONSOLIDATED_ALIASES)) {
         const target = registeredTools.get(spec.target);
         if (!target) {
-            logger.warn(`Legacy alias "${alias}" skipped: target "${spec.target}" not registered.`);
+            logger.warn("Legacy alias \"", `${alias}" skipped: target "${spec.target}" not registered.`);
             continue;
         }
         server.addTool({
@@ -421,6 +421,6 @@ export function registerLegacyAliases(server, registeredTools) {
         count++;
     }
 
-    logger.info(`Registered ${count} legacy tool aliases (${ENABLE_LEGACY_ALIASES_ENV}=true).`);
+    logger.info("Registered", `${count} legacy tool aliases (${ENABLE_LEGACY_ALIASES_ENV}=true).`);
     return count;
 }

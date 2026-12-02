@@ -21,7 +21,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const slidesApi = await getSlidesClient();
-            log.info(`Updating presentation: ${args.presentationId}`);
+            log.info("Updating presentation:", args.presentationId);
 
             try {
                 const currentPresentation = await slidesApi.presentations.get({
@@ -120,7 +120,7 @@ export function register(server) {
                 );
             } catch (error) {
                 if (error instanceof UserError) throw error;
-                log.error(`Error updating presentation: ${error.message || error}`);
+                log.error("Error updating presentation:", error.message || error);
                 throw wrapOperationError('update presentation', error, { status: error?.code });
             }
         },

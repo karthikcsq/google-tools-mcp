@@ -36,7 +36,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const calendar = await getCalendarClient();
-            log.info(`Listing instances of recurring event ${args.event_id}`);
+            log.info("Listing instances of recurring event", args.event_id);
 
             try {
                 const params = {
@@ -66,14 +66,14 @@ export function register(server) {
                 return JSON.stringify(results, null, 2);
             } catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error listing recurring instances: ${error.message || error}`);
+                log.error("Error listing recurring instances:", error.message || error);
                 if (error.code === 404)
                     throw publicError(
-                        'Recurring event not found. Check the event_id — it should be the parent recurring event ID.'
+                        'Recurring event not found. Check the event_id — it should be the parent recurring event ID.', error
                     );
                 if (error.code === 400)
                     throw publicError(
-                        'The specified event_id does not appear to be a recurring event.'
+                        'The specified event_id does not appear to be a recurring event.', error
                     );
                 throw wrapOperationError('list recurring instances', error, { status: error?.code });
             }

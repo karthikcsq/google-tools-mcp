@@ -47,7 +47,7 @@ export function register(server) {
                     },
                 }),
             });
-            log.info(`findAndReplace in doc ${args.documentId}: "${args.findText}" → "${args.replaceText}"` +
+            log.info("findAndReplace diagnostic:", `findAndReplace in doc ${args.documentId}: "${args.findText}" → "${args.replaceText}"` +
                 `${args.matchCase ? ' (case-sensitive)' : ''}` +
                 `${args.tabId ? ` (tab: ${args.tabId})` : ''}`);
             try {
@@ -79,7 +79,7 @@ export function register(server) {
                 return `${docUrl}\nReplaced ${changed} occurrence(s) of "${args.findText}" with "${args.replaceText}".`;
             }
             catch (error) {
-                log.error(`Error in findAndReplace for doc ${args.documentId}: ${error.message || error}`);
+                log.error("Error in findAndReplace for doc", `${args.documentId}: ${error.message || error}`);
                 if (isPublicError(error))
                     throw error;
 throw wrapOperationError('find and replace document text', error, { status: error?.code });

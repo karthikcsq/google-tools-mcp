@@ -1,11 +1,12 @@
 import { methodScopes } from './googleMethodScopes.js';
-import { publicError } from './errors.js';
+import { findErrorCause, publicError } from './errors.js';
 
 export function isInvalidGrantError(error) {
-    if (!error) return false;
-    const msg = error.message || '';
-    const code = error.response?.data?.error || error.code || '';
-    return msg.includes('invalid_grant') || code === 'invalid_grant';
+    return Boolean(findErrorCause(error, (candidate) => {
+        const msg = candidate.message || '';
+        const code = candidate.response?.data?.error || candidate.code || '';
+        return msg.includes('invalid_grant') || code === 'invalid_grant';
+    }));
 }
 
 const names = {

@@ -60,7 +60,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
-            log.info(`Listing contents of folder: ${args.folderId}`);
+            log.info("Listing contents of folder:", args.folderId);
             try {
                 const depth = args.depth ?? 1;
                 const includeSubfolders = args.includeSubfolders ?? true;
@@ -114,9 +114,9 @@ export function register(server) {
                 }
                 catch (error) {
                     if (error?.message === 'API_CALL_BUDGET_EXHAUSTED') throw error;
-                    if (getStatus(error) === 404) throw publicError('Folder not found. Check the folder ID.');
-                    if (isRateLimitStatus(error)) throw publicError('Google Drive rate limit or quota exceeded while accessing this folder. Wait and retry with backoff (see https://developers.google.com/workspace/drive/api/guides/limits).');
-                    if (getStatus(error) === 403) throw publicError('Permission denied. Make sure you have access to this folder.');
+                    if (getStatus(error) === 404) throw publicError('Folder not found. Check the folder ID.', error);
+                    if (isRateLimitStatus(error)) throw publicError('Google Drive rate limit or quota exceeded while accessing this folder. Wait and retry with backoff (see https://developers.google.com/workspace/drive/api/guides/limits).', error);
+                    if (getStatus(error) === 403) throw publicError('Permission denied. Make sure you have access to this folder.', error);
                     throw wrapOperationError('get folder details', error, { status: getStatus(error) });
                 }
                 // For a shared-drive root, scope every recursive files.list call to
@@ -243,9 +243,9 @@ export function register(server) {
             catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error('Error listing folder contents.');
-                if (getStatus(error) === 404) throw publicError('Folder not found. Check the folder ID.');
-                if (isRateLimitStatus(error)) throw publicError('Google Drive rate limit or quota exceeded while listing folder contents. Wait and retry with backoff (see https://developers.google.com/workspace/drive/api/guides/limits).');
-                if (getStatus(error) === 403) throw publicError('Permission denied. Make sure you have access to this folder.');
+                if (getStatus(error) === 404) throw publicError('Folder not found. Check the folder ID.', error);
+                if (isRateLimitStatus(error)) throw publicError('Google Drive rate limit or quota exceeded while listing folder contents. Wait and retry with backoff (see https://developers.google.com/workspace/drive/api/guides/limits).', error);
+                if (getStatus(error) === 403) throw publicError('Permission denied. Make sure you have access to this folder.', error);
                 throw wrapOperationError('list folder contents', error, { status: getStatus(error) });
             }
         },

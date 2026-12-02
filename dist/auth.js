@@ -88,14 +88,14 @@ async function authorizeWithServiceAccount() {
         });
         await auth.authorize();
         if (impersonateUser) {
-            logger.info(`Service Account authentication successful, impersonating: ${impersonateUser}`);
+            logger.info("Service Account authentication successful, impersonating:", impersonateUser);
         } else {
             logger.info('Service Account authentication successful!');
         }
         return auth;
     } catch (error) {
         if (error.code === 'ENOENT') {
-            logger.error(`FATAL: Service account key file not found at path: ${serviceAccountPath}`);
+            logger.error("FATAL: Service account key file not found at path:", serviceAccountPath);
             throw new Error('Service account key file not found. Please check the path in SERVICE_ACCOUNT_PATH.');
         }
         logger.error('FATAL: Error loading or authorizing the service account key:', error.message);
@@ -331,7 +331,7 @@ async function finishConsent(oAuth2Client, tokens, requestedScopes, service) {
         const services = Object.keys(SERVICE_SCOPES).filter(key => SERVICE_SCOPES[key].some(scope => missing.includes(scope)));
         const message = 'Consent omitted requested permissions for ' + services.join(', ') + '.';
         if (service) throw new Error(message);
-        logger.warn(message);
+        logger.warn("Google authorization warning:", message);
     } else logger.info('Authentication successful!');
     return oAuth2Client;
 }
@@ -370,7 +370,7 @@ export async function authorize() {
             const expiryDate = credentials.expiry_date
                 ? new Date(credentials.expiry_date).toISOString()
                 : 'unknown';
-            logger.info(`Token refreshed successfully. Expires: ${expiryDate}`);
+            logger.info("Token refreshed successfully. Expires:", expiryDate);
             return client;
         } catch (err) {
             const isInvalidGrant = err.message?.includes('invalid_grant') ||

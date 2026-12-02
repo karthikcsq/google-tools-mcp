@@ -63,7 +63,7 @@ export function register(server) {
                     },
                 }),
             });
-            log.info(`Deleting range ${args.startIndex}-${args.endIndex} in doc ${args.documentId}${args.tabId ? ` (tab: ${args.tabId})` : ''}`);
+            log.info("Deleting range", `${args.startIndex}-${args.endIndex} in doc ${args.documentId}${args.tabId ? ` (tab: ${args.tabId})` : ''}`);
             if (args.endIndex <= args.startIndex) {
                 throw publicError('End index must be greater than start index for deletion.');
             }
@@ -101,7 +101,7 @@ export function register(server) {
                 return `${docUrl}\nSuccessfully deleted content in range ${args.startIndex}-${args.endIndex}${args.tabId ? ` in tab ${args.tabId}` : ''}.`;
             }
             catch (error) {
-                log.error(`Error deleting range in doc ${args.documentId}: ${error.message || error}`);
+                log.error("Error deleting range in doc", `${args.documentId}: ${error.message || error}`);
                 if (isPublicError(error))
                     throw error;
 throw wrapOperationError('delete document range', error, { status: error?.code });

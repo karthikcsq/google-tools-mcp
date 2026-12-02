@@ -12,7 +12,7 @@ export function register(server) {
             content: z.string().min(1).describe('The text content of the reply.'),
         }),
         execute: async (args, { log }) => {
-            log.info(`Adding reply to comment ${args.commentId} in doc ${args.documentId}`);
+            log.info("Adding reply to comment", `${args.commentId} in doc ${args.documentId}`);
             try {
                 const drive = await getDriveClient();
                 const before = await priorCommentProjection(args.documentId);
@@ -30,7 +30,7 @@ export function register(server) {
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error adding reply: ${error.message || error}`);
+                log.error("Error adding reply:", error.message || error);
 throw wrapOperationError('reply to document comment', error, { status: error?.code });
             }
         },

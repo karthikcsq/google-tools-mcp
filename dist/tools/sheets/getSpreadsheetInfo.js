@@ -15,7 +15,7 @@ export function register(server) {
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
             const drive = await getDriveClient();
-            log.info(`Getting info for spreadsheet: ${args.spreadsheetId}`);
+            log.info("Getting info for spreadsheet:", args.spreadsheetId);
             try {
                 const baseline = await readSheetsStructureBaseline({ drive, sheets, spreadsheetId: args.spreadsheetId });
                 trackRead(args.spreadsheetId);
@@ -44,7 +44,7 @@ export function register(server) {
                 }, null, 2);
             }
             catch (error) {
-                log.error(`Error getting spreadsheet info ${args.spreadsheetId}: ${error.message || error}`);
+                log.error("Error getting spreadsheet info", `${args.spreadsheetId}: ${error.message || error}`);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('get spreadsheet info', error, { status: error?.code });

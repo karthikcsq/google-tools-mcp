@@ -57,7 +57,7 @@ export function register(server) {
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
             const drive = await getDriveClient();
-            log.info(`Deleting columns in spreadsheet ${args.spreadsheetId}`);
+            log.info("Deleting columns in spreadsheet", args.spreadsheetId);
             try {
                 const lease = await beginSheetsStructureMutation({
                     spreadsheetId: args.spreadsheetId,
@@ -111,7 +111,7 @@ export function register(server) {
                 );
                 return `${sheetUrl}\nSuccessfully deleted ${totalCols} column(s) across ${args.columns.length} range(s).`;
             } catch (error) {
-                log.error(`Error deleting columns: ${error.message || error}`);
+                log.error("Error deleting columns:", error.message || error);
                 if (error instanceof UserError) throw error;
                 throw wrapOperationError('delete columns', error, {
                     status: error?.code,

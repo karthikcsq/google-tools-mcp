@@ -20,7 +20,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const forms = await getFormsClient();
-            log.info(`Batch updating form ${args.formId} with ${args.requests.length} request(s)`);
+            log.info("Batch updating form", `${args.formId} with ${args.requests.length} request(s)`);
 
             const validKeys = new Set([
                 'createItem',
@@ -71,10 +71,10 @@ export function register(server) {
                 return JSON.stringify(result, null, 2);
             } catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error batch updating form: ${error.message || error}`);
+                log.error("Error batch updating form:", error.message || error);
                 if (error.code === 401)
-                    throw publicError('Authentication failed. Try logging out and re-authenticating.');
-                if (error.code === 404) throw publicError(`Form not found: ${args.formId}`);
+                    throw publicError('Authentication failed. Try logging out and re-authenticating.', error);
+                if (error.code === 404) throw publicError(`Form not found: ${args.formId}`, error);
 throw wrapOperationError('batch update form', error, { status: error?.code });
             }
         },

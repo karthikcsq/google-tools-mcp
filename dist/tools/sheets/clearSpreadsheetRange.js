@@ -18,7 +18,7 @@ export function register(server) {
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
             const drive = await getDriveClient();
-            log.info(`Clearing range ${args.range} in spreadsheet ${args.spreadsheetId}`);
+            log.info("Clearing range", `${args.range} in spreadsheet ${args.spreadsheetId}`);
             try {
                 const targets = await prepareSheetValueTargets(sheets, args.spreadsheetId, [{ range: args.range }], { clear: true });
                 const lease = await beginSheetsMutation({
@@ -31,7 +31,7 @@ export function register(server) {
                 return `${sheetUrl}\nSuccessfully cleared range ${clearedRange}.`;
             }
             catch (error) {
-                log.error(`Error clearing range in spreadsheet ${args.spreadsheetId}: ${error.message || error}`);
+                log.error("Error clearing range in spreadsheet", `${args.spreadsheetId}: ${error.message || error}`);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('clear range', error, { status: error?.code });

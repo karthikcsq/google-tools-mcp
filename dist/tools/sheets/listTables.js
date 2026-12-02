@@ -17,7 +17,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
-            log.info(`Listing tables for spreadsheet: ${args.spreadsheetId}`);
+            log.info("Listing tables for spreadsheet:", args.spreadsheetId);
             try {
                 const tables = await SheetsHelpers.listAllTables(sheets, args.spreadsheetId, args.sheetName);
                 if (tables.length === 0) {
@@ -45,7 +45,7 @@ export function register(server) {
                 }, null, 2);
             }
             catch (error) {
-                log.error(`Error listing tables: ${error.message || error}`);
+                log.error("Error listing tables:", error.message || error);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('list tables', error, { status: error?.code });

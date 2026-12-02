@@ -299,6 +299,9 @@ export function register(server) {
             if (params.action === 'create' && (!params.criteria || !params.filterAction)) {
                 throw new UserError('manageFilter action="create" requires criteria and filterAction.');
             }
+            if (params.action === 'create' && new Set(params.filterAction.addLabelIds?.filter(id => id.startsWith('Label_'))).size > 1) {
+                throw new UserError('Gmail allows one user label per filter. Supply at most one user label in addLabelIds.');
+            }
             if (['get', 'delete', 'update'].includes(params.action) && !params.id) {
                 throw new UserError(`manageFilter action="${params.action}" requires id.`);
             }

@@ -61,7 +61,7 @@ export function register(server) {
                 if (args.localImagePath && appsScriptDeploymentId) {
                     const drive = await getDriveClient();
                     const scriptClient = await getScriptClient();
-                    log.info(`[AppsScript] Uploading ${args.localImagePath} to Drive (no public sharing)`);
+                    log.info("[AppsScript] Uploading", `${args.localImagePath} to Drive (no public sharing)`);
                     let parentFolderId;
                     try {
                         const docInfo = await drive.files.get({
@@ -74,7 +74,7 @@ export function register(server) {
                         }
                     }
                     catch (folderError) {
-                        log.warn(`Could not determine document's parent folder, using Drive root: ${folderError}`);
+                        log.warn("Could not determine document's parent folder, using Drive root:", folderError);
                     }
                     // Acquire the lease BEFORE any Drive upload: a rejected mutation
                     // (unauthorized/never-read document, expired handle, etc.) must
@@ -96,7 +96,7 @@ export function register(server) {
                         await appsScriptLease.abort();
                         throw uploadError;
                     }
-                    log.info(`[AppsScript] Inserting image via marker at index ${args.index} (fileId: ${driveFileId})`);
+                    log.info("[AppsScript] Inserting image via marker at index", `${args.index} (fileId: ${driveFileId})`);
                     try {
                         await GDocsHelpers.insertImageViaAppsScript(docs, scriptClient, appsScriptDeploymentId, args.documentId, driveFileId, args.index, args.tabId, appsScriptLease.writeControlFor());
                     }
@@ -114,7 +114,7 @@ export function register(server) {
                     // revision and the modifiedTime, which leaves the next write with nothing
                     // to check against and sends it out unguarded on a pre-image baseline.
                     // Require a fresh read instead.
-                    log.warn(`Document ${args.documentId} must be read again before the next write ` +
+                    log.warn("insertImage diagnostic:", `Document ${args.documentId} must be read again before the next write ` +
                         '(the Apps Script mutates the doc outside batchUpdate visibility, so no true post-write revision is available).');
                     await appsScriptLease.requireReread('an Apps Script inserted an image and its resulting revision is not visible to us.');
                     const docUrl = `https://docs.google.com/document/d/${args.documentId}/edit`;
@@ -131,7 +131,7 @@ export function register(server) {
                 let resolvedUrl;
                 if (args.localImagePath) {
                     const drive = await getDriveClient();
-                    log.info(`Uploading local image ${args.localImagePath} and inserting at index ${args.index} in doc ${args.documentId}${args.tabId ? ` (tab: ${args.tabId})` : ''}`);
+                    log.info("Uploading local image", `${args.localImagePath} and inserting at index ${args.index} in doc ${args.documentId}${args.tabId ? ` (tab: ${args.tabId})` : ''}`);
                     let parentFolderId;
                     try {
                         const docInfo = await drive.files.get({
@@ -144,7 +144,7 @@ export function register(server) {
                         }
                     }
                     catch (folderError) {
-                        log.warn(`Could not determine document's parent folder, using Drive root: ${folderError}`);
+                        log.warn("Could not determine document's parent folder, using Drive root:", folderError);
                     }
                     try {
                         resolvedUrl = await GDocsHelpers.uploadImageToDrive(drive, args.localImagePath, parentFolderId);
@@ -157,11 +157,11 @@ export function register(server) {
                         await lease.abort();
                         throw uploadError;
                     }
-                    log.info(`Image uploaded successfully, URL: ${resolvedUrl}`);
+                    log.info("Image uploaded successfully, URL:", resolvedUrl);
                 }
                 else {
                     resolvedUrl = args.imageUrl;
-                    log.info(`Inserting image from URL ${resolvedUrl} at index ${args.index} in doc ${args.documentId}${args.tabId ? ` (tab: ${args.tabId})` : ''}`);
+                    log.info("Inserting image from URL", `${resolvedUrl} at index ${args.index} in doc ${args.documentId}${args.tabId ? ` (tab: ${args.tabId})` : ''}`);
                 }
                 await lease.write(
                     (writeControl) => GDocsHelpers.insertInlineImage(docs, args.documentId, resolvedUrl, args.index, args.width, args.height, args.tabId, writeControl),
@@ -175,7 +175,7 @@ export function register(server) {
                 return `${docUrl2}\nSuccessfully inserted image at index ${args.index}${sizeInfo}${args.tabId ? ` in tab ${args.tabId}` : ''}.`;
             }
             catch (error) {
-                log.error(`Error inserting image in doc ${args.documentId}: ${error.message || error}`);
+                log.error("Error inserting image in doc", `${args.documentId}: ${error.message || error}`);
                 if (isPublicError(error))
                     throw error;
 throw wrapOperationError('insert document image', error, { status: error?.code });

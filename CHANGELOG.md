@@ -18,9 +18,33 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
-## [4.0.0-rc.11] - 2026-12-01
+## [4.0.0-rc.13] - 2026-12-01
 
 - Add read-only Google Contacts search, paginated listing, and lookup with typed email/phone details, cold-cache search retries, and opt-in People API consent (#180).
+
+## [4.0.0-rc.12] - 2026-12-01
+
+PR [#171](https://github.com/karthikcsq/google-tools-mcp/pull/171) by
+[@ElliotDrel](https://github.com/ElliotDrel), with Codex implementation and
+independent review.
+
+### Fixed
+
+- Unknown arguments exit 1. Version, help, and invalid CLI arguments exit before configuration and runtime
+  imports. Status reports the effective transport, and doctor distinguishes
+  installed but unconfigured clients from required client selections. Setup
+  persists successful selections so doctor can detect a selected client that
+  later disappears without treating optional clients as failures.
+- Google failures report HTTP status, category, and allowlisted Google detail to callers; troubleshoot retains fixed failure metadata. Gmail filter creation rejects multiple user labels before sending. Read-only transient retries use bounded backoff;
+  uncertain mutations are not automatically replayed. Docs and Sheets helper
+  wrappers and direct read handlers preserve quota causes. Closed transport
+  errors are classified even without an HTTP response, and document-creation
+  warnings omit caught text. Caller errors retain server-authored recovery instructions,
+  and plain logs retain static labels and fixed tool-failure metadata.
+
+## [4.0.0-rc.11] - 2026-12-01
+
+- Configure broker startup using `--startup-timeout-ms` or `AGENT_TEST_STARTUP_MS` (default 30 seconds, range 5 seconds to 10 minutes). Run broker lifecycle tests separately from parallel workers. [@ElliotDrel](https://github.com/ElliotDrel), [#208](https://github.com/karthikcsq/google-tools-mcp/pull/208).
 
 ## [4.0.0-rc.10] - 2026-12-01
 

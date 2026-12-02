@@ -196,7 +196,7 @@ describe('modifyText — explicit default text color (issue #14)', () => {
         );
 
         expect(result).toMatch(/Successfully/);
-        expect(warn).toHaveBeenCalledWith(expect.stringMatching(/could not fetch document default text color/i));
+        expect(warn).toHaveBeenCalledWith(expect.stringMatching(/could not fetch document default text color/i), expect.any(String));
         const requests = batchUpdate.mock.calls[0][0].requestBody.requests;
         expect(colorRequestsIn(requests)).toHaveLength(0);
     });

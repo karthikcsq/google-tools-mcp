@@ -16,7 +16,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const docs = await getDocsClient();
-            log.info(`Listing tabs for document: ${args.documentId}`);
+            log.info("Listing tabs for document:", args.documentId);
             try {
                 // Get document with tabs structure
                 const res = await docs.documents.get({
@@ -49,11 +49,11 @@ export function register(server) {
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error listing tabs for doc ${args.documentId}: ${error.message || error}`);
+                log.error("Error listing tabs for doc", `${args.documentId}: ${error.message || error}`);
                 if (error.code === 404)
-                    throw publicError(`Document not found (ID: ${args.documentId}).`);
+                    throw publicError(`Document not found (ID: ${args.documentId}).`, error);
                 if (error.code === 403)
-                    throw publicError(`Permission denied for document (ID: ${args.documentId}).`);
+                    throw publicError(`Permission denied for document (ID: ${args.documentId}).`, error);
 throw wrapOperationError('list document tabs', error, { status: error?.code });
             }
         },

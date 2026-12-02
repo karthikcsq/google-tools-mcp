@@ -172,7 +172,7 @@ export async function guardMutation(fileId, opts) {
                 if (!entry.revisionId && entry.revisionProjection) {
                     throw new UserError('Inconsistent Drive metadata: the modification time went backwards and no Docs revision is available to guard this write.');
                 }
-                logger.warn(`Drive reported an older modifiedTime for ${fileId} ` +
+                logger.warn("Drive metadata warning:", `Drive reported an older modifiedTime for ${fileId} ` +
                     `(${currentModifiedTime} is before the recorded ${entry.modifiedTime}); not treating it as an external edit.`);
                 return;
             }
@@ -200,7 +200,7 @@ export async function guardMutation(fileId, opts) {
                             currentRevisionId = null;
                         }
                     } catch (fetchError) {
-                        logger.warn(`contentFetcher failed for ${fileId}: ${fetchError.message}`);
+                        logger.warn("contentFetcher failed for", `${fileId}: ${fetchError.message}`);
                     }
                     if (typeof currentContent === 'string' && currentRevisionId && currentRevisionId === entry.revisionId &&
                         (currentContent !== entry.content || Date.parse(currentModifiedTime) - Date.parse(entry.modifiedTime) >= 60_000)) {
@@ -232,7 +232,7 @@ export async function guardMutation(fileId, opts) {
                         entry.modifiedTime = currentModifiedTime;
                         entry.revisionId = currentRevisionId;
                         entry.revisionProjection = null;
-                        logger.warn(`modifiedTime for ${fileId} changed but the content is byte-identical; ` +
+                        logger.warn("Drive modification time changed:", `modifiedTime for ${fileId} changed but the content is byte-identical; ` +
                             'refreshing the baseline instead of reporting an external modification.');
                         return;
                     }

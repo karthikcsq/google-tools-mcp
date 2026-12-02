@@ -13,7 +13,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
-            log.info(`Renaming file ${args.fileId} to "${args.newName}"`);
+            log.info("Renaming file", `${args.fileId} to "${args.newName}"`);
             try {
                 const response = await drive.files.update({
                     fileId: args.fileId,
@@ -28,11 +28,11 @@ export function register(server) {
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error renaming file: ${error.message || error}`);
+                log.error("Error renaming file:", error.message || error);
                 if (error.code === 404)
-                    throw publicError('File not found. Check the file ID.');
+                    throw publicError('File not found. Check the file ID.', error);
                 if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have write access to this file.');
+                    throw publicError('Permission denied. Make sure you have write access to this file.', error);
 throw wrapOperationError('rename file', error, { status: error?.code });
             }
         },

@@ -20,7 +20,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
-            log.info(`Renaming sheet ID ${args.sheetId} to "${args.newName}" in spreadsheet ${args.spreadsheetId}`);
+            log.info("Renaming sheet ID", `${args.sheetId} to "${args.newName}" in spreadsheet ${args.spreadsheetId}`);
             let lease;
             try {
                 lease = await beginSheetsStructureMutation({
@@ -49,7 +49,7 @@ export function register(server) {
             }
             catch (error) {
                 await lease?.abort();
-                log.error(`Error renaming sheet in spreadsheet ${args.spreadsheetId}: ${error.message || error}`);
+                log.error("Error renaming sheet in spreadsheet", `${args.spreadsheetId}: ${error.message || error}`);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('rename sheet', error, { status: error?.code });

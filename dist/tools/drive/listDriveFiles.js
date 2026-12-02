@@ -48,7 +48,7 @@ export function register(server) {
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
             log.info(
-                `Listing Drive files. Type: ${args.fileType}, Query: ${args.query || 'none'}, Max: ${args.maxResults}, Order: ${args.orderBy}`
+                "Listing Drive files. Type:", `${args.fileType}, Query: ${args.query || 'none'}, Max: ${args.maxResults}, Order: ${args.orderBy}`
             );
             try {
                 let queryParts = ['trashed=false'];
@@ -99,10 +99,11 @@ export function register(server) {
                 return JSON.stringify({ files }, null, 2);
             } catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error listing Drive files: ${error.message || error}`);
+                log.error("Error listing Drive files:", error.message || error);
                 if (error.code === 403)
                     throw publicError(
-                        'Permission denied. Make sure you have granted Google Drive access to the application.'
+                        'Permission denied. Make sure you have granted Google Drive access to the application.',
+                        error
                     );
                 throw wrapOperationError('list Drive files', error, { status: error?.code });
             }

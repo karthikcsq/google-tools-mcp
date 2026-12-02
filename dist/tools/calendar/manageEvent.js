@@ -81,7 +81,7 @@ export function register(server) {
             try {
                 if (args.action === 'delete') {
                     if (!args.event_id) throw publicError('event_id is required for delete.');
-                    log.info(`Deleting event ${args.event_id} from ${args.calendar_id}`);
+                    log.info("Deleting event", `${args.event_id} from ${args.calendar_id}`);
                     await calendar.events.delete({
                         calendarId: args.calendar_id,
                         eventId: args.event_id,
@@ -96,7 +96,7 @@ export function register(server) {
                     if (!args.end_time) throw publicError('end_time is required for create.');
 
                     const eventBody = buildEventBody(args);
-                    log.info(`Creating event "${args.summary}" on ${args.calendar_id}`);
+                    log.info("Creating event \"", `${args.summary}" on ${args.calendar_id}`);
 
                     const params = {
                         calendarId: args.calendar_id,
@@ -111,7 +111,7 @@ export function register(server) {
 
                 if (args.action === 'update') {
                     if (!args.event_id) throw publicError('event_id is required for update.');
-                    log.info(`Updating event ${args.event_id} on ${args.calendar_id}`);
+                    log.info("Updating event", `${args.event_id} on ${args.calendar_id}`);
 
                     // Fetch existing event to preserve fields
                     const existing = await calendar.events.get({
@@ -136,11 +136,11 @@ export function register(server) {
                 throw publicError(`Unknown action: ${args.action}`);
             } catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error in manageEvent (${args.action}): ${error.message || error}`);
+                log.error("Error in manageEvent (", `${args.action}): ${error.message || error}`);
                 if (error.code === 404)
-                    throw publicError('Calendar or event not found. Check the IDs.');
+                    throw publicError('Calendar or event not found. Check the IDs.', error);
                 if (error.code === 403)
-                    throw publicError('Permission denied. You may not have edit access to this calendar.');
+                    throw publicError('Permission denied. You may not have edit access to this calendar.', error);
 throw wrapOperationError('manage calendar event', error, { status: error?.code });
             }
         },

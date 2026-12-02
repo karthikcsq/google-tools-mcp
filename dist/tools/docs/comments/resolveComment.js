@@ -12,7 +12,7 @@ export function register(server) {
             note: z.string().optional().describe('Optional text for the resolution reply (e.g. explaining how the comment was addressed).'),
         }),
         execute: async (args, { log }) => {
-            log.info(`Resolving comment ${args.commentId} in doc ${args.documentId}`);
+            log.info("Resolving comment", `${args.commentId} in doc ${args.documentId}`);
             try {
                 const drive = await getDriveClient();
                 // The only supported resolution mechanism: a reply carrying
@@ -45,14 +45,14 @@ export function register(server) {
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error resolving comment: ${error.message || error}`);
+                log.error("Error resolving comment:", error.message || error);
                 // The Drive comments API's own description plus its structured
                 // numeric code. Both are validated upstream fields; the thrown
                 // object's own message and `code` are not consulted.
                 const detail = getApiErrorDetail(error);
                 if (!detail) throw wrapOperationError('resolve document comment', error, { status: error?.code });
                 throw publicError(
-                    `Failed to resolve comment: ${detail.description}${detail.code ? ` (Code: ${detail.code})` : ''}`
+                    detail.code === 404 ? 'Comment not found. Check the comment ID.' : 'Failed to resolve comment.', error
                 );
             }
         },

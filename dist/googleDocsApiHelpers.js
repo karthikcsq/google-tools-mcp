@@ -1,4 +1,4 @@
-import { publicError, isPublicError, wrapOperationError } from './errors.js';
+import { classifyUpstreamError, publicError, isPublicError, wrapOperationError } from './errors.js';
 import { hexToRgbColor, NotImplementedError } from './types.js';
 import { logger } from './logger.js';
 // --- Constants ---
@@ -19,6 +19,10 @@ function brandRevisionConflict(error) {
 export function isRevisionConflictError(error) {
     return typeof error === 'object' && error !== null && revisionConflictErrors.has(error);
 }
+
+function isPermissionDenied(error) {
+    return classifyUpstreamError(error)?.code === 'PERMISSION_DENIED';
+}
 // --- Core Helper to Execute Batch Updates ---
 export async function executeBatchUpdate(docs, documentId, requests, writeControl) {
     if (!requests || requests.length === 0) {
@@ -27,7 +31,7 @@ export async function executeBatchUpdate(docs, documentId, requests, writeContro
     }
     // TODO: Consider splitting large request arrays into multiple batches if needed
     if (requests.length > MAX_BATCH_UPDATE_REQUESTS) {
-        logger.warn(`Attempting batch update with ${requests.length} requests, exceeding typical limits. May fail.`);
+        logger.warn("Attempting batch update with", `${requests.length} requests, exceeding typical limits. May fail.`);
     }
     try {
         const response = await docs.documents.batchUpdate({
@@ -38,7 +42,7 @@ export async function executeBatchUpdate(docs, documentId, requests, writeContro
     }
     catch (error) {
         if (isPublicError(error)) throw error;
-        logger.error(`Google API batchUpdate Error for doc ${documentId}:`, error.response?.data || error.message);
+        logger.error("Google API batchUpdate Error for doc", `${documentId}:`, error.response?.data || error.message);
         // Translate common API errors to UserErrors
         const apiMessage = error.response?.data?.error?.message || error.message || '';
         const apiStatus = error.response?.data?.error?.status;
@@ -50,35 +54,23 @@ export async function executeBatchUpdate(docs, documentId, requests, writeContro
             ((error.code === 400 || error.code === 409) && /revision|write\s*control|updated since/i.test(apiMessage))
         );
         if (isRevisionConflict) {
-            throw brandRevisionConflict(publicError(`This document (${documentId}) changed since you last read it. Read the document again before editing to ensure you have current content.`));
+            throw brandRevisionConflict(publicError(`This document (${documentId}) changed since you last read it. Read the document again before editing to ensure you have current content.`, error));
         }
         if (error.code === 400 && error.message.includes('Invalid requests')) {
             // Try to extract more specific info if available
             const details = error.response?.data?.error?.details;
-            let detailMsg = '';
-            if (details && Array.isArray(details)) {
-                // Only the API's own structured `description` strings are
-                // caller-safe. A detail entry without one is an unknown shape,
-                // so it is dropped rather than JSON.stringify'd into the public
-                // message — the whole error still reaches the server log below.
-                detailMsg = details
-                    .map((d) => (typeof d?.description === 'string' ? d.description : ''))
-                    .filter(Boolean)
-                    .join('; ');
-            }
-            // The raw `error.message` fallback is arbitrary internal text, so it
-            // stays an internal cause instead of being promoted to a public message.
-            if (!detailMsg) {
+            if (!Array.isArray(details) || !details.some(detail => typeof detail?.description === 'string')) {
                 throw wrapOperationError('Google Docs batch update', error, { status: error.code });
             }
-            throw publicError(`Invalid request sent to Google Docs API. Details: ${detailMsg}`);
+            throw publicError('Invalid request sent to Google Docs API.', error);
         }
         if (error.code === 404)
-            throw publicError(`Document not found (ID: ${documentId}). Check the ID.`);
-        if (error.code === 403)
-            throw publicError(`Permission denied for document (ID: ${documentId}). Ensure the authenticated user has edit access.`);
-        // Generic internal error for others
-        throw new Error(`Google API Error (${error.code}): ${error.message}`);
+            throw publicError(`Document not found (ID: ${documentId}). Check the ID.`, error);
+        if (error.code === 403) {
+            if (!isPermissionDenied(error)) throw wrapOperationError('Google Docs batch update', error, { status: error.code });
+            throw publicError(`Permission denied for document (ID: ${documentId}). Ensure the authenticated user has edit access.`, error);
+        }
+        throw wrapOperationError('Google Docs batch update', error, { status: error.code });
     }
 }
 /**
@@ -217,23 +209,23 @@ export async function executeBatchUpdateWithSplitting(docs, documentId, requests
     const deleteStart = performance.now();
     if (deleteRequests.length > 0) {
         if (log) {
-            log.info(`Executing ${deleteRequests.length} delete requests FIRST (in separate API call)`);
+            log.info("Executing", `${deleteRequests.length} delete requests FIRST (in separate API call)`);
         }
         for (let i = 0; i < deleteRequests.length; i += MAX_BATCH) {
             const batch = deleteRequests.slice(i, i + MAX_BATCH);
             if (log) {
-                log.info(`Delete batch content: ${JSON.stringify(batch)}`);
+                log.info("Delete batch content:", JSON.stringify(batch));
             }
             await executeBatch(batch, 'delete');
             totalApiCalls++;
             if (log) {
                 const batchNum = Math.floor(i / MAX_BATCH) + 1;
                 const totalBatches = Math.ceil(deleteRequests.length / MAX_BATCH);
-                log.info(`Executed delete batch ${batchNum}/${totalBatches} (${batch.length} requests)`);
+                log.info("Executed delete batch", `${batchNum}/${totalBatches} (${batch.length} requests)`);
             }
         }
         if (log) {
-            log.info(`Delete batches complete. Document should now be empty (except section break).`);
+            log.info('Delete batches complete. Document should now be empty (except section break).');
         }
     }
     const deleteElapsed = performance.now() - deleteStart;
@@ -247,7 +239,7 @@ export async function executeBatchUpdateWithSplitting(docs, documentId, requests
             if (log) {
                 const batchNum = Math.floor(i / MAX_BATCH) + 1;
                 const totalBatches = Math.ceil(insertRequests.length / MAX_BATCH);
-                log.info(`Executed insert batch ${batchNum}/${totalBatches} (${batch.length} requests)`);
+                log.info("Executed insert batch", `${batchNum}/${totalBatches} (${batch.length} requests)`);
             }
         }
     }
@@ -262,7 +254,7 @@ export async function executeBatchUpdateWithSplitting(docs, documentId, requests
             if (log) {
                 const batchNum = Math.floor(i / MAX_BATCH) + 1;
                 const totalBatches = Math.ceil(formatRequests.length / MAX_BATCH);
-                log.info(`Executed format batch ${batchNum}/${totalBatches} (${batch.length} requests)`);
+                log.info("Executed format batch", `${batchNum}/${totalBatches} (${batch.length} requests)`);
             }
         }
     }
@@ -637,7 +629,7 @@ function searchTextSegments(result, textToFind, instance, tabId, documentId = 's
         if (allOccurrences.length === 0) {
             const listMarkerStrippedSearch = stripMarkdownListMarkersForSearch(textToFind);
             if (listMarkerStrippedSearch !== textToFind) {
-                logger.debug(`Exact match failed, trying match without markdown list markers`);
+                logger.debug('Exact match failed, trying match without markdown list markers');
                 allOccurrences = findAllOccurrences(fullText, segments, listMarkerStrippedSearch);
             }
         }
@@ -646,7 +638,7 @@ function searchTextSegments(result, textToFind, instance, tabId, documentId = 's
             const normalizedSearch = normalizeForSearch(textToFind);
             const { normalized: normalizedFull, posMap } = normalizeWithPositionMap(fullText);
             if (normalizedSearch !== textToFind || normalizedFull !== fullText) {
-                logger.debug(`Exact match failed, trying normalized match`);
+                logger.debug('Exact match failed, trying normalized match');
                 // Find in normalized text, then map positions back to original
                 const CONTEXT_CHARS = 30;
                 let searchFrom = 0;
@@ -681,7 +673,7 @@ function searchTextSegments(result, textToFind, instance, tabId, documentId = 's
             const normalizedSearch = normalizeForSearch(listMarkerStrippedSearch);
             const { normalized: normalizedFull, posMap } = normalizeWithPositionMap(fullText);
             if (normalizedSearch !== textToFind || normalizedFull !== fullText) {
-                logger.debug(`Exact match failed, trying normalized match without markdown list markers`);
+                logger.debug('Exact match failed, trying normalized match without markdown list markers');
                 const CONTEXT_CHARS = 30;
                 let searchFrom = 0;
                 while (true) {
@@ -708,7 +700,7 @@ function searchTextSegments(result, textToFind, instance, tabId, documentId = 's
             }
         }
         if (allOccurrences.length === 0) {
-            logger.warn(`Text "${textToFind}" not found in document ${documentId}`);
+            logger.warn("Text \"", `${textToFind}" not found in document ${documentId}`);
             // Structured failure, not a bare null: the caller renders where the
             // match diverged instead of "could not find it" (issue #105).
             return diagnoseTextSearchFailure(fullText, textToFind, { reason: 'notFound', tabId });
@@ -723,7 +715,7 @@ function searchTextSegments(result, textToFind, instance, tabId, documentId = 's
         // Use instance 1 if not specified (single match case)
         const targetInstance = instance ?? 1;
         if (targetInstance > allOccurrences.length) {
-            logger.warn(`Requested instance ${targetInstance} but only ${allOccurrences.length} found`);
+            logger.warn("Requested instance", `${targetInstance} but only ${allOccurrences.length} found`);
             return diagnoseTextSearchFailure(fullText, textToFind, {
                 reason: 'instanceOutOfRange',
                 candidateCount: allOccurrences.length,
@@ -733,10 +725,10 @@ function searchTextSegments(result, textToFind, instance, tabId, documentId = 's
         }
         const match = allOccurrences[targetInstance - 1];
         if (match.startIndex === -1 || match.endIndex === -1) {
-            logger.warn(`Failed to map text "${textToFind}" instance ${targetInstance} to actual document indices`);
+            logger.warn("Failed to map text \"", `${textToFind}" instance ${targetInstance} to actual document indices`);
             return { startIndex: match.startIndex, endIndex: match.endIndex };
         }
-        logger.debug(`Successfully mapped "${textToFind}" instance ${targetInstance} to document range ${match.startIndex}-${match.endIndex}`);
+        logger.debug("Successfully mapped \"", `${textToFind}" instance ${targetInstance} to document range ${match.startIndex}-${match.endIndex}`);
         return { startIndex: match.startIndex, endIndex: match.endIndex };
     }
 }
@@ -765,28 +757,30 @@ export async function findTextRange(docs, documentId, textToFind, instance, tabI
     try {
         const result = await getDocumentTextAndSegments(docs, documentId, tabId);
         if (!result) {
-            logger.warn(`No content found in document ${documentId}${tabId ? ` (tab: ${tabId})` : ''}`);
+            logger.warn("No content found in document", `${documentId}${tabId ? ` (tab: ${tabId})` : ''}`);
             return diagnoseTextSearchFailure('', textToFind, { reason: 'noContent', tabId });
         }
-        logger.debug(`Document ${documentId} contains ${result.segments.length} text segments and ${result.fullText.length} characters in total.`);
+        logger.debug("Document", `${documentId} contains ${result.segments.length} text segments and ${result.fullText.length} characters in total.`);
         return searchTextSegments(result, textToFind, instance, tabId, documentId);
     }
     catch (error) {
         if (isPublicError(error))
             throw error;
-        logger.error(`Error finding text "${textToFind}" in doc ${documentId}: ${error.message || 'Unknown error'}`);
+        logger.error("Error finding text \"", `${textToFind}" in doc ${documentId}: ${error.message || 'Unknown error'}`);
         if (error.code === 404)
-            throw publicError(`Document not found while searching text (ID: ${documentId}).`);
-        if (error.code === 403)
+            throw publicError(`Document not found while searching text (ID: ${documentId}).`, error);
+        if (error.code === 403) {
+            if (!isPermissionDenied(error)) throw wrapOperationError('find document text', error, { status: error.code });
             throw publicError(`Permission denied while searching text in doc ${documentId}.`);
-        throw new Error(`Failed to retrieve doc for text searching: ${error.message || 'Unknown error'}`);
+        }
+        throw wrapOperationError('find document text', error, { status: error.code });
     }
 }
 // --- Paragraph Boundary Helper ---
 // Enhanced version to handle document structural elements more robustly
 export async function getParagraphRange(docs, documentId, indexWithin, tabId) {
     try {
-        logger.debug(`Finding paragraph containing index ${indexWithin} in document ${documentId}${tabId ? ` (tab: ${tabId})` : ''}`);
+        logger.debug("Finding paragraph containing index", `${indexWithin} in document ${documentId}${tabId ? ` (tab: ${tabId})` : ''}`);
         // When tabId is specified, we need to use includeTabsContent to access tab-specific content
         const needsTabsContent = !!tabId;
         // Request more detailed document structure to handle nested elements
@@ -814,7 +808,7 @@ export async function getParagraphRange(docs, documentId, indexWithin, tabId) {
             bodyContent = res.data.body?.content;
         }
         if (!bodyContent) {
-            logger.warn(`No content found in document ${documentId}${tabId ? ` (tab: ${tabId})` : ''}`);
+            logger.warn("No content found in document", `${documentId}${tabId ? ` (tab: ${tabId})` : ''}`);
             return null;
         }
         // Find paragraph containing the index
@@ -827,7 +821,7 @@ export async function getParagraphRange(docs, documentId, indexWithin, tabId) {
                     if (indexWithin >= element.startIndex && indexWithin < element.endIndex) {
                         // If it's a paragraph, we've found our target
                         if (element.paragraph) {
-                            logger.debug(`Found paragraph containing index ${indexWithin}, range: ${element.startIndex}-${element.endIndex}`);
+                            logger.debug("Found paragraph containing index", `${indexWithin}, range: ${element.startIndex}-${element.endIndex}`);
                             return {
                                 startIndex: element.startIndex,
                                 endIndex: element.endIndex,
@@ -835,7 +829,7 @@ export async function getParagraphRange(docs, documentId, indexWithin, tabId) {
                         }
                         // If it's a table, we need to check cells recursively
                         if (element.table && element.table.tableRows) {
-                            logger.debug(`Index ${indexWithin} is within a table, searching cells...`);
+                            logger.debug("Index", `${indexWithin} is within a table, searching cells...`);
                             for (const row of element.table.tableRows) {
                                 if (row.tableCells) {
                                     for (const cell of row.tableCells) {
@@ -850,7 +844,7 @@ export async function getParagraphRange(docs, documentId, indexWithin, tabId) {
                         }
                         // For other structural elements, we didn't find a paragraph
                         // but we know the index is within this element
-                        logger.warn(`Index ${indexWithin} is within element (${element.startIndex}-${element.endIndex}) but not in a paragraph`);
+                        logger.warn("Index", `${indexWithin} is within element (${element.startIndex}-${element.endIndex}) but not in a paragraph`);
                     }
                 }
             }
@@ -858,21 +852,23 @@ export async function getParagraphRange(docs, documentId, indexWithin, tabId) {
         };
         const paragraphRange = findParagraphInContent(bodyContent);
         if (!paragraphRange) {
-            logger.warn(`Could not find paragraph containing index ${indexWithin}`);
+            logger.warn("Could not find paragraph containing index", indexWithin);
         }
         else {
-            logger.debug(`Returning paragraph range: ${paragraphRange.startIndex}-${paragraphRange.endIndex}`);
+            logger.debug("Returning paragraph range:", `${paragraphRange.startIndex}-${paragraphRange.endIndex}`);
         }
         return paragraphRange;
     }
     catch (error) {
         if (isPublicError(error)) throw error;
-        logger.error(`Error getting paragraph range for index ${indexWithin} in doc ${documentId}: ${error.message || 'Unknown error'}`);
+        logger.error("Error getting paragraph range for index", `${indexWithin} in doc ${documentId}: ${error.message || 'Unknown error'}`);
         if (error.code === 404)
-            throw publicError(`Document not found while finding paragraph (ID: ${documentId}).`);
-        if (error.code === 403)
+            throw publicError(`Document not found while finding paragraph (ID: ${documentId}).`, error);
+        if (error.code === 403) {
+            if (!isPermissionDenied(error)) throw wrapOperationError('find document paragraph', error, { status: error.code });
             throw publicError(`Permission denied while accessing doc ${documentId}.`);
-        throw new Error(`Failed to find paragraph: ${error.message || 'Unknown error'}`);
+        }
+        throw wrapOperationError('find document paragraph', error, { status: error.code });
     }
 }
 // --- Default text color (issue #14) ---
@@ -1039,7 +1035,7 @@ export async function fetchTextStyleAtIndex(docs, documentId, index, tabId) {
         return null;
     }
     catch (error) {
-        logger.warn(`Could not read the text style at index ${index} of ${documentId}: ${error.message}`);
+        logger.warn("Could not read the text style at index", `${index} of ${documentId}: ${error.message}`);
         return null;
     }
 }
@@ -1109,46 +1105,46 @@ export function buildUpdateParagraphStyleRequest(startIndex, endIndex, style, ta
     // Create style object and track which fields to update
     const paragraphStyle = {};
     const fieldsToUpdate = [];
-    logger.debug(`Building paragraph style request for range ${startIndex}-${endIndex} with options:`, style);
+    logger.debug("Building paragraph style request for range", `${startIndex}-${endIndex} with options:`, style);
     // Process alignment option (LEFT, CENTER, RIGHT, JUSTIFIED)
     if (style.alignment !== undefined) {
         paragraphStyle.alignment = style.alignment;
         fieldsToUpdate.push('alignment');
-        logger.debug(`Setting alignment to ${style.alignment}`);
+        logger.debug("Setting alignment to", style.alignment);
     }
     // Process indentation options
     if (style.indentStart !== undefined) {
         paragraphStyle.indentStart = { magnitude: style.indentStart, unit: 'PT' };
         fieldsToUpdate.push('indentStart');
-        logger.debug(`Setting left indent to ${style.indentStart}pt`);
+        logger.debug("Setting left indent to", `${style.indentStart}pt`);
     }
     if (style.indentEnd !== undefined) {
         paragraphStyle.indentEnd = { magnitude: style.indentEnd, unit: 'PT' };
         fieldsToUpdate.push('indentEnd');
-        logger.debug(`Setting right indent to ${style.indentEnd}pt`);
+        logger.debug("Setting right indent to", `${style.indentEnd}pt`);
     }
     // Process spacing options
     if (style.spaceAbove !== undefined) {
         paragraphStyle.spaceAbove = { magnitude: style.spaceAbove, unit: 'PT' };
         fieldsToUpdate.push('spaceAbove');
-        logger.debug(`Setting space above to ${style.spaceAbove}pt`);
+        logger.debug("Setting space above to", `${style.spaceAbove}pt`);
     }
     if (style.spaceBelow !== undefined) {
         paragraphStyle.spaceBelow = { magnitude: style.spaceBelow, unit: 'PT' };
         fieldsToUpdate.push('spaceBelow');
-        logger.debug(`Setting space below to ${style.spaceBelow}pt`);
+        logger.debug("Setting space below to", `${style.spaceBelow}pt`);
     }
     // Process named style types (headings, etc.)
     if (style.namedStyleType !== undefined) {
         paragraphStyle.namedStyleType = style.namedStyleType;
         fieldsToUpdate.push('namedStyleType');
-        logger.debug(`Setting named style to ${style.namedStyleType}`);
+        logger.debug("Setting named style to", style.namedStyleType);
     }
     // Process page break control
     if (style.keepWithNext !== undefined) {
         paragraphStyle.keepWithNext = style.keepWithNext;
         fieldsToUpdate.push('keepWithNext');
-        logger.debug(`Setting keepWithNext to ${style.keepWithNext}`);
+        logger.debug("Setting keepWithNext to", style.keepWithNext);
     }
     // Verify we have styles to apply
     if (fieldsToUpdate.length === 0) {
@@ -1168,7 +1164,7 @@ export function buildUpdateParagraphStyleRequest(startIndex, endIndex, style, ta
             fields: fieldsToUpdate.join(','),
         },
     };
-    logger.debug(`Created paragraph style request with fields: ${fieldsToUpdate.join(', ')}`);
+    logger.debug("Created paragraph style request with fields:", fieldsToUpdate.join(', '));
     return { request, fields: fieldsToUpdate };
 }
 // --- Specific Feature Helpers ---

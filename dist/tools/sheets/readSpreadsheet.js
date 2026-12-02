@@ -28,7 +28,7 @@ export function register(server) {
             }
             const sheets = await getSheetsClient();
             const drive = await getDriveClient();
-            log.info(`Reading spreadsheet ${args.spreadsheetId}, range(s): ${ranges.join(', ')}`);
+            log.info("Reading spreadsheet", `${args.spreadsheetId}, range(s): ${ranges.join(', ')}`);
             try {
                 // This is the capability baseline, not metadata-only tracking:
                 // it binds exact bounded ranges, sheet identity, formulas and
@@ -66,7 +66,7 @@ export function register(server) {
                 }, null, 2);
             }
             catch (error) {
-                log.error(`Error reading spreadsheet ${args.spreadsheetId}: ${error.message || error}`);
+                log.error("Error reading spreadsheet", `${args.spreadsheetId}: ${error.message || error}`);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('read spreadsheet', error, { status: error?.code });

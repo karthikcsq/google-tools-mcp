@@ -26,7 +26,7 @@ export function register(server) {
         execute: async (args, { log }) => {
             const calendar = await getCalendarClient();
             log.info(
-                `Moving event ${args.event_id} from ${args.source_calendar_id} to ${args.destination_calendar_id}`
+                "Moving event", `${args.event_id} from ${args.source_calendar_id} to ${args.destination_calendar_id}`
             );
 
             try {
@@ -51,14 +51,14 @@ export function register(server) {
                 );
             } catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error moving event: ${error.message || error}`);
+                log.error("Error moving event:", error.message || error);
                 if (error.code === 404)
                     throw publicError(
-                        'Event or calendar not found. Check the event_id and calendar IDs.'
+                        'Event or calendar not found. Check the event_id and calendar IDs.', error
                     );
                 if (error.code === 403)
                     throw publicError(
-                        'Permission denied. You need edit access to both source and destination calendars.'
+                        'Permission denied. You need edit access to both source and destination calendars.', error
                     );
 throw wrapOperationError('move calendar event', error, { status: error?.code });
             }

@@ -24,7 +24,7 @@ export function register(server) {
                 throw publicError("Role 'owner' requires transferOwnership=true.");
             }
             const drive = await getDriveClient();
-            log.info(`Updating permission ${args.permissionId} on ${args.fileId} to role=${args.role}`);
+            log.info("Updating permission", `${args.permissionId} on ${args.fileId} to role=${args.role}`);
             try {
                 const response = await drive.permissions.update({
                     fileId: args.fileId,
@@ -38,16 +38,16 @@ export function register(server) {
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error updating permission: ${error.message || error}`);
+                log.error("Error updating permission:", error.message || error);
                 if (error.code === 404)
-                    throw publicError(`Permission or file not found (fileId: ${args.fileId}, permissionId: ${args.permissionId}).`);
+                    throw publicError(`Permission or file not found (fileId: ${args.fileId}, permissionId: ${args.permissionId}).`, error);
                 if (error.code === 403)
-                    throw publicError('Permission denied. You need writer+ access (or be the owner) to modify sharing.');
+                    throw publicError('Permission denied. You need writer+ access (or be the owner) to modify sharing.', error);
                 // Validated upstream detail (e.g. an illegal role change) stays
                 // caller-visible; the raw thrown text does not.
                 const detail = getApiErrorDetail(error);
                 if (!detail) throw wrapOperationError('update Drive permission', error, { status: error?.code });
-                throw publicError(`Failed to update permission: ${detail.description}`);
+                throw publicError('Failed to update permission.', error);
             }
         },
     });

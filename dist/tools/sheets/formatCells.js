@@ -78,7 +78,7 @@ export function register(server) {
             const sheets = await getSheetsClient();
             const drive = await getDriveClient();
             let lease;
-            log.info(`Formatting cells in range "${args.range}" of spreadsheet ${args.spreadsheetId}`);
+            log.info("Formatting cells in range \"", `${args.range}" of spreadsheet ${args.spreadsheetId}`);
             try {
                 const targets = isHandleRuntimeActive()
                     ? await prepareSheetRangeTargets(sheets, args.spreadsheetId, [args.range])
@@ -127,7 +127,7 @@ export function register(server) {
             }
             catch (error) {
                 await lease?.abort();
-                log.error(`Error formatting cells: ${error.message || error}`);
+                log.error("Error formatting cells:", error.message || error);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('format cells', error, { status: error?.code });

@@ -53,6 +53,8 @@ async function start(options) {
     const goal = requireText(options.goal, '--goal');
     const sessionTimeoutMs = integer(options['timeout-ms'], '--timeout-ms', { min: 5_000, max: 1_800_000, fallback: 15 * 60_000 });
     const runId = makeRunId();
+    const startupTimeoutMs = integer(options['startup-timeout-ms'] ?? process.env.AGENT_TEST_STARTUP_MS,
+        '--startup-timeout-ms / AGENT_TEST_STARTUP_MS', { min: 5_000, max: 600_000, fallback: 30_000 });
     const runDir = path.join(RESULTS_ROOT, runId);
     const workspaceDir = path.join(runDir, 'workspace');
     await ensurePrivateDir(workspaceDir);
@@ -61,7 +63,6 @@ async function start(options) {
         folderId: typeof options['folder-id'] === 'string' ? options['folder-id'] : undefined,
         controlToken: randomToken(), nativeToken: randomToken(),
         sessionTimeoutMs, callTimeoutMs: Math.min(sessionTimeoutMs, 60_000),
-        startupDeadlineAt: Date.now() + 30_000,
         manifestFile: path.join(runDir, 'session.json'),
         configFile: path.join(runDir, 'broker-config.json'),
         reportFile: path.join(runDir, 'report.json'),
@@ -78,6 +79,7 @@ async function start(options) {
             throw new Error('Refusing live agent-test startup without an existing saved OAuth token. Run the project authentication flow outside the detached test broker first.');
         }
     }
+    config.startupDeadlineAt = Date.now() + startupTimeoutMs;
     await writePrivateJson(config.configFile, config);
     let child;
     try {
@@ -109,8 +111,7 @@ async function start(options) {
         }
         return { kind: 'pending' };
     };
-    const until = Date.now() + 30_000;
-    while (Date.now() < until) {
+    while (Date.now() < config.startupDeadlineAt) {
         if (spawnFailure) throw new Error(`agent-test broker could not be spawned: ${spawnFailure.message}`);
         try {
             const manifest = await readPrivateJson(config.manifestFile);
@@ -158,7 +159,7 @@ async function main() {
     const { positional, options } = parse(process.argv.slice(2));
     const command = positional.shift();
     if (!command || command === 'help' || command === '--help') {
-        print({ usage: 'agent-test start --backend offline|live --transport stdio|http --goal "..." [--timeout-ms N]; for discovery run agent-test list --search <text> --session <manifest>, then agent-test describe <tool> --session <manifest>; agent-test call|note|friction|status|finish --session <manifest>' });
+        print({ usage: 'agent-test start --backend offline|live --transport stdio|http --goal "..." [--timeout-ms N] [--startup-timeout-ms N] (startup default 30000 ms, range 5000-600000 ms, flag overrides AGENT_TEST_STARTUP_MS); for discovery run agent-test list --search <text> --session <manifest>, then agent-test describe <tool> --session <manifest>; agent-test call|note|friction|status|finish --session <manifest>' });
         return;
     }
     if (command === 'start') return start(options);

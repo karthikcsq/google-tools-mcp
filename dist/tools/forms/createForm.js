@@ -17,7 +17,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const forms = await getFormsClient();
-            log.info(`Creating form: ${args.title}`);
+            log.info("Creating form:", args.title);
 
             const body = {
                 info: {
@@ -45,9 +45,9 @@ export function register(server) {
                 );
             } catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error creating form: ${error.message || error}`);
+                log.error("Error creating form:", error.message || error);
                 if (error.code === 401)
-                    throw publicError('Authentication failed. Try logging out and re-authenticating.');
+                    throw publicError('Authentication failed. Try logging out and re-authenticating.', error);
 throw wrapOperationError('create form', error, { status: error?.code });
             }
         },

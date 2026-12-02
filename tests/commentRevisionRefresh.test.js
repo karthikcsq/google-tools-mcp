@@ -124,7 +124,7 @@ describe('comment tools re-arm the tracked Docs revision', () => {
 
         expect(result).toContain('Comment added successfully');
         expect(getLastReadRevisionId(docId)).toBeNull();
-        expect(log.warn).toHaveBeenCalledWith(expect.stringMatching(/Could not safely re-arm/));
+        expect(log.warn).toHaveBeenCalledWith(expect.stringMatching(/Could not safely re-arm/), expect.any(String));
     });
 
     it('resolveComment refreshes even when the resolve did not persist (the reply still moved the revision)', async () => {
