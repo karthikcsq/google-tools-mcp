@@ -100,9 +100,11 @@ HTTP has no session, so **read state is never carried between HTTP requests**.
   when Drive's version lags. Both handles are consumed without successors;
   reread after deletion. Column ranges must be in bounds and non-overlapping.
 - **`readCellFormat` returns a cell-state handle for bounded ranges.** It
-  captures existing user-entered format and dropdown validation. Use it for
+  captures existing user-entered format, dropdown validation, and column pixel widths. Use it for
   `formatCells`, `setDropdownValidation`, or the destination range of
-  `copyFormatting`, because each replaces that current state. Whole rows,
+  `copyFormatting`, because each replaces that current state.
+  `autoResizeColumns` and `setColumnWidths` require a `readCellFormat` handle covering every target column on the same sheet. Omitting `columns` from `autoResizeColumns` requires coverage of the full grid width.
+  Whole rows,
   whole columns, and named ranges remain readable without a handle but cannot
   authorize one of these mutations. Direct legacy `formatCells` callers retain
   tracker-guarded whole-row and whole-column formatting; modern callers must
@@ -331,4 +333,4 @@ with `Authorization: Bearer <token>`. Drop any configuration that references
   to a single request.
 - `google-tools-mcp auth` remains independent of the transport choice.
 
-Setup records selected clients in the profile?s `http-setup-manifest.json`. To stop requiring a client in doctor, run `google-tools-mcp setup --remove-client=codex` or `google-tools-mcp setup --remove-client=claude`.
+Setup records selected clients in the profile's `http-setup-manifest.json`. To stop requiring a client in doctor, run `google-tools-mcp setup --remove-client=codex` or `google-tools-mcp setup --remove-client=claude`.

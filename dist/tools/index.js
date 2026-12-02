@@ -544,20 +544,8 @@ export async function registerAllTools(destination) {
                 }
                 report.recentLogs = { source: recent.filePath, toolCalls, errorsByCode, lastFailures: failures.slice(-5) };
             } else {
-            // --- Legacy plain-log fallback ---
-            const logFilePath = getLogFilePath();
-            if (logFilePath) {
-                try {
-                    const logContent = await fs.readFile(logFilePath, 'utf8');
-                    const lines = logContent.trimEnd().split('\n');
-                    report.recentLogs = lines.slice(-20);
-                } catch (err) {
-                    report.recentLogs = err.code === 'ENOENT' ? '(log file not found)' : `(error reading log: ${err.message})`;
-                }
-            } else {
-                report.recentLogs = '(file logging not enabled — set GOOGLE_MCP_LOG_FILE to enable)';
-            }
-
+                // Historical plain logs can contain raw upstream payloads.
+                report.recentLogs = { toolCalls: {}, errorsByCode: {}, lastFailures: [] };
             }
 
             // --- Environment ---

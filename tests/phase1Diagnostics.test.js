@@ -160,7 +160,8 @@ describe('Phase 1 diagnostic contracts', () => {
 
     it('prints only the verified doctor token status', async () => {
         const { formatDoctorReport } = await import('../dist/doctor.js');
-        const report = { token: { status: 'missing', secret: 'private' }, problems: ['OAuth token: missing'] };
+        const report = { http: { tokenSource: 'file' }, token: { status: 'missing', secret: 'private' }, problems: ['OAuth token: missing'] };
+        expect(JSON.parse(formatDoctorReport(report, true)).http.tokenSource).toBe('file');
         expect(JSON.parse(formatDoctorReport(report, true)).token).toEqual({ status: 'missing' });
         expect(formatDoctorReport(report)).toContain('OAuth token: missing');
     });

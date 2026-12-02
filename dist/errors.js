@@ -180,7 +180,7 @@ export function getApiErrorDetail(error) {
 }
 
 const RATE_LIMIT_REASONS = new Set(['rateLimitExceeded', 'userRateLimitExceeded', 'RATE_LIMIT_EXCEEDED', 'sharingRateLimitExceeded', 'calendarUsageLimitsExceeded', 'RESOURCE_EXHAUSTED']);
-const QUOTA_EXHAUSTED_REASONS = new Set(['quotaExceeded', 'storageQuotaExceeded', 'dailyLimitExceeded', 'DAILY_LIMIT_EXCEEDED']);
+const QUOTA_EXHAUSTED_REASONS = new Set(['quotaExceeded', 'storageQuotaExceeded', 'dailyLimitExceeded', 'dailyLimitExceededUnreg', 'DAILY_LIMIT_EXCEEDED']);
 const AUTH_REASONS = new Set(['authError', 'invalidCredentials', 'UNAUTHENTICATED']);
 const PERMISSION_REASONS = new Set(['forbidden', 'domainPolicy', 'PERMISSION_DENIED']);
 const NOT_FOUND_REASONS = new Set(['notFound', 'NOT_FOUND']);
@@ -326,20 +326,26 @@ export function classifyUpstreamError(error) {
     });
 }
 
+// Google messages may echo arbitrary caller data. Only complete, recognized
+// sentences are safe; matching a character pattern cannot establish provenance.
+const PUBLIC_GOOGLE_MESSAGES = new Set([
+    'Requested file no longer exists.', 'Requested entity was not found.',
+    'Permission denied.', 'The caller does not have permission.',
+    'Invalid request.', 'Resource exhausted.', 'Rate limit exceeded.',
+]);
 export function sanitizeGoogleDetail(text) {
-    return redactDiagnostic(text)
-        .replace(/projects?[ /=:_]+(?:number[: ]*)?\d+/gi, '[redacted project]')
-        .replace(/[\w.%+-]+@[\w.-]+\.[A-Za-z]{2,}/g, '[redacted email]')
-        .replace(/(["'])(?:[A-Za-z]:[\\/]|\/).*?\1/g, '[redacted path]')
-        .replace(/\b[A-Za-z]:[\\/][^\r\n"'<>]*/g, '[redacted path]')
-        .replace(/(^|\s)\/[^\s]+/g, '$1[redacted path]');
+    return typeof text === 'string' && text.length <= 200 && PUBLIC_GOOGLE_MESSAGES.has(text) ? text : '';
 }
+
+const PUBLIC_GOOGLE_REASONS = new Set([...RATE_LIMIT_REASONS, ...QUOTA_EXHAUSTED_REASONS, ...AUTH_REASONS,
+    ...PERMISSION_REASONS, ...NOT_FOUND_REASONS, ...CONFLICT_REASONS, ...PRECONDITION_REASONS,
+    ...UNAVAILABLE_REASONS, 'INVALID_ARGUMENT', 'badRequest', 'invalidArgument']);
 
 /** Format only structured response fields for the caller and recent failures. */
 export function formatGoogleFailure(error, failure) {
     const upstream = findErrorCause(error, candidate => candidate.response && upstreamStatus(candidate) !== undefined);
     if (!upstream) return upstreamStatus(error) === undefined ? failure.message : `HTTP ${failure.status}. ${failure.message}`;
-    const reasons = [...upstreamReasons(upstream)].filter(value => /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(value)).slice(0, 4);
+    const reasons = [...upstreamReasons(upstream)].filter(value => PUBLIC_GOOGLE_REASONS.has(value)).slice(0, 4);
     const detail = getApiErrorDetail(upstream);
     const description = detail && sanitizeGoogleDetail(detail.description);
     return [`HTTP ${upstreamStatus(upstream)} (${failure.code}).`, failure.message, ...reasons, description?.slice(0, 1024)].filter(Boolean).join(' ');

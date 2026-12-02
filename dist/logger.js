@@ -1,6 +1,7 @@
 // Centralized logger with LOG_LEVEL support.
 // All log output goes to stderr (stdout reserved for MCP protocol).
 // Plain logs and structured tool-call records are both persisted by default.
+import { getRequestContext } from './requestContext.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import { redactDiagnostic } from './errors.js';
@@ -372,7 +373,9 @@ function formatArgs(args) {
 }
 
 function log(level, args) {
-    if (!shouldLog(level)) return;
+    // Tool modules log arbitrary request arguments and caught errors. Their
+    // transport records the fixed failure metadata after the request scope exits.
+    if (getRequestContext() || !shouldLog(level)) return;
     initLogFile();
     const tag = level.toUpperCase();
     const ts = timestamp();

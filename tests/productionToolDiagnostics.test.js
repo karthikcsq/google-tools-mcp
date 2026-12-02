@@ -108,6 +108,39 @@ describe('production registered tool diagnostics', () => {
         }
     });
 
+    it('keeps unrecognized upstream text out of caller results and both diagnostic sinks', async () => {
+        const { getLogFilePath, getStructuredLogFilePath } = await import('../dist/logger.js');
+        const samples = [
+            'project 123456789', 'project my-private-app', 'projects/my-proj-123', 'project_id: x',
+            'projectId=x', 'project "my-team"', 'private@example.com', '/home/john smith/x',
+            '(/home/private)', 'path=/private', 'file:///private', 'https://example.test/private',
+            String.raw`C:\Private Files\token`, String.raw`\\host\Private Files\token`,
+            String.raw`\\?\C:\Private Files\token`, 'ya29.private', '1//0private', 'AIzaPrivate', 'GOCSPX-private',
+        ];
+        const handler = await createProductionHandler();
+        try {
+            for (const detail of samples) {
+                driveGet = async () => { throw apiError(404, 'notFound', detail); };
+                const result = await (await handler.fetch(toolRequest('getFileInfo', { fileId: 'missing' }))).json();
+                expect(result.result.content[0].text).toContain('HTTP 404');
+                expect(JSON.stringify(result)).not.toContain(detail);
+            }
+            const plain = await fs.readFile(getLogFilePath(), 'utf8');
+            const jsonl = await fs.readFile(getStructuredLogFilePath(), 'utf8');
+            process.env.GOOGLE_MCP_JSONL_FILE = '0';
+            await fs.appendFile(getLogFilePath(), samples.join('\n')); // Historical unsafe plain log.
+            const fallback = await (await handler.fetch(toolRequest('troubleshoot'))).json();
+            for (const detail of samples) {
+                expect(plain).not.toContain(detail);
+                expect(jsonl).not.toContain(detail);
+                expect(JSON.stringify(fallback)).not.toContain(detail);
+            }
+        } finally {
+            delete process.env.GOOGLE_MCP_JSONL_FILE;
+            await handler.close();
+        }
+    });
+
     it('records the same validated Google 404 detail returned by the registered tool', async () => {
         const error = apiError(404, 'notFound', 'Requested file no longer exists. project 123456 projects/123456 user@example.com "/private/item" C:\\Private Files\\item');
         error.message = 'private transport diagnostics';
@@ -117,7 +150,7 @@ describe('production registered tool diagnostics', () => {
             const result = await (await handler.fetch(toolRequest('getFileInfo', { fileId: 'missing' }))).json();
             const message = result.result.content[0].text;
             expect(message).toContain('HTTP 404 (NOT_FOUND)');
-            expect(message).toContain('Requested file no longer exists.');
+            expect(message).not.toContain('Requested file no longer exists.');
             expect(message).not.toMatch(/123456|user@example|Private Files|private\/item/);
             expect(message).not.toContain(error.message);
             const diagnostics = await (await handler.fetch(toolRequest('troubleshoot'))).json();

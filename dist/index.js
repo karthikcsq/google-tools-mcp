@@ -203,7 +203,10 @@ if (process.argv[2] === 'setup') {
             const { readSetupManifest, writeSetupManifest } = await import('./service/setupManifest.js');
             const configDir = getConfigDir();
             const manifest = await readSetupManifest({ configDir });
-            if (manifest) await writeSetupManifest({ ...manifest, configDir, selectedClients: manifest.selectedClients.filter(client => client !== removal.split('=')[1]) });
+            const client = removal.split('=')[1];
+            if (!manifest?.selectedClients.includes(client)) throw new Error(`No recorded selection for ${client}.`);
+            await writeSetupManifest({ ...manifest, configDir, selectedClients: manifest.selectedClients.filter(name => name !== client) });
+            console.log(`Removed ${client} from the selected clients for this profile.`);
             process.exit(0);
         }
         await runSetup({ reauth: process.argv.slice(3).includes('--reauth') });

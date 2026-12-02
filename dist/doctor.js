@@ -56,6 +56,9 @@ export function formatDoctorReport(report, json = false) {
         safe.problems = (report.problems ?? []).map((problem, i) => problem === `OAuth token: ${status}` ? problem : safe.problems[i]);
     }
     if (typeof report.credentials?.configured === 'boolean') safe.credentials = { ...redactDiagnostic(report.credentials), configured: report.credentials.configured };
+    if (['environment', 'file', 'missing', 'none'].includes(report.http?.tokenSource)) {
+        safe.http = { ...safe.http, tokenSource: report.http.tokenSource };
+    }
     if (json) return `${JSON.stringify(safe, null, 2)}\n`;
     return [safe.healthy ? 'Setup is healthy.' : 'Setup problems found:',
         ...(safe.problems || []).map(problem => `- ${problem}`),
