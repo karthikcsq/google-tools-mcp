@@ -127,7 +127,7 @@ function parseSheetName(raw) {
     return value;
 }
 
-function parseA1Bounds(value) {
+function parseA1Bounds(value, maxCells = MAX_CELLS_PER_RANGE) {
     const match = /^\s*([A-Za-z]+)([1-9]\d*)(?::([A-Za-z]+)([1-9]\d*))?\s*$/.exec(value);
     if (!match) {
         throw publicError('Use a bounded A1 cell range such as Sheet1!A1:C10. Whole rows, whole columns, named ranges, and unbounded ranges are not safe for a read handle.');
@@ -140,7 +140,7 @@ function parseA1Bounds(value) {
         throw publicError('The A1 range must run from its upper-left cell to its lower-right cell.');
     }
     const bounds = { startRow, endRow: endRow + 1, startColumn, endColumn: endColumn + 1 };
-    if ((bounds.endRow - bounds.startRow) * (bounds.endColumn - bounds.startColumn) > MAX_CELLS_PER_RANGE) {
+    if ((bounds.endRow - bounds.startRow) * (bounds.endColumn - bounds.startColumn) > maxCells) {
         throw publicError(`A read-handle range may cover at most ${MAX_CELLS_PER_RANGE} cells. Split the read into bounded ranges.`);
     }
     return bounds;
@@ -189,6 +189,16 @@ export function rangeOnStructureSheet(input, sheet) {
     if (qualifier !== null && parseSheetName(qualifier) !== sheet.title)
         throw publicError('The requested range is on a different sheet from the observed table.');
     return a1;
+}
+
+export function tableCreationRange(input, sheets) {
+    const parsed = splitSheetAndA1(input.trim());
+    const sheet = resolveStructureSheet(sheets, { sheetName: parsed.sheet === null ? undefined : parseSheetName(parsed.sheet) });
+    const bounds = parseA1Bounds(parsed.a1, Infinity);
+    if (bounds.endRow > sheet.rowCount || bounds.endColumn > sheet.columnCount)
+        throw publicError('The table range must fit within the observed sheet dimensions.');
+    return { sheetId: sheet.sheetId, startRowIndex: bounds.startRow, endRowIndex: bounds.endRow,
+        startColumnIndex: bounds.startColumn, endColumnIndex: bounds.endColumn };
 }
 
 export function canonicalizeSheetRange(input, sheets) {
@@ -1192,6 +1202,12 @@ export async function beginSheetsStructureMutation({
                             );
                         }
                     }
+                    try {
+                        const remaining = await readSheetsStructureBaseline({ sheets, drive, spreadsheetId });
+                        setResultResourceState({ kind: SHEETS_STRUCTURE_KIND, structure: remaining.observedStructure });
+                    } catch {
+                        setResultWarning('Deletion succeeded but remaining structure could not be observed. Both handles are consumed.');
+                    }
                     settled = true;
                     release();
                     return response;
@@ -1213,6 +1229,7 @@ export async function beginSheetsStructureMutation({
                     );
                     settled = true;
                     release();
+                    this.observedSheets = observed.sheets;
                     setResultHandle(successor.readHandle, successor.expiresAt);
                     setResultResourceState({
                         kind: SHEETS_STRUCTURE_KIND,

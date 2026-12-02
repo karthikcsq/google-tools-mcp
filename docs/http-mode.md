@@ -103,7 +103,7 @@ HTTP has no session, so **read state is never carried between HTTP requests**.
   captures existing user-entered format, dropdown validation, and column pixel widths. Use it for
   `formatCells`, `setDropdownValidation`, or the destination range of
   `copyFormatting`, because each replaces that current state.
-  On modern transports, `renameSheet`, `freezeRowsAndColumns`, `groupRows`, `ungroupAllRows`, and `updateTableRange` require a structure handle from `getSpreadsheetInfo`. Its successor shows the updated titles, freeze counts, row groups, and table ranges.
+  On modern transports, `createTable`, `renameSheet`, `freezeRowsAndColumns`, `groupRows`, `ungroupAllRows`, and `updateTableRange` require a structure handle from `getSpreadsheetInfo`. Its successor shows the updated titles, freeze counts, row groups, and table ranges.
   `autoResizeColumns` and `setColumnWidths` require a `readCellFormat` handle covering every target column on the same sheet. Omitting `columns` from `autoResizeColumns` requires coverage of the full grid width.
   Whole rows,
   whole columns, and named ranges remain readable without a handle but cannot

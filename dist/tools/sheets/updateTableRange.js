@@ -35,6 +35,12 @@ export function register(server) {
                 if (!sheet) throw new UserError('The requested table was not present in the observed spreadsheet.');
                 const table = sheet.tables.find(matches);
                 const newRange = SheetsHelpers.parseA1ToGridRange(rangeOnStructureSheet(args.range, sheet), sheet.sheetId);
+                const old = table.range;
+                if (!old || (newRange.startRowIndex ?? 0) > (old.startRowIndex ?? 0) ||
+                    (newRange.startColumnIndex ?? 0) > (old.startColumnIndex ?? 0) ||
+                    (newRange.endRowIndex ?? sheet.rowCount) < (old.endRowIndex ?? sheet.rowCount) ||
+                    (newRange.endColumnIndex ?? sheet.columnCount) < (old.endColumnIndex ?? sheet.columnCount))
+                    throw new UserError('The new range must contain the entire observed table range.');
                 const updatedTable = await lease.write(() => SheetsHelpers.updateTableRangeHelper(sheets, args.spreadsheetId, table.tableId, newRange));
                 return JSON.stringify({
                     url: `https://docs.google.com/spreadsheets/d/${args.spreadsheetId}/edit`,

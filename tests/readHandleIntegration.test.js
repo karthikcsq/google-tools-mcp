@@ -51,7 +51,7 @@ const { register: registerFindAndReplace } = await import('../dist/tools/docs/fi
 const { registerAllTools } = await import('../dist/tools/index.js');
 const { setResultHandle, setResultWarning, setResultResourceState } = await import('../dist/handleRuntime.js');
 const { register: registerAppendText } = await import('../dist/tools/docs/appendToGoogleDoc.js');
-const { registerSheetsTools } = await import('../dist/tools/sheets/index.js');
+const { registerSheetsTools, additiveExemptions } = await import('../dist/tools/sheets/index.js');
 const { register: registerGetFileInfo } = await import('../dist/tools/drive/getFileInfo.js');
 const { register: registerDeleteFile } = await import('../dist/tools/drive/deleteFile.js');
 const { beginDocsMutation } = await import('../dist/docsHandles.js');
@@ -794,7 +794,13 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
                 effectiveValue: { numberValue: 2 },
                 formattedValue: '2',
             };
-            const destructiveWrite = jest.fn(async () => ({ data: {} }));
+            const destructiveWrite = jest.fn(async () => {
+                if (tool === 'deleteSheet') fakeSheets.spreadsheets.get.mockRejectedValueOnce(new Error('read failed'));
+                else fakeSheets.spreadsheets.get.mockResolvedValueOnce({ data: { sheets: [{
+                    properties: { sheetId: 0, title: 'Sheet1', gridProperties: { columnCount: 1, rowCount: 2 } },
+                }] } });
+                return { data: {} };
+            });
             fakeDrive = {
                 files: {
                     get: jest.fn(async () => ({ data: { version: '1' } })),
@@ -889,6 +895,8 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
                 });
                 expect(deleted.isError).toBeFalsy();
                 expect(deleted.readHandle).toBeUndefined();
+                if (tool === 'deleteSheet') expect(textOf(deleted)).toContain('remaining structure could not be observed');
+                else expect(deleted.structuredContent.observedResourceState.structure.sheets[0].columnCount).toBe(1);
                 expect(destructiveWrite).toHaveBeenCalledTimes(1);
                 expect(
                     (
@@ -980,20 +988,26 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
     });
 
     it.each([
+        ['createTable', { name: 'NewTable', range: 'Tab!A1:B2' }, { range: 'Other!A1:B2' }],
         ['renameSheet', { sheetId: 1, newName: 'Renamed' }, { sheetId: 9 }],
         ['freezeRowsAndColumns', { frozenRows: 2 }, { sheetName: 'Missing' }],
         ['groupRows', { groups: [{ startRowIndex: 1, endRowIndex: 2 }] }, { sheetName: 'Missing' }],
         ['ungroupAllRows', {}, { sheetName: 'Missing' }],
-        ['updateTableRange', { tableIdentifier: 'Table1', range: 'A1:B7' }, { range: 'Other!A1:B7' }],
+        ['updateTableRange', { tableIdentifier: 'Table1', range: 'Tab!A1:B7' }, { range: 'Other!A1:B7' }],
     ])('%s validates its target and returns observed post-write structure', async (name, args, wrong) => {
-        const properties = { sheetId: 1, title: 'Tab', gridProperties: { rowCount: 10, columnCount: 4 } };
+        const properties = { sheetId: 1, title: 'Tab', gridProperties: { rowCount: 600, columnCount: 4 } };
         const group = { depth: 1, range: { sheetId: 1, dimension: 'ROWS', startIndex: 0, endIndex: 2 } };
         const table = { tableId: '1', name: 'Table1', range: { sheetId: 1, endRowIndex: 2, endColumnIndex: 2 } };
-        const sheet = { properties, rowGroups: name === 'ungroupAllRows' ? [group] : [], tables: [table] };
+        const sheet = { properties, rowGroups: name === 'ungroupAllRows' ? [{ ...group, range: { ...group.range, endIndex: 550 } }] : [], tables: [table] };
         const batchUpdate = jest.fn(async ({ requestBody: { requests: [request] } }) => {
             const updated = request.updateSheetProperties?.properties;
             if (updated?.title) properties.title = updated.title;
             if (updated?.gridProperties) Object.assign(properties.gridProperties, updated.gridProperties);
+            if (request.addTable) {
+                const created = { ...request.addTable.table, tableId: '2' };
+                sheet.tables.push(created);
+                return { data: { replies: [{ addTable: { table: created } }] } };
+            }
             if (request.updateTable) table.range = request.updateTable.table.range;
             if (request.addDimensionGroup) sheet.rowGroups.push({ depth: 1, range: request.addDimensionGroup.range });
             if (request.deleteDimensionGroup) sheet.rowGroups = [];
@@ -1010,19 +1024,26 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
             if (name === 'updateTableRange') table.range.endRowIndex++;
             else if (name === 'freezeRowsAndColumns') properties.gridProperties.frozenColumnCount = 1;
             else if (name === 'renameSheet') properties.title = 'Changed';
-            else sheet.rowGroups.push({ ...group, collapsed: true });
+            else sheet.rowGroups.push({ depth: 2, collapsed: true, range: { ...group.range, startIndex: 501, endIndex: 505 } });
             expect((await mutate(first.readHandle)).isError).toBe(true);
             const fresh = await read();
+            expect((await mutate(fresh.readHandle, { spreadsheetId: 'foreign' })).isError).toBe(true);
             expect((await mutate(fresh.readHandle, wrong)).isError).toBe(true);
             expect(batchUpdate).not.toHaveBeenCalled();
+            if (name === 'updateTableRange') expect((await mutate(fresh.readHandle, { range: 'Tab!A1' })).isError).toBe(true);
             const result = await mutate(fresh.readHandle);
+            if (name === 'ungroupAllRows') {
+                expect(batchUpdate.mock.calls[0][0].requestBody.requests.map(r => r.deleteDimensionGroup.range.startIndex)).toEqual([501, 0]);
+                expect(textOf(result)).toContain('2 row group(s) cleared');
+            }
             expect(result.isError).toBeFalsy();
             expect(batchUpdate).toHaveBeenCalledTimes(1);
             expect(result.readHandle).toEqual(expect.any(String));
             expect(result.readHandle).not.toBe(fresh.readHandle);
+            if (name === 'freezeRowsAndColumns') expect(batchUpdate.mock.calls[0][0].requestBody.requests[0].updateSheetProperties.properties.sheetId).toBe(1);
             expect(result.structuredContent.observedResourceState.structure.sheets[0]).toMatchObject({
                 title: properties.title, frozenRowCount: properties.gridProperties.frozenRowCount ?? 0,
-                rowGroups: sheet.rowGroups, tables: [{ range: table.range }],
+                rowGroups: sheet.rowGroups, tables: expect.arrayContaining([{ ...table, range: expect.objectContaining(table.range) }]),
             });
             expect((await mutate(fresh.readHandle)).isError).toBe(true);
             expect(batchUpdate).toHaveBeenCalledTimes(1);
@@ -1030,17 +1051,9 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
     });
 
     it('checks every registered Sheets mutation against the modern missing-handle contract', async () => {
-        const additiveExemptions = new Set([
-            'appendRows', // Inserts rows through values.append with INSERT_ROWS.
-            'addSheet', // Creates a new tab.
-            'duplicateSheet', // Copies an existing tab into a new tab.
-            'addConditionalFormatting', // Inserts a new rule into the rule list.
-            'createTable', // Adds a table object to the sheet.
-            'appendTableRows', // Inserts rows with INSERT_ROWS after the table.
-            'insertChart', // Adds a new embedded chart.
-        ]);
         const readsOrNewFile = new Set(['readSpreadsheet', 'getSpreadsheetInfo', 'getTable', 'listTables', 'readCellFormat', 'createSpreadsheet']);
         const fixtures = {
+            createTable: { name: 'NewTable', range: 'A1:B3' },
             renameSheet: { sheetId: 1, newName: 'Renamed' }, updateTableRange: { tableIdentifier: 'Table1', range: 'A1:B3' },
             freezeRowsAndColumns: { frozenRows: 1 }, groupRows: { groups: [{ startRowIndex: 1, endRowIndex: 3 }] }, ungroupAllRows: {},
             autoResizeColumns: {}, setColumnWidths: { columnWidths: [{ column: 'A', width: 50 }] },

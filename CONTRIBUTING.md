@@ -31,9 +31,13 @@ After the write, settle the tracker:
 - **Sheets**: value writes (`writeSpreadsheet`, `batchWrite`, `clearRange`) use `dist/resourceHandles.js` to validate an explicit bounded value/formula baseline before their first API write. Structure-changing/destructive tools use a separate `getSpreadsheetInfo` structure baseline that includes chart/table identity and range. `deleteSheet` and `deleteColumns` additionally require `valueReadHandle` from `readSpreadsheet` covering all deleted cells across the current full grid height; both handles are consumed without successors. `formatCells`, `copyFormatting`, and `setDropdownValidation` use a bounded `readCellFormat` format/validation baseline; a `deleteTable(deleteData: true)` call uses the bounded value baseline for the table's actual cleared cells. `setColumnWidths` and `autoResizeColumns` require pixel widths from `readCellFormat` for every target column, including every grid column when the range is omitted. Direct no-context callers retain the tracker fallback.
 - **Drive**: `deleteFile` validates the `getFileInfo` metadata baseline before its first delete/trash API call. Direct no-context callers retain `guardMutation` with `skipExternalCheck`.
 
-On modern transports, `renameSheet`, `freezeRowsAndColumns`, `groupRows`, `ungroupAllRows`, and `updateTableRange` require a structure handle from `getSpreadsheetInfo`. Its successor shows the updated titles, freeze counts, row groups, and table ranges.
+On modern transports, `createTable`, `renameSheet`, `freezeRowsAndColumns`, `groupRows`, `ungroupAllRows`, and `updateTableRange` require a structure handle from `getSpreadsheetInfo`. Its successor shows the updated titles, freeze counts, row groups, and table ranges.
 
 Modern Sheets and Drive calls require explicit resource handles. A resource mutation is guarded before its first side effect, including batches and destructive operations; no metadata-only handle can authorize a spreadsheet value write.
+
+### Additive Sheets exemptions
+
+The Sheets registry exempts `appendRows` and `appendTableRows` because `INSERT_ROWS` shifts rows below the insertion. `addSheet` and `duplicateSheet` create tabs, `insertChart` creates a chart, and `addConditionalFormatting` inserts a rule. Table creation requires a structure handle because it can change existing headers, formatting and validation.
 
 ### How read handles differ from the tracker
 

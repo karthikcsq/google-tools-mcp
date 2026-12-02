@@ -19,9 +19,9 @@ export function register(server) {
             totalRows: z
                 .number()
                 .int()
+                .positive()
                 .optional()
-                .default(500)
-                .describe('Number of rows to clear groups from (default: 500). Set higher if the sheet has more rows.'),
+                .describe('Number of rows to clear groups from (defaults to the entire sheet).'),
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
@@ -33,7 +33,7 @@ export function register(server) {
                     sheets, drive: await getDriveClient(), legacyGuard: () => guardMutation(args.spreadsheetId),
                 });
                 const sheet = resolveStructureSheet(lease.structure, args);
-                const totalRows = args.totalRows ?? 500;
+                const totalRows = args.totalRows ?? sheet.rowCount;
                 const requests = [...sheet.rowGroups].sort((a, b) => b.depth - a.depth)
                     .filter(({ range }) => (range.startIndex ?? 0) < totalRows)
                     .map(({ range }) => ({
@@ -46,7 +46,14 @@ export function register(server) {
                     });
                 });
                 const sheetUrl = `https://docs.google.com/spreadsheets/d/${args.spreadsheetId}/edit`;
-                return `${sheetUrl}\nSuccessfully removed all row groups (${requests.length} group(s) cleared).`;
+                const after = lease.active ? lease.observedSheets :
+                    (await sheets.spreadsheets.get({ spreadsheetId: args.spreadsheetId,
+                        fields: 'sheets(properties(sheetId),rowGroups(range))' })).data.sheets.map(s => ({
+                            sheetId: s.properties.sheetId, rowGroups: s.rowGroups ?? [],
+                        }));
+                const remaining = after?.find(s => s.sheetId === sheet.sheetId)?.rowGroups;
+                return remaining ? `${sheetUrl}\n${sheet.rowGroups.length - remaining.length} row group(s) cleared; ${remaining.length} remain.`
+                    : `${sheetUrl}\nUngrouping submitted; the resulting group count is unavailable.`;
             }
             catch (error) {
                 await lease?.abort();

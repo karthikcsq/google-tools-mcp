@@ -1,6 +1,8 @@
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
-import { getSheetsClient } from '../../clients.js';
+import { guardMutation } from '../../readTracker.js';
+import { beginSheetsStructureMutation, ResourceReadHandleParameter, tableCreationRange } from '../../resourceHandles.js';
+import { getDriveClient, getSheetsClient } from '../../clients.js';
 import * as SheetsHelpers from '../../googleSheetsApiHelpers.js';
 // Column type enum matching Google Sheets API
 const ColumnTypeSchema = z.enum([
@@ -18,6 +20,7 @@ export function register(server) {
         description: 'Creates a new named table with specific column types. Tables provide structured data with typed columns, automatic formatting, and special features like dropdown validation.',
         parameters: z
             .object({
+            readHandle: ResourceReadHandleParameter,
             spreadsheetId: z
                 .string()
                 .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
@@ -68,11 +71,13 @@ export function register(server) {
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
             log.info(`Creating table "${args.name}" in spreadsheet: ${args.spreadsheetId}`);
+            let lease;
             try {
-                // Parse the range to get sheet name and grid range
-                const { sheetName, a1Range } = SheetsHelpers.parseRange(args.range);
-                const sheetId = await SheetsHelpers.resolveSheetId(sheets, args.spreadsheetId, sheetName);
-                const gridRange = SheetsHelpers.parseA1ToGridRange(a1Range, sheetId);
+                lease = await beginSheetsStructureMutation({
+                    spreadsheetId: args.spreadsheetId, readHandle: args.readHandle,
+                    sheets, drive: await getDriveClient(), legacyGuard: () => guardMutation(args.spreadsheetId),
+                });
+                const gridRange = tableCreationRange(args.range, lease.structure);
                 // Build column properties if provided
                 let columnProperties;
                 if (args.columns && args.columns.length > 0) {
@@ -96,11 +101,11 @@ export function register(server) {
                     });
                 }
                 // Create the table
-                const table = await SheetsHelpers.createTableHelper(sheets, args.spreadsheetId, {
+                const table = await lease.write(() => SheetsHelpers.createTableHelper(sheets, args.spreadsheetId, {
                     name: args.name,
                     range: gridRange,
                     columnProperties,
-                });
+                }));
                 return JSON.stringify({
                     url: `https://docs.google.com/spreadsheets/d/${args.spreadsheetId}/edit`,
                     tableId: table.tableId,
@@ -111,6 +116,7 @@ export function register(server) {
                 }, null, 2);
             }
             catch (error) {
+                await lease?.abort();
                 log.error(`Error creating table: ${error.message || error}`);
                 if (error instanceof UserError)
                     throw error;
