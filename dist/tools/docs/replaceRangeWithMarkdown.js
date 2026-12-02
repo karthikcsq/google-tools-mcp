@@ -1,3 +1,4 @@
+import { guardLocalInputPath } from '../../localPathGuard.js';
 // Section-scoped markdown replace (issue #107, canonical for #104).
 //
 // The gap this closes: every existing write path is at one of two extremes.
@@ -388,6 +389,7 @@ const ReplaceRangeParameters = DocumentIdParameter.extend({
     markdown: z.string().optional().describe('Inline markdown to put in the range. Prefer filePath for content longer than ~2000 characters.'),
     filePath: z.string().optional().describe('Path to a local markdown file to use as the replacement content. Takes precedence over markdown.'),
     preserveHeading: z.boolean().optional().default(true).describe('Heading targets only. True (default) replaces the content BELOW the heading and keeps the heading itself; false moves the range start to the heading paragraph so the heading is replaced too.'),
+    lineBreakMode: z.enum(['preserve', 'commonmark']).optional().default('commonmark').describe("How literal Markdown newlines are imported: 'preserve' writes Docs soft returns; 'commonmark' (default) folds them to spaces. Explicit Markdown hard breaks always remain soft returns."),
     onFidelityLoss: z.enum(['block', 'warn']).optional().default('block').describe("What to do when the range contains content markdown cannot represent (images, footnotes, a generated table of contents). 'block' (default) refuses and names what would be lost; 'warn' proceeds and reports it. Content OUTSIDE the range is never inspected and never at risk."),
     dryRun: z.boolean().optional().default(false).describe('Resolve and validate the range, report what would change, and make no writes.'),
     tabId: z.string().optional().describe('The ID of the specific tab to edit. If not specified, edits the first tab.'),
@@ -416,25 +418,6 @@ export function register(server) {
             // skip the fidelity block.
             const preserveHeading = args.preserveHeading ?? true;
             const onFidelityLoss = args.onFidelityLoss ?? 'block';
-            // Resolve the replacement content BEFORE taking the lease: a missing
-            // or empty payload is a pure input error and must not reserve (and
-            // therefore burn) the caller's read handle.
-            let markdown = args.markdown;
-            if (args.filePath) {
-                try {
-                    markdown = await fs.readFile(args.filePath, 'utf-8');
-                    log.info("Read", `${markdown.length} chars from file: ${args.filePath}`);
-                } catch (err) {
-                    // A local fs error message carries server-side absolute paths,
-                    // so it stays an internal cause (matching appendMarkdown).
-                    throw wrapOperationError('read local markdown file', err, { code: err?.code });
-                }
-            }
-            if (!markdown || markdown.trim().length === 0) {
-                throw publicError('Either markdown or filePath must be provided with non-empty content. ' +
-                    'To remove a range without inserting anything, use deleteRange.');
-            }
-
             const docs = await getDocsClient();
             const lease = await beginDocsMutation(args.documentId, {
                 tabId,
@@ -447,6 +430,25 @@ export function register(server) {
                     },
                 }),
             });
+
+            let markdown = args.markdown;
+            if (args.filePath) {
+                await guardLocalInputPath(args.filePath, lease);
+                try {
+                    markdown = await fs.readFile(args.filePath, 'utf-8');
+                    log.info("Read markdown file:", `${markdown.length} chars from file: ${args.filePath}`);
+                } catch (err) {
+                    // A local fs error message carries server-side absolute paths,
+                    // so it stays an internal cause (matching appendMarkdown).
+                    await lease.abort();
+                    throw wrapOperationError('read local markdown file', err, { code: err?.code });
+                }
+            }
+            if (!markdown || markdown.trim().length === 0) {
+                await lease.abort();
+                throw publicError('Either markdown or filePath must be provided with non-empty content. ' +
+                    'To remove a range without inserting anything, use deleteRange.');
+            }
 
             // Everything from here to the first write is resolution and
             // validation. Those failures release the lease with `abort()` so the
@@ -633,6 +635,7 @@ export function register(server) {
                 const result = await insertMarkdown(docs, args.documentId, markdown, {
                     startIndex: start,
                     tabId: tabId ?? undefined,
+                    lineBreakMode: args.lineBreakMode,
                     writeControl: writeControlChain.current,
                 });
                 writeControlChain.advance({ writeControl: result.batchUpdate?.finalWriteControl });

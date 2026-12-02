@@ -1,6 +1,7 @@
 // Centralized logger with LOG_LEVEL support.
 // All log output goes to stderr (stdout reserved for MCP protocol).
 // Plain logs and structured tool-call records are both persisted by default.
+import { getRequestContext } from './requestContext.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import { redactDiagnostic } from './errors.js';
@@ -312,7 +313,7 @@ export function logToolCall(record) {
         }
         fs.appendFileSync(filePath, line, 'utf8');
         structuredBytes += Buffer.byteLength(line);
-        if (shouldLog('debug')) console.error(`${timestamp()} [DEBUG] ${JSON.stringify(safe)}`);
+        if (!getRequestContext() && shouldLog('debug')) console.error(`${timestamp()} [DEBUG] ${JSON.stringify(safe)}`);
     } catch {
         warnFileFailure(filePath);
     }
@@ -392,7 +393,9 @@ function log(level, args, metadataOnly = false) {
     const tag = level.toUpperCase();
     const ts = timestamp();
     const diagnostic = formatArgs(args);
-    console.error(`${ts} [${tag}] ${diagnostic}`);
+    if (!getRequestContext() || level === 'warn' || level === 'error') {
+        console.error(`${ts} [${tag}] ${diagnostic}`);
+    }
     const msg = metadataOnly ? diagnostic : typeof args[0] === 'string' ? redactDiagnostic(args[0]) : '';
     if (logStream) {
         try {

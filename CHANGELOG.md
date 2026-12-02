@@ -18,7 +18,7 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
-## [4.0.0-rc.9] - 2026-12-01
+## [4.0.0-rc.10] - 2026-12-01
 
 PR [#171](https://github.com/karthikcsq/google-tools-mcp/pull/171) by
 [@ElliotDrel](https://github.com/ElliotDrel), with Codex implementation and
@@ -37,6 +37,14 @@ independent review.
   errors are classified even without an HTTP response, and document-creation
   warnings omit caught text. Caller errors retain server-authored recovery instructions,
   and plain logs retain static labels and fixed tool-failure metadata.
+
+## [4.0.0-rc.9] - 2026-12-01
+
+[@ElliotDrel](https://github.com/ElliotDrel) added a bounded Docs text search, HTTP handle-owned file inputs with explicit local drafts on stdio, CommonMark line folding by default, isolated editable workspaces, and improved Markdown conversion and revision checks in [#193](https://github.com/karthikcsq/google-tools-mcp/pull/193).
+
+JSON reads omit temporary image download URLs so repeated reads share a baseline. Consecutive and paragraph-edge soft returns survive Markdown round trips. `findText` reports whether its match limit omitted results.
+
+Two trailing spaces or a backslash before a newline, and inline `<br>`, produce Docs soft returns. Unsupported link destinations are dropped with a warning while their visible text is preserved.
 
 ## [4.0.0-rc.8] - 2026-12-01
 

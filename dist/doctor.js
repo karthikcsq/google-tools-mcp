@@ -63,6 +63,11 @@ export function formatDoctorReport(report, json = false) {
     if (['environment', 'file', 'missing', 'none'].includes(report.http?.tokenSource)) {
         safe.http = { ...safe.http, tokenSource: report.http.tokenSource };
     }
+    if (Array.isArray(safe.clients)) {
+        safe.clients = safe.clients.map(client => typeof client.raw === 'string'
+            ? { ...client, raw: client.raw.replace(/[\r\n\u0085\u2028\u2029]+/g, ' ').slice(0, 200) }
+            : client);
+    }
     if (json) return `${JSON.stringify(safe, null, 2)}\n`;
     return [safe.healthy ? 'Setup is healthy.' : 'Setup problems found:',
         ...(safe.problems || []).map(problem => `- ${problem}`),

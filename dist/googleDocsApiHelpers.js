@@ -164,17 +164,18 @@ export async function executeBatchUpdateWithSplitting(docs, documentId, requests
     // Separate requests into three categories
     // Order of execution: delete → insert → format
     const deleteRequests = requests.filter((r) => 'deleteContentRange' in r);
-    const insertRequests = requests.filter((r) => 'insertText' in r ||
-        'insertTable' in r ||
-        'insertPageBreak' in r ||
-        'insertInlineImage' in r ||
-        'insertSectionBreak' in r);
-    const formatRequests = requests.filter((r) => !('deleteContentRange' in r) &&
-        !('insertText' in r ||
-            'insertTable' in r ||
-            'insertPageBreak' in r ||
-            'insertInlineImage' in r ||
-            'insertSectionBreak' in r));
+    // A bullet operation consumes leading tabs. Later inserts in that sequence
+    // use post-conversion indices and must stay in the formatting phase.
+    const firstBullet = requests.findIndex((request) => request.createParagraphBullets);
+    const insertRequests = [];
+    const formatRequests = [];
+    for (const [index, request] of requests.entries()) {
+        if (request.deleteContentRange) continue;
+        const insert = request.insertText || request.insertTable || request.insertPageBreak ||
+            request.insertInlineImage || request.insertSectionBreak;
+        if (insert && (firstBullet < 0 || index < firstBullet)) insertRequests.push(request);
+        else formatRequests.push(request);
+    }
     let totalApiCalls = 0;
     // Chain the optimistic-concurrency guard across every batch this operation
     // sends. When markdown is split into delete/insert/format phases (or a phase
@@ -380,7 +381,7 @@ async function getDocumentTextAndSegments(docs, documentId, tabId) {
 /**
  * Maps a position in the concatenated fullText back to the actual document index.
  */
-function mapFullTextPositionToDocIndex(posInFullText, segments) {
+function mapFullTextPositionToDocIndex(posInFullText, segments, preferPrevious = true) {
     let currentPos = 0;
     for (const seg of segments) {
         const segStart = currentPos;
@@ -389,7 +390,7 @@ function mapFullTextPositionToDocIndex(posInFullText, segments) {
             return seg.start + (posInFullText - segStart);
         }
         // Also handle the position being exactly at segEnd (for end indices)
-        if (posInFullText === segEnd) {
+        if (preferPrevious && posInFullText === segEnd) {
             return seg.start + seg.text.length;
         }
         currentPos = segEnd;
@@ -486,6 +487,35 @@ function findAllOccurrences(fullText, segments, textToFind) {
         searchFrom = idx + 1;
     }
     return occurrences;
+}
+
+/** Bounded read-only match listing for the public findText tool. */
+export function findTextOccurrencesInDoc(docJson, textToFind, tabId, maxMatches = 20, contextChars = 80) {
+    const result = extractTextAndSegments(docJson, tabId);
+    if (!result || !textToFind) return [];
+    const { fullText, segments } = result;
+    const matches = [];
+    let from = 0;
+    while (matches.length < maxMatches) {
+        const index = fullText.indexOf(textToFind, from);
+        if (index < 0) break;
+        const end = index + textToFind.length;
+        const startIndex = mapFullTextPositionToDocIndex(index, segments, false);
+        const endIndex = mapFullTextPositionToDocIndex(end, segments);
+        from = end;
+        if (endIndex - startIndex !== textToFind.length) {
+            from = index + 1;
+            continue;
+        }
+        matches.push({
+            startIndex, endIndex,
+            contextBefore: fullText.slice(Math.max(0, index - contextChars), index),
+            match: fullText.slice(index, end),
+            contextAfter: fullText.slice(end, Math.min(fullText.length, end + contextChars)),
+        });
+
+    }
+    return matches;
 }
 const SEARCH_FAILURE_CONTEXT_CHARS = 40;
 

@@ -43,6 +43,7 @@ describe('Tool Registration', () => {
                 'modifyText',
                 'batchModifyText',
                 'findAndReplace',
+                'findText',
                 'replaceRangeWithMarkdown',
                 'listHeadings',
                 'insertTable',
@@ -278,7 +279,7 @@ describe('Total tool count', () => {
     it('registers exactly 132 tools in the consolidated base surface (docs/utils/drive/extras/sheets/calendar/forms/maps/gmail subset)', async () => {
         const server = createMockServer();
         await registerBase(server);
-        expect(server.getTools().size).toBe(132);
+        expect(server.getTools().size).toBe(133);
     });
 
     it('with legacy aliases explicitly enabled, adds exactly 72 snake_case aliases (204 total)', async () => {
@@ -288,7 +289,7 @@ describe('Total tool count', () => {
         const { registerLegacyAliases } = await import('../dist/tools/legacyAliases.js');
         const added = registerLegacyAliases(server, server.getTools());
         expect(added).toBe(72);
-        expect(server.getTools().size).toBe(204);
+        expect(server.getTools().size).toBe(205);
     });
 
     it('legacy aliases are opt-in: registerLegacyAliases is a no-op when the env var is unset (issue #31/#33 regression guard)', async () => {
@@ -308,7 +309,7 @@ describe('Total tool count', () => {
     // the test-helper subset. 160 = 156 pre-docs-cluster + the 4 new docs tools
     // (replaceRangeWithMarkdown, updateComment, batchModifyText, listHeadings);
     // 232 = 228 pre-docs-cluster (with aliases) + the same 4 (no aliases for them).
-    it('registerAllTools (real production path) registers exactly 160 tools by default (aliases opt-in, unset)', async () => {
+    it('registerAllTools (real production path) registers exactly 161 tools by default (aliases opt-in, unset)', async () => {
         // Registration must work with a read-only transport adapter.
         const server = Object.freeze(createMockServer());
         const { registerAllTools } = await import('../dist/tools/index.js');
@@ -316,9 +317,7 @@ describe('Total tool count', () => {
         const info = jest.spyOn(logger, 'info').mockImplementation(() => {});
         try {
             await registerAllTools(server);
-            // 156 on this branch before the docs cluster landed; 160 with its
-            // four new tools, which this branch adds none of.
-            expect(server.getTools().size).toBe(160);
+            expect(server.getTools().size).toBe(161);
             expect(info).toHaveBeenCalledWith("Loaded all", expect.stringMatching(/^\d+ categories in \d+ms\.$/));
             expect(server.getTools().get('feedback').parameters.parse({ type: 'bug', title: 'x', description: 'y' }))
                 .toMatchObject({ includeDiagnostics: false, confirmPublicPost: false });
@@ -330,7 +329,7 @@ describe('Total tool count', () => {
         const server = createMockServer();
         const { registerAllTools } = await import('../dist/tools/index.js');
         await registerAllTools(server);
-        expect(server.getTools().size).toBe(232);
+        expect(server.getTools().size).toBe(233);
     });
 });
 
@@ -403,7 +402,7 @@ describe('help: per-tool discovery', () => {
         const names = (await help.execute({ listTools: true })).split('\n');
         expect(names).toContain('formatCells');
         expect(names).toContain('readDocument');
-        expect(names.length).toBe(160);
+        expect(names.length).toBe(161);
         expect([...names]).toEqual([...names].sort());
     });
 

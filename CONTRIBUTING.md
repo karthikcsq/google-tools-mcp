@@ -47,6 +47,8 @@ A read handle is an explicit capability. A successful `readDocument` calls `mint
 
 The range-scoped layer on top of this (`lease.guardTargets`) is described in [docs/architecture.md, "Range precision"](docs/architecture.md#range-precision-issue-108). The client-facing contract is in [docs/http-mode.md](docs/http-mode.md#the-readhandle-contract-on-http).
 
+Docs file inputs must validate the HTTP handle's private workspace path before opening the file. Stdio callers may supply a local draft. Whole-document writes that accept comment-only revision moves must compare the complete projection and Drive timestamp before changing the pinned revision.
+
 When you add a Docs mutation:
 
 1. Declare `readHandle: ReadHandleParameter` (from `dist/docsHandles.js`) in the schema.

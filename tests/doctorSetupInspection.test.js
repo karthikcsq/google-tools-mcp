@@ -26,6 +26,14 @@ describe('doctor report and setup inspection', () => {
     it('uses a healthy managed HTTP service when no transport was persisted', async () => {
         expect(await resolveDoctorTransport({ env: {}, getHttpStatus: async () => ({ healthy: true }) })).toBe('http');
     });
+    it('shows a bounded single-line local inspection error in both formats', () => {
+        const report = { clients: [{ client: 'Local', raw: 'Inspection failed\r\n' + 'x'.repeat(240) }] };
+        const raw = JSON.parse(formatDoctorReport(report, true)).clients[0].raw;
+        expect(raw).toHaveLength(200);
+        expect(raw).toMatch(/^Inspection failed x+$/);
+        expect(formatDoctorReport(report)).toContain(raw);
+    });
+
     it('redacts entry Authorization values, unknown raw output, and registered secrets in JSON and human output', () => {
         const unregister = registerSecret('registered-doctor-secret');
         try {

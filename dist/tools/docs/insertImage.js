@@ -1,3 +1,4 @@
+import { guardLocalInputPath } from '../../localPathGuard.js';
 import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getDocsClient, getDriveClient, getScriptClient } from '../../clients.js';
@@ -38,6 +39,7 @@ export function register(server) {
             message: 'Provide only one of imageUrl or localImagePath, not both.',
         }),
         execute: async (args, { log }) => {
+            await guardLocalInputPath(args.localImagePath);
             const docs = await getDocsClient();
             const appsScriptDeploymentId = process.env.APPS_SCRIPT_DEPLOYMENT_ID;
             try {

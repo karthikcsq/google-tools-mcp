@@ -1,3 +1,4 @@
+import { guardLocalInputPath } from '../../localPathGuard.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
@@ -56,6 +57,7 @@ export function register(server) {
                 .describe('MIME type override. If not provided, auto-detected from file extension.'),
         }),
         execute: async (args, { log }) => {
+            await guardLocalInputPath(args.localPath);
             const drive = await getDriveClient();
 
             // Validate file exists

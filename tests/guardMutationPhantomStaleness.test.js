@@ -75,6 +75,26 @@ describe('guardMutation — phantom staleness (#119)', () => {
         expect(getLastReadRevisionId(id)).toBe('rev-after-autosave');
     });
 
+    it('refuses a backwards Docs timestamp when the projection lacks its revision', async () => {
+        trackRead('missing-revision', '2026-08-28T03:00:00Z', 'body', null, 'projection');
+        mockDriveReturning('2026-08-28T02:00:00Z');
+        await expect(guardMutation('missing-revision')).rejects.toThrow(/went backwards.*no Docs revision/);
+    });
+
+    it.each(['Sheets', 'Drive'])('accepts a lagging %s timestamp without a Docs revision', async (id) => {
+        trackRead(id, '2026-08-28T03:00:00Z');
+        mockDriveReturning('2026-08-28T02:00:00Z');
+        await expect(guardMutation(id)).resolves.toBeUndefined();
+    });
+
+    it('distinguishes a large timestamp jump at the same opaque revision (#136)', async () => {
+        trackRead('jump', '2026-08-28T02:00:00Z', 'body', 'opaque');
+        mockDriveReturning('2026-08-28T03:00:00Z');
+        await expect(guardMutation('jump', { contentFetcher: async () => ({ content: 'body', revisionId: 'opaque' }) }))
+            .rejects.toThrow(/inconsistent Drive and Docs metadata/i);
+        await expect(guardMutation('jump')).resolves.toBeUndefined();
+    });
+
     it('still raises with a real diff when the content actually changed', async () => {
         const id = `phantom-real-change-${Date.now()}`;
         trackRead(id, '2026-08-28T02:38:33.897Z', '# before', 'rev-read');

@@ -83,7 +83,10 @@ export async function tryGhCli(title, body, label, { run = runArgv } = {}) {
         const issueUrl = String(stdout).trim().split('\n').pop();
         return { ok: true, issueUrl };
     } catch (err) {
-        return { ok: false, reason: `gh CLI failed: ${err.stderr || err.message || err}` };
+        const reason = err?.code === 'ENOENT' ? 'gh CLI not installed'
+            : err?.code === 4 || /gh auth login|not logged (?:in|into)|authentication required/i.test(String(err?.stderr ?? ''))
+                ? 'gh CLI not authenticated' : 'gh CLI failed';
+        return { ok: false, reason };
     } finally {
         try { await fs.unlink(tmpFile); } catch {}
     }
@@ -111,7 +114,7 @@ const HINT_EXCLUDED_TOOLS = new Set(['troubleshoot', 'feedback', 'help', 'logout
 // metadata can declare operation semantics. Action-based tools are included
 // only for their listed read actions.
 export const RETRY_SAFE_READ_TOOL_NAMES = new Set([
-    'readDocument', 'listTabs', 'listHeadings', 'getFormatting', 'getComment', 'listComments',
+    'readDocument', 'findText', 'listTabs', 'listHeadings', 'getFormatting', 'getComment', 'listComments',
     'listDriveFiles', 'searchDocuments', 'getFileInfo', 'listFolderContents', 'getFolderInfo',
     'listSharedDrives', 'listSharedWithMe', 'getFilePath', 'listPermissions',
     'listRevisions', 'getRevision', 'readFile', 'readDriveFile', 'searchFileContents',

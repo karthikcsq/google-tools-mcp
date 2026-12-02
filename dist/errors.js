@@ -351,7 +351,7 @@ export function formatGoogleFailure(error, failure) {
     const details = upstream.response?.data?.error?.details;
     for (const entry of Array.isArray(details) ? details : []) {
         for (const violation of Array.isArray(entry?.fieldViolations) ? entry.fieldViolations : []) {
-            if (fields.size < 8 && typeof violation?.field === 'string' && /^[A-Za-z0-9_.\[\]]{1,120}$/.test(violation.field)) fields.add(violation.field);
+            if (fields.size < 8 && typeof violation?.field === 'string' && /^[A-Za-z0-9_.\[\]]{1,60}$/.test(violation.field)) fields.add(violation.field);
         }
     }
     const detail = getApiErrorDetail(upstream);
@@ -453,7 +453,7 @@ function redactString(value, secrets) {
     // regardless of where a secret happens to land.
     let result = value;
     result = result.replace(/([?&](?:access[_-]?token|refresh[_-]?token|id[_-]?token|oauth[_-]?token|session[_-]?token|token|client[_-]?secret|api[_-]?key|google[_-]?api[_-]?key|key|password|credential)=)[^&#\s"']*/gi, `$1${REDACTED}`);
-    result = result.replace(/((?:authorization|access[_-]?token|refresh[_-]?token|id[_-]?token|oauth[_-]?token|session[_-]?token|token[_-]?value|token|client[_-]?secret|api[_-]?key|google[_-]?api[_-]?key|private[_-]?key|password|credential|cookie|set[_-]?cookie)\s*[=:]\s*["']?)(?:Bearer\s+)?[^\s,;"'}\]]+/gi, `$1${REDACTED}`);
+    result = result.replace(/((?:authorization|access[_-]?token|refresh[_-]?token|id[_-]?token|oauth[_-]?token|session[_-]?token|token[_-]?value|token|client[_-]?secret|api[_-]?key|google[_-]?api[_-]?key|private[_-]?key|password|credential|cookie|set[_-]?cookie)["']?\s*[=:]\s*["']?)(?:Bearer\s+)?[^\s,;"'}\]]+/gi, `$1${REDACTED}`);
     result = result.replace(/\bBearer\s+[^\s,;"'}\]]+/gi, `Bearer ${REDACTED}`);
     for (const secret of secrets) result = result.split(secret).join(REDACTED);
 

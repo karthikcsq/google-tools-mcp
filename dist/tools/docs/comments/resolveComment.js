@@ -2,7 +2,7 @@ import { publicError, isPublicError, wrapOperationError, getApiErrorDetail } fro
 import { z } from 'zod';
 import { getDriveClient } from '../../../clients.js';
 import { DocumentIdParameter } from '../../../types.js';
-import { refreshTrackedRevisionAfterComment } from './trackedRevision.js';
+import { priorCommentProjection, refreshTrackedRevisionAfterComment } from './trackedRevision.js';
 export function register(server) {
     server.addTool({
         name: 'resolveComment',
@@ -18,6 +18,7 @@ export function register(server) {
                 // The only supported resolution mechanism: a reply carrying
                 // action: 'resolve'. `comments.resolved` is output-only and
                 // silently ignores writes through comments.update.
+                const before = await priorCommentProjection(args.documentId);
                 await drive.replies.create({
                     fileId: args.documentId,
                     commentId: args.commentId,
@@ -36,7 +37,7 @@ export function register(server) {
                 const docUrl = `https://docs.google.com/document/d/${args.documentId}/edit`;
                 // The resolve reply was created either way (verified or not),
                 // so the Docs revision has moved either way.
-                await refreshTrackedRevisionAfterComment(args.documentId, log);
+                await refreshTrackedRevisionAfterComment(args.documentId, log, before);
                 if (verifyComment.data.resolved) {
                     return `${docUrl}\nComment ${args.commentId} has been marked as resolved.`;
                 }

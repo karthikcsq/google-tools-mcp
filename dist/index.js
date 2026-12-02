@@ -75,6 +75,7 @@ if (allowedOptions) {
 // and an unknown top-level argument never load credentials or the tool catalog.
 const [
     { logger },
+    { redactDiagnostic },
     { getConfigDir },
     { checkForUpdate },
     { assertSafeHttpBinding },
@@ -84,6 +85,7 @@ const [
     { createDoctorDesiredEntryResolver, formatDoctorReport, resolveDoctorTransport },
 ] = await Promise.all([
     import('./logger.js'),
+    import('./errors.js'),
     import('./config.js'),
     import('./updateCheck.js'),
     import('./httpAuth.js'),
@@ -188,7 +190,7 @@ if (['start', 'status', 'restart', 'stop'].includes(subcommand)) {
             `Shared HTTP service ${result.status} at ${state.url}.\n`);
         await exitOperationsCli(0);
     } catch (error) {
-        process.stderr.write(`Shared HTTP ${subcommand} failed: ${error?.message || 'unknown failure'}\n`);
+        process.stderr.write(`Shared HTTP ${subcommand} failed: ${redactDiagnostic(error?.message || 'unknown failure')}\n`);
         await exitOperationsCli(1);
     }
 }
@@ -211,7 +213,7 @@ if (process.argv[2] === 'setup') {
         await runSetup({ reauth: process.argv.slice(3).includes('--reauth') });
         process.exit(0);
     } catch (error) {
-        console.error('\nSetup failed:', error.message || error);
+        console.error('\nSetup failed:', redactDiagnostic(error.message || error));
         process.exit(1);
     }
 }
@@ -299,7 +301,7 @@ if (useHttp) {
         httpConfig = resolveHttpServiceConfig(process.env);
         assertSafeHttpBinding(httpConfig);
     } catch (configError) {
-        process.stderr.write(`FATAL: ${configError.message}\n`);
+        process.stderr.write(`FATAL: ${redactDiagnostic(configError.message)}\n`);
         process.exit(1);
     }
 }
@@ -310,7 +312,7 @@ if (useHttp && !httpConfig.noAuth) {
         httpTokenInfo = await ensureHttpToken();
         httpToken = httpTokenInfo.token;
     } catch (tokenError) {
-        process.stderr.write(`FATAL: Could not load the shared HTTP token (${tokenError?.message || 'unknown failure'}).\n`);
+        process.stderr.write(`FATAL: Could not load the shared HTTP token (${redactDiagnostic(tokenError?.message || 'unknown failure')}).\n`);
         process.exit(1);
     }
 }
@@ -339,7 +341,7 @@ try {
             try {
                 assertHttpServiceConfigurationMatch(existing, httpConfig, packageVersion);
             } catch (configurationError) {
-                process.stderr.write(`FATAL: ${configurationError.message}\n`);
+                process.stderr.write(`FATAL: ${redactDiagnostic(configurationError.message)}\n`);
                 await exitOperationsCli(1);
             }
             process.stderr.write(`Shared HTTP service is already healthy at ${existing.state.url}; attach clients to that instance.\n`);
