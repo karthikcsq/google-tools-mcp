@@ -15,7 +15,7 @@
 export const name = 'issue-105-json-format-size';
 export const issue = 105;
 export const description = "readDocument(format='json') must return bounded output or direct callers to format='index'.";
-export const expectedOnBase = 'fail';
+export const expectedOnBase = 'pass';
 
 const MAX_RATIO = 20;
 

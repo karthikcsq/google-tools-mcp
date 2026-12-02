@@ -11,7 +11,7 @@
 export const name = 'issue-14-explicit-font-color';
 export const issue = 14;
 export const description = 'Acceptance: text written by replaceDocumentWithMarkdown must carry an explicit foreground color.';
-export const expectedOnBase = 'fail';
+export const expectedOnBase = 'pass';
 
 export async function run(ctx) {
     const doc = await ctx.createDoc(ctx.title('#14 explicit font color'), 'Placeholder body replaced below.');

@@ -1,6 +1,13 @@
 // Confined real-HTTP acceptance for Docs read handles and Markdown issue fixes.
 // Every file is created through ctx inside the smoke-test folder and the helper
 // uses the production loopback TCP server rather than calling a tool directly.
+export const loopbackTools = {
+    readDocument: 'documentId',
+    appendMarkdown: 'documentId',
+    replaceDocumentWithMarkdown: 'documentId',
+    findText: 'documentId',
+};
+
 export const name = 'docs-handle-safety';
 export const issue = '136,137,144,145,149-152';
 export const description = 'HTTP Docs handles, stale full projection refusal, bounded findText, and Markdown loss/line-break contracts.';
@@ -15,7 +22,7 @@ function handle(ctx, result, label) {
 
 export async function run(ctx) {
     const doc = await ctx.createDoc(ctx.title('#136 Docs HTTP handles'), ctx.fixture('docs-handle-safety.md'));
-    const http = await ctx.startLoopbackMcp();
+    const http = await ctx.startLoopbackMcp(loopbackTools);
     try {
         const first = await http.call('readDocument', { documentId: doc.id, format: 'markdown' });
         const firstHandle = handle(ctx, first, 'readDocument');
@@ -38,6 +45,7 @@ export async function run(ctx) {
             'findText did not return one UTF-16 Docs index range.');
 
         const staleRead = await http.call('readDocument', { documentId: doc.id, format: 'markdown' });
+        await ctx.call('readDocument', { documentId: doc.id, format: 'markdown' });
         await ctx.call('appendText', { documentId: doc.id, text: 'external state for stale test' });
         const stale = await http.call('replaceDocumentWithMarkdown', {
             documentId: doc.id, markdown: 'must not replace', readHandle: handle(ctx, staleRead, 'stale read'),
@@ -64,8 +72,10 @@ export async function run(ctx) {
         ctx.assertMatch(textOf(converted), /Dropped link destination.*placeholder/i, 'Encoded placeholder link was not warned.');
         const preserved = await http.call('readDocument', { documentId: doc.id, format: 'markdown' });
         ctx.assertIncludes(textOf(preserved), 'preserve one  \npreserve two', 'Preserve mode did not round-trip the literal newline as a Docs soft return.');
-        ctx.assertIncludes(textOf(preserved), '[good](https://example.test/ok)', 'Legitimate HTTPS link did not round-trip.');
-        ctx.assertIncludes(textOf(preserved), '[mail](mailto:person@example.test)', 'Legitimate mailto link did not round-trip.');
+        // Docs can annotate link labels with its default link color.
+        const links = textOf(preserved).replace(/<span style="color:#[0-9a-f]{6}">([^<]*)<\/span>/gi, '$1');
+        ctx.assertIncludes(links, '[good](https://example.test/ok)', 'Legitimate HTTPS link did not round-trip.');
+        ctx.assertIncludes(links, '[mail](mailto:person@example.test)', 'Legitimate mailto link did not round-trip.');
 
         const commonRead = await http.call('readDocument', { documentId: doc.id, format: 'markdown' });
         const common = await http.call('replaceDocumentWithMarkdown', {
@@ -83,6 +93,10 @@ export async function run(ctx) {
         ctx.assert(!listWrite.isError, textOf(listWrite));
         const listRead = await http.call('readDocument', { documentId: doc.id, format: 'markdown' });
         ctx.assertIncludes(textOf(listRead), mixedList, 'Ordered numbering and nested bullet children must round-trip.');
+        const listJson = JSON.parse(await ctx.call('readDocument', { documentId: doc.id, format: 'json', maxLength: 500000 }));
+        const children = listJson.body.content.map(e => e.paragraph).filter(p => p?.elements.some(e => e.textRun?.content.includes('Probe')));
+        ctx.assert(children.length === 7 && children.every(p => p.paragraphStyle.indentStart.magnitude === 72
+            && p.paragraphStyle.indentFirstLine.magnitude === 54), 'Nested bullets must retain the native one-level indent.');
         // Use a disposable copy of an image fixture inside the configured test
         // folder. files.copy is confined by the existing live-smoke guard.
         const fixture = process.env.GOOGLE_MCP_TEST_IMAGE_DOC_ID;

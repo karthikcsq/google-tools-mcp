@@ -18,7 +18,7 @@
 export const name = 'issue-107-section-scoped-rewrite';
 export const issue = 107;
 export const description = 'Rewriting one section must preserve list nesting inside it and leave every other section untouched.';
-export const expectedOnBase = 'fail';
+export const expectedOnBase = 'pass';
 
 const OLD_SECTION = '1. Book the room.\n2. Confirm catering.\n3. Send the partner packet.';
 const NEW_SECTION_MARKDOWN = '1. Rebook the room.\n    1. Confirm the projector.\n    2. Confirm the mics.\n2. Reconfirm catering.';

@@ -7,7 +7,7 @@
 export const name = 'checklist-1-nested-ordered-list-roundtrip';
 export const issue = '';
 export const description = 'Manual checklist 1: a three-level ordered list must survive a markdown read/re-import round trip.';
-export const expectedOnBase = 'fail';
+export const expectedOnBase = 'pass';
 
 const LEVEL_2 = 'First sub-item under one.';
 const LEVEL_3 = 'A third-level item.';

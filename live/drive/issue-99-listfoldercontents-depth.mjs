@@ -16,7 +16,7 @@
 export const name = 'issue-99-listfoldercontents-depth';
 export const issue = 99;
 export const description = 'listFolderContents must support a depth option that returns a nested tree in one call.';
-export const expectedOnBase = 'fail';
+export const expectedOnBase = 'pass';
 
 export async function run(ctx) {
     // A 3-deep tree: root/level1/level2, with one document at each level.

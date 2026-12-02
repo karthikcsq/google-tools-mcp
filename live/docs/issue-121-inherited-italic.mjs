@@ -14,7 +14,7 @@
 export const name = 'issue-121-inherited-italic';
 export const issue = 121;
 export const description = 'A long modifyText replacement must not silently inherit the italic style of the placeholder it replaced.';
-export const expectedOnBase = 'fail';
+export const expectedOnBase = 'pass';
 
 const PLACEHOLDER = 'Not drafted yet. Same information, same details, just addressed to the partner contact.';
 const FIRST_LINE = 'First paragraph of the real draft.';

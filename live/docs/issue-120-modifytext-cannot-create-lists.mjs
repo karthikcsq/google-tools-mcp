@@ -13,7 +13,7 @@
 export const name = 'issue-120-modifytext-cannot-create-lists';
 export const issue = 120;
 export const description = 'modifyText must be able to give a mid-document insert real bullets (paragraphStyle.bulletPreset).';
-export const expectedOnBase = 'fail';
+export const expectedOnBase = 'pass';
 
 const PLACEHOLDER = 'INSERT VERSION B HERE';
 const FIRST_ITEM = 'First bullet of version B.';

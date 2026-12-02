@@ -12,7 +12,7 @@
 export const name = 'checklist-3-comment-resolve-reopen';
 export const issue = 86;
 export const description = 'Manual checklist 3: resolveComment must actually resolve, and a reply must be able to reopen.';
-export const expectedOnBase = 'fail';
+export const expectedOnBase = 'pass';
 
 const ANCHOR = 'The first paragraph is the anchor a comment is attached to.';
 

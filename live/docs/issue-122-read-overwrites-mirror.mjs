@@ -15,7 +15,7 @@
 export const name = 'issue-122-read-overwrites-mirror';
 export const issue = 122;
 export const description = 'The pre-push staleness check must not silently destroy unpushed edits in the local mirror.';
-export const expectedOnBase = 'fail';
+export const expectedOnBase = 'pass';
 
 const LOCAL_ONLY = '## Locally added section';
 
