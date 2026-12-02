@@ -1,16 +1,19 @@
 import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
-import { getSheetsClient } from '../../clients.js';
+import { beginSheetsStructureMutation, ResourceReadHandleParameter } from '../../resourceHandles.js';
+import { getDriveClient, getSheetsClient } from '../../clients.js';
 import * as SheetsHelpers from '../../googleSheetsApiHelpers.js';
 export function register(server) {
     server.addTool({
         name: 'appendRows',
         annotations: sheetWriteAnnotations('appendRows'),
         description: "Append rows to a sheet by range. " +
+            "On modern transports, pass a structure handle from getSpreadsheetInfo. " +
             "Use appendTableRows for a named or identified table. " +
             "Data is added after the last row with content in the specified range.",
         parameters: z.object({
+            readHandle: ResourceReadHandleParameter,
             spreadsheetId: z
                 .string()
                 .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
@@ -30,7 +33,10 @@ export function register(server) {
             const sheets = await getSheetsClient();
             log.info("Appending rows to spreadsheet", `${args.spreadsheetId}, starting at: ${args.range}`);
             try {
-                const response = await SheetsHelpers.appendValues(sheets, args.spreadsheetId, args.range, args.values, args.valueInputOption);
+                const lease = await beginSheetsStructureMutation({
+                    spreadsheetId: args.spreadsheetId, readHandle: args.readHandle, sheets, drive: await getDriveClient(),
+                });
+                const response = await lease.write(() => SheetsHelpers.appendValues(sheets, args.spreadsheetId, args.range, args.values, args.valueInputOption));
                 const updatedCells = response.updates?.updatedCells || 0;
                 const updatedRows = response.updates?.updatedRows || 0;
                 const updatedRange = response.updates?.updatedRange || args.range;

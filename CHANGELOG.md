@@ -22,7 +22,7 @@ into one release.
 
 PR [#223](https://github.com/karthikcsq/google-tools-mcp/pull/223) by [@ElliotDrel](https://github.com/ElliotDrel), with Codex implementation.
 
-- Address delayed Drive version propagation for new and copied Sheets ([#218](https://github.com/karthikcsq/google-tools-mcp/issues/218), [#221](https://github.com/karthikcsq/google-tools-mcp/issues/221)).
+- Bounded value writes and clears verify all captured cells and formulas. A Drive version change alone no longer invalidates a value write ([#218](https://github.com/karthikcsq/google-tools-mcp/issues/218), [#221](https://github.com/karthikcsq/google-tools-mcp/issues/221)).
 
 ## [4.0.0-rc.19] - 2026-12-01
 

@@ -2938,10 +2938,10 @@
     },
     {
       "name": "appendRows",
-      "description": "Append rows to a sheet by range. Use appendTableRows for a named or identified table. Data is added after the last row with content in the specified range.",
+      "description": "Append rows to a sheet by range. On modern transports, pass a structure handle from getSpreadsheetInfo. Use appendTableRows for a named or identified table. Data is added after the last row with content in the specified range.",
       "annotations": {
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": true
       },
@@ -2949,6 +2949,10 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
+          "readHandle": {
+            "description": "Capability returned by the corresponding read tool. Required on the modern MCP runtime, including modern stdio.",
+            "type": "string"
+          },
           "spreadsheetId": {
             "type": "string",
             "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
@@ -3956,10 +3960,10 @@
     },
     {
       "name": "appendTableRows",
-      "description": "Append rows to a Sheets table. Use appendRows for a sheet range. This method respects footers and automatically inserts rows before the footer if one exists.",
+      "description": "Append rows to a Sheets table. On modern transports, pass a structure handle from getSpreadsheetInfo. Use appendRows for a sheet range. This method respects footers and automatically inserts rows before the footer if one exists.",
       "annotations": {
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": true
       },
@@ -3967,6 +3971,10 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
+          "readHandle": {
+            "description": "Capability returned by the corresponding read tool. Required on the modern MCP runtime, including modern stdio.",
+            "type": "string"
+          },
           "spreadsheetId": {
             "type": "string",
             "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."

@@ -571,18 +571,11 @@ export async function readSheetsStructureBaseline({ drive, sheets, spreadsheetId
     };
 }
 
-/**
- * Drive can publish additional versions seconds after Sheets has made a newly
- * created or copied grid readable. Only issue the initial handle after a quiet
- * interval. If the version moves, recapture the data as well as the version.
- */
-export async function readSettledNewSheetBaseline(drive, spreadsheetId, readBaseline) {
-    for (let attempt = 0; attempt < 3; attempt++) {
-        const baseline = await readBaseline();
-        await new Promise((resolve) => setTimeout(resolve, 4000));
-        if (await getDriveVersion(drive, spreadsheetId) === baseline.version) return baseline;
-    }
-    throw publicError('The new spreadsheet is still changing. Read the affected range before writing.');
+// Only fixed-destination value operations can use the bounded fingerprint alone.
+function baselineChanged(current, record, operation) {
+    const rangeScoped = ['writeSpreadsheet', 'batchWrite', 'clearRange'].includes(operation);
+    return current.fingerprint !== record.structuralFingerprint ||
+        (!rangeScoped && current.version !== record.version);
 }
 
 /**
@@ -757,7 +750,7 @@ export async function prepareSheetRangeTargets(sheets, spreadsheetId, ranges) {
  * Reserve a resource handle, serialize same-service mutations, reread the
  * canonical baseline, and hold that lock until the API result is settled.
  */
-export async function beginSheetsMutation({ spreadsheetId, readHandle, drive, sheets, targets, legacyGuard = null }) {
+export async function beginSheetsMutation({ spreadsheetId, readHandle, drive, sheets, targets, operation, legacyGuard = null }) {
     if (!isHandleRuntimeActive()) {
         if (legacyGuard) await legacyGuard();
         return legacySheetsLease(spreadsheetId);
@@ -788,7 +781,7 @@ export async function beginSheetsMutation({ spreadsheetId, readHandle, drive, sh
         const descriptors = normalizeBaselineRanges(metadata.ranges);
         const current = await readSheetsValueBaseline({ drive, sheets, spreadsheetId, descriptors });
         const record = rawLease.record;
-        if (current.version !== record.version || current.fingerprint !== record.structuralFingerprint) {
+        if (baselineChanged(current, record, operation)) {
             await abort();
             throw publicError(SHEETS_REREAD_REQUIRED);
         }
@@ -928,10 +921,7 @@ export async function beginSheetsCellStateMutation({
             spreadsheetId,
             descriptors,
         });
-        if (
-            current.version !== rawLease.record.version ||
-            current.fingerprint !== rawLease.record.structuralFingerprint
-        ) {
+        if (baselineChanged(current, rawLease.record)) {
             await abort();
             throw publicError(SHEETS_REREAD_REQUIRED);
         }
@@ -1131,10 +1121,7 @@ export async function beginSheetsStructureMutation({
             sheets,
             spreadsheetId,
         });
-        if (
-            current.version !== rawLease.record.version ||
-            current.fingerprint !== rawLease.record.structuralFingerprint
-        ) {
+        if (baselineChanged(current, rawLease.record)) {
             await abort();
             throw publicError(SHEETS_REREAD_REQUIRED);
         }
@@ -1162,10 +1149,7 @@ export async function beginSheetsStructureMutation({
                 spreadsheetId,
                 descriptors: normalizeBaselineRanges(valueMetadata.ranges),
             });
-            if (
-                observed.version !== valueLease.record.version ||
-                observed.fingerprint !== valueLease.record.structuralFingerprint
-            ) {
+            if (baselineChanged(observed, valueLease.record)) {
                 throw publicError(SHEETS_REREAD_REQUIRED);
             }
         }
@@ -1322,7 +1306,7 @@ export async function beginDriveDeletion({ fileId, readHandle, drive, legacyGuar
             await abort();
             throw publicError(DRIVE_REREAD_REQUIRED);
         }
-        if (file.trashed || current.version !== rawLease.record.version || current.fingerprint !== rawLease.record.structuralFingerprint) {
+        if (file.trashed || baselineChanged(current, rawLease.record)) {
             await abort();
             throw publicError(DRIVE_REREAD_REQUIRED);
         }

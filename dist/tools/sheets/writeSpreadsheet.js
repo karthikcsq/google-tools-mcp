@@ -36,6 +36,7 @@ export function register(server) {
             try {
                 const targets = await prepareSheetValueTargets(sheets, args.spreadsheetId, [{ range: args.range, values: args.values }]);
                 const lease = await beginSheetsMutation({
+                    operation: 'writeSpreadsheet',
                     spreadsheetId: args.spreadsheetId, readHandle: args.readHandle, drive, sheets, targets,
                     legacyGuard: () => guardMutation(args.spreadsheetId),
                 });

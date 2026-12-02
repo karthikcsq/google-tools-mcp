@@ -6,7 +6,6 @@ import * as SheetsHelpers from '../../googleSheetsApiHelpers.js';
 import { trackRead } from '../../readTracker.js';
 import {
     mintSheetsReadHandle,
-    readSettledNewSheetBaseline,
     readNewSpreadsheetBlankGridBaseline,
     readSheetsValueBaseline,
 } from '../../resourceHandles.js';
@@ -84,12 +83,11 @@ export function register(server) {
                     readStateWarning = 'Spreadsheet was created, but its initial data was not confirmed. It was not seeded as read; call readSpreadsheet before another mutation.';
                 } else {
                     try {
-                        const baseline = await readSettledNewSheetBaseline(drive, spreadsheetId, () =>
-                            initialDataStatus === 'added'
-                            ? readSheetsValueBaseline({
+                        const baseline = initialDataStatus === 'added'
+                            ? await readSheetsValueBaseline({
                                 drive, sheets, spreadsheetId, ranges: [initialDataRange(args.initialData)],
                             })
-                            : readNewSpreadsheetBlankGridBaseline({ drive, sheets, spreadsheetId }));
+                            : await readNewSpreadsheetBlankGridBaseline({ drive, sheets, spreadsheetId });
                         trackRead(spreadsheetId);
                         const issued = await mintSheetsReadHandle(spreadsheetId, baseline);
                         readHandle = issued?.readHandle;

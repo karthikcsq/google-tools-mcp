@@ -21,8 +21,6 @@ export async function run(ctx) {
                 return { id: created.id, readHandle: applyResultAnnotations({ content: [] }).readHandle };
             });
             ctx.assert(typeof readHandle === 'string', 'Creation returned no read handle.');
-            // Allow asynchronous Drive versions to surface between client turns.
-            await ctx.sleep(5000);
             const result = await ctx.call('writeSpreadsheet', {
                 spreadsheetId: id, range: 'Sheet1!C2', values: [['Done']], readHandle,
             });

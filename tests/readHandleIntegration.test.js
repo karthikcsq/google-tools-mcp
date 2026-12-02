@@ -618,7 +618,7 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
         } finally { await handler.close(); }
     });
 
-    it('rejects stale and cross-resource Sheets handles before a values update', async () => {
+    it('allows version-only bumps for reads and successors while rejecting cross-resource handles', async () => {
         let version = '1';
         const valuesUpdate = jest.fn(async () => ({ data: { updatedCells: 1, updatedRows: 1, updatedColumns: 1 } }));
         fakeDrive = { files: { get: jest.fn(async ({ fileId }) => ({ data: { id: fileId, version } })) } };
@@ -639,14 +639,35 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
         const factory = await buildFactory();
         const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
         try {
+            for (const [reader, readerArgs, writer, writerArgs] of [
+                ['getSpreadsheetInfo', {}, 'renameSheet', { sheetId: 0, newName: 'Renamed' }],
+                ['getSpreadsheetInfo', {}, 'appendRows', { range: 'A1', values: [[1]] }],
+                ['readCellFormat', { range: 'A1' }, 'formatCells', { range: 'A1', bold: true }],
+            ]) {
+                const spreadsheetId = 'strict-sheet';
+                const read = await call(handler, reader, { spreadsheetId, ...readerArgs });
+                expect(read.readHandle).toBeTruthy();
+                version = String(Number(version) + 1);
+                const refused = await call(handler, writer, { spreadsheetId, ...writerArgs, readHandle: read.readHandle });
+                expect(refused.isError).toBe(true);
+                expect(textOf(refused)).toMatch(/spreadsheet changed/i);
+            }
             const first = await call(handler, 'readSpreadsheet', { spreadsheetId: 'sheet-stale', range: 'A1:B2' });
-            version = '2';
-            const stale = await call(handler, 'writeSpreadsheet', {
+            version = '5';
+            const outside = await call(handler, 'writeSpreadsheet', {
+                spreadsheetId: 'sheet-stale', range: 'C1', values: [['outside']], readHandle: first.readHandle,
+            });
+            expect(outside.isError).toBe(true);
+            expect(valuesUpdate).not.toHaveBeenCalled();
+            const written = await call(handler, 'writeSpreadsheet', {
                 spreadsheetId: 'sheet-stale', range: 'A1', values: [['x']], readHandle: first.readHandle,
             });
-            expect(stale.isError).toBe(true);
-            expect(textOf(stale)).toMatch(/spreadsheet changed/i);
-            expect(valuesUpdate).not.toHaveBeenCalled();
+            expect(written.isError).toBeFalsy();
+            version = '6';
+            const successor = await call(handler, 'writeSpreadsheet', {
+                spreadsheetId: 'sheet-stale', range: 'A1', values: [['y']], readHandle: written.readHandle,
+            });
+            expect(successor.isError).toBeFalsy();
 
             const fresh = await call(handler, 'readSpreadsheet', { spreadsheetId: 'sheet-one', range: 'A1:B2' });
             const crossResource = await call(handler, 'writeSpreadsheet', {
@@ -654,7 +675,7 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
             });
             expect(crossResource.isError).toBe(true);
             expect(textOf(crossResource)).toMatch(/does not match this request or resource/i);
-            expect(valuesUpdate).not.toHaveBeenCalled();
+            expect(valuesUpdate).toHaveBeenCalledTimes(2);
         } finally { await handler.close(); }
     });
 
@@ -1071,6 +1092,7 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
     it('checks every registered Sheets mutation against the modern missing-handle contract', async () => {
         const readsOrNewFile = new Set(['readSpreadsheet', 'getSpreadsheetInfo', 'getTable', 'listTables', 'readCellFormat', 'createSpreadsheet']);
         const fixtures = {
+            appendRows: { range: 'A1', values: [[1]] }, appendTableRows: { tableIdentifier: 'Table1', values: [[1]] },
             createTable: { name: 'NewTable', range: 'A1:B3' },
             renameSheet: { sheetId: 1, newName: 'Renamed' }, updateTableRange: { tableIdentifier: 'Table1', range: 'A1:B3' },
             freezeRowsAndColumns: { frozenRows: 1 }, groupRows: { groups: [{ startRowIndex: 1, endRowIndex: 3 }] }, ungroupAllRows: {},
@@ -1364,7 +1386,7 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
         } finally { await handler.close(); }
     });
 
-    it('uses the settled Drive version for a populated create handle (#218)', async () => {
+    it('accepts a version-only change for a populated create handle (#218)', async () => {
         const id = 'created-populated';
         const valuesUpdate = jest.fn(async () => ({ data: { updatedCells: 1, updatedRows: 1, updatedColumns: 1 } }));
         fakeDrive = { files: {
