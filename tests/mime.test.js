@@ -5,6 +5,8 @@
 // lands on the wire, so every assertion decodes the base64url `raw` field the
 // tool actually sends and inspects the exact header bytes.
 import { jest, describe, it, expect, beforeAll } from '@jest/globals';
+import { simpleParser } from 'mailparser';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 
 import {
@@ -929,6 +931,124 @@ const lastRaw = () => {
 };
 
 describe('tool execution: raw payload on the wire', () => {
+    it.each(['createDraft', 'updateDraft', 'sendMessage'])('%s preserves the supplied body unless quoting is requested', async name => {
+        const stub = jest.spyOn(gmailStub.users.threads, 'get').mockResolvedValue({ data: { messages: [ORIGINAL_MESSAGE] } });
+        try {
+            for (const body of ['My reply', '<p>My reply</p>']) {
+                for (const quoteThread of [undefined, true]) {
+                    await tools.get(name).execute({ id: 'draft-1', threadId: 'thread-1', body, quoteThread }, {});
+                    const raw = splitMessage(lastRaw());
+                    const decoded = qpDecode(raw.body);
+                    expect(raw.headerBlock).toContain('In-Reply-To: <original@example.com>');
+                    expect(raw.headerBlock).toContain('References: <original@example.com>');
+                    if (!quoteThread) expect(decoded).toBe(body);
+                    else if (body.startsWith('<')) {
+                        expect(decoded).toContain('&lt;sender@example.com&gt;');
+                        expect(decoded).toContain('<blockquote class="gmail_quote" type="cite">original b\u00f6dy</blockquote>');
+                    } else expect(decoded).toMatch(/wrote:\r?\n> original b\u00f6dy/);
+                }
+            }
+        } finally {
+            stub.mockRestore();
+        }
+    });
+
+    it('quotes the complete HTML-only parent without embedding its markup or text attachments', async () => {
+        const parent = { payload: { headers: ORIGINAL_MESSAGE.payload.headers, parts: [
+            { filename: 'notes.txt', mimeType: 'text/plain', body: { data: Buffer.from('private attachment').toString('base64url') } },
+            { mimeType: 'text/html', body: { data: Buffer.from('<p>Fish &amp; chips</p><p>Last line</p>').toString('base64url') } },
+        ] } };
+        const gmail = { users: { threads: { get: async () => ({ data: { messages: [parent] } }) } } };
+        const raw = await constructRawMessage(gmail, { threadId: 'thread-1', body: '<p>Reply</p>', quoteThread: true });
+        const body = qpDecode(splitMessage(raw).body);
+        expect(body).toContain('Fish &amp; chips<br><br>Last line');
+        expect(body).not.toContain('private attachment');
+    });
+
+    it.each(['sendMessage', 'createDraft', 'updateDraft'])('%s keeps draft-only subjects across compose paths', async name => {
+        const draft = { ...ORIGINAL_MESSAGE, labelIds: ['DRAFT'], payload: { headers: [{ name: 'Subject', value: 'Saved' }] } };
+        const stub = jest.spyOn(gmailStub.users.threads, 'get').mockResolvedValue({ data: { messages: [draft] } });
+        try {
+            for (const body of ['Reply', '<p>Reply</p>']) for (const subject of [undefined, 'Edited']) {
+                for (const attachments of [[], [{ filename: 'a.txt', mimeType: 'text/plain', base64Data: 'YQ==' }]]) {
+                    await tools.get(name).execute({ threadId: 't', id: 'd', body, attachments, subject }, {});
+                    expect(splitMessage(lastRaw()).headerBlock).toContain('Subject: ' + (subject || 'Saved'));
+                }
+            }
+        } finally { stub.mockRestore(); }
+    });
+
+    it('retains the sent parent subject when a caller supplies a different one', async () => {
+        const payload = { headers: [{ name: 'Subject', value: 'Budget review' }, { name: 'Message-ID', value: '<parent@example.com>' }] };
+        const gmail = { users: { threads: { get: async () => ({ data: { messages: [{ payload }] } }) } } };
+        const raw = splitMessage(await constructRawMessage(gmail, { threadId: 't', subject: 'Other' }));
+        expect(logicalHeader(raw.headerBlock, 'Subject')).toBe('Subject: Re: Budget review');
+        expect(raw.headerBlock).toContain('In-Reply-To: <parent@example.com>');
+    });
+
+    it('quotes detached inline text from the sent parent before a trailing draft', async () => {
+        const parent = { ...ORIGINAL_MESSAGE, payload: { ...ORIGINAL_MESSAGE.payload, mimeType: 'text/plain', body: { attachmentId: 'body' }, parts: [] } };
+        const get = jest.fn(async () => ({ data: { data: 'aGVsbG8=' } }));
+        const gmail = { users: { messages: { attachments: { get } }, threads: { get: async () => ({ data: { messages: [parent, { labelIds: ['DRAFT'] }] } }) } } };
+        const raw = splitMessage(await constructRawMessage(gmail, { threadId: 't', quoteThread: true }));
+        expect(raw.headerBlock).toContain('In-Reply-To: <original@example.com>');
+        expect(qpDecode(raw.body)).toContain('> hello');
+        expect(get).toHaveBeenCalledWith({ userId: 'me', messageId: parent.id, id: 'body' });
+    });
+
+    it('labels estimates and distinguishes resumed counts after a timeout', async () => {
+        const tool = tools.get('listMessages');
+        const controller = new AbortController();
+        const timeout = jest.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
+        gmailStub.users.messages.list = jest.fn().mockResolvedValueOnce({ data: { resultSizeEstimate: 201 } })
+            .mockResolvedValueOnce({ data: { messages: [{ id: 'a' }], nextPageToken: 'resume' } })
+            .mockImplementationOnce(async () => { controller.abort(); throw Error('timeout'); })
+            .mockResolvedValueOnce({ data: { messages: [{ id: 'b' }] } });
+        try {
+            expect(JSON.parse(await tool.execute({})).resultSizeEstimateIsApproximate).toBe(true);
+            expect(JSON.parse(await tool.execute({ countOnly: true }))).toEqual({ complete: false, lowerBound: 1, nextPageToken: 'resume' });
+            timeout.mockReturnValue(new AbortController().signal);
+            expect(JSON.parse(await tool.execute({ countOnly: true, pageToken: 'resume' }))).toEqual({ complete: true, counted: 1, resumed: true });
+        } finally { timeout.mockRestore(); delete gmailStub.users.messages.list; }
+    });
+
+    it('preserves section-edge spaces in mailparser', async () => {
+        const filename = 'Quarterly report; finance  '.repeat(7) + 'final.pdf';
+        const parsed = await simpleParser(assembleMultipart([], '', false, [{ filename, mimeType: 'text/plain', base64Data: 'YQ==' }]));
+        expect(parsed.attachments[0].filename).toBe(filename);
+    });
+
+    const python = process.platform === 'win32' ? 'python' : 'python3';
+    const pythonTest = spawnSync(python, ['-c', 'import email']).status === 0 ? it : it.skip;
+    pythonTest('round-trips a continued ASCII filename through Python email', () => {
+        const filename = 'Quarterly report; finance  '.repeat(7) + 'final.pdf';
+        const header = buildContentDispositionHeader('attachment', filename);
+        const script = "import sys; from email import policy; from email.parser import BytesParser; print(BytesParser(policy=policy.default).parsebytes(sys.stdin.buffer.read()).get_filename())";
+        expect(execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['-c', script], {
+            input: header + '\r\n\r\n', encoding: 'utf8',
+        }).trimEnd()).toBe(filename);
+    });
+
+    it.each([2, 21])('counts only IDs for a %i-page query within its budget', async pages => {
+        const get = jest.spyOn(gmailStub.users.messages, 'get');
+        const list = jest.fn(async ({ pageToken }) => {
+            const page = Number(pageToken ?? 1);
+            return { data: { messages: [{ id: String(page) }], nextPageToken: page < pages ? String(page + 1) : undefined } };
+        });
+        gmailStub.users.messages.list = list;
+        try {
+            const filters = { q: 'subject:test', labelIds: ['INBOX'], includeSpamTrash: true };
+            const result = JSON.parse(await tools.get('listMessages').execute({ ...filters, countOnly: true, format: 'full' }));
+            expect(result).toEqual(pages === 2 ? { complete: true, total: 2 } : { complete: false, lowerBound: 20, nextPageToken: '21' });
+            expect(list).toHaveBeenCalledTimes(Math.min(pages, 20));
+            for (const [request] of list.mock.calls) expect(request).toMatchObject({ ...filters, maxResults: 500, fields: 'messages/id,nextPageToken' });
+            expect(get).not.toHaveBeenCalled();
+        } finally {
+            delete gmailStub.users.messages.list;
+            get.mockRestore();
+        }
+    });
+
     it('sendMessage encodes a Unicode subject and display name', async () => {
         await tools.get('sendMessage').execute({
             to: ['Éloïse <eloise@example.com>'],
