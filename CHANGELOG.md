@@ -18,9 +18,15 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
-## [4.0.0-rc.5] - 2026-12-01
+## [4.0.0-rc.6] - 2026-12-01
 
 [@ElliotDrel](https://github.com/ElliotDrel) added a bounded Docs text search, HTTP handle-owned file inputs with explicit local drafts on stdio, CommonMark line folding by default, isolated editable workspaces, and improved Markdown conversion and revision checks in [#193](https://github.com/karthikcsq/google-tools-mcp/pull/193).
+
+Two trailing spaces or a backslash before a newline, and inline `<br>`, produce Docs soft returns. Unsupported link destinations are dropped with a warning while their visible text is preserved.
+
+## [4.0.0-rc.5] - 2026-12-01
+
+- Gmail filters support partial updates, read-only match previews, and applying label actions to existing mail. [@ElliotDrel](https://github.com/ElliotDrel), [#200](https://github.com/karthikcsq/google-tools-mcp/pull/200).
 
 ## [4.0.0-rc.4] - 2026-12-01
 
