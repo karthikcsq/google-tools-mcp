@@ -1,11 +1,14 @@
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
-import { getSheetsClient } from '../../clients.js';
+import { beginSheetsStructureMutation, resolveStructureSheet, ResourceReadHandleParameter } from '../../resourceHandles.js';
+import { guardMutation } from '../../readTracker.js';
+import { getDriveClient, getSheetsClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'renameSheet',
         description: 'Renames a sheet (tab) in a spreadsheet. Use getSpreadsheetInfo to find the numeric sheet ID.',
         parameters: z.object({
+            readHandle: ResourceReadHandleParameter,
             spreadsheetId: z
                 .string()
                 .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
@@ -18,8 +21,14 @@ export function register(server) {
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
             log.info(`Renaming sheet ID ${args.sheetId} to "${args.newName}" in spreadsheet ${args.spreadsheetId}`);
+            let lease;
             try {
-                await sheets.spreadsheets.batchUpdate({
+                lease = await beginSheetsStructureMutation({
+                    spreadsheetId: args.spreadsheetId, readHandle: args.readHandle,
+                    sheets, drive: await getDriveClient(), legacyGuard: () => guardMutation(args.spreadsheetId),
+                });
+                resolveStructureSheet(lease.structure, args);
+                await lease.write(() => sheets.spreadsheets.batchUpdate({
                     spreadsheetId: args.spreadsheetId,
                     requestBody: {
                         requests: [
@@ -34,11 +43,12 @@ export function register(server) {
                             },
                         ],
                     },
-                });
+                }));
                 const sheetUrl = `https://docs.google.com/spreadsheets/d/${args.spreadsheetId}/edit`;
                 return `${sheetUrl}\nSuccessfully renamed sheet (ID: ${args.sheetId}) to "${args.newName}".`;
             }
             catch (error) {
+                await lease?.abort();
                 log.error(`Error renaming sheet in spreadsheet ${args.spreadsheetId}: ${error.message || error}`);
                 if (error instanceof UserError)
                     throw error;

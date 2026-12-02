@@ -401,9 +401,9 @@ export async function formatCells(sheets, spreadsheetId, range, format) {
 /**
  * Freezes rows and/or columns in a sheet so they remain visible when scrolling.
  */
-export async function freezeRowsAndColumns(sheets, spreadsheetId, sheetName, frozenRows, frozenColumns) {
+export async function freezeRowsAndColumns(sheets, spreadsheetId, sheetName, frozenRows, frozenColumns, observedSheetId) {
     try {
-        const sheetId = await resolveSheetId(sheets, spreadsheetId, sheetName);
+        const sheetId = observedSheetId ?? await resolveSheetId(sheets, spreadsheetId, sheetName);
         const gridProperties = {};
         const fieldParts = [];
         if (frozenRows !== undefined) {
