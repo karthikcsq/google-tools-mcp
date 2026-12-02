@@ -257,7 +257,7 @@ Every example above works with `npx -y google-tools-mcp` in place of `google-too
 
 Run `npx google-tools-mcp auth` to open Google consent and save the grant. Tool calls return immediately when the refresh token is missing. You can consent to individual services. For example, `npx google-tools-mcp auth --service calendar` requests Calendar alongside previously granted access. Retry the tool after consent. Valid service names are `docs`, `drive`, `sheets`, `script`, `gmail`, `gmail-delete` (requests `gmail.messages.delete` for permanent deletion of Gmail messages and threads), `calendar`, `forms`, `slides`, `tasks`, and `serviceusage`.
 
-**Remote MCP host / local browser:** Set `GOOGLE_MCP_OAUTH_PORT` to a fixed loopback port and create a persistent SSH local forward from the browser machine. See [Remote OAuth with a persistent SSH tunnel](docs/remote-oauth-tunnel.md).
+**Remote MCP host / local browser:** Run `google-tools-mcp auth start` on the host, approve on your computer, then send the full redirect privately to `auth complete`. See [Remote OAuth](docs/remote-oauth-tunnel.md).
 
 You can also run the auth flow manually anytime:
 
