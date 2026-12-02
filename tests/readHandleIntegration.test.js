@@ -618,6 +618,41 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
         } finally { await handler.close(); }
     });
 
+    it.each([
+        ['writeSpreadsheet', 'update', { range: 'A1', values: [[1]] }],
+        ['batchWrite', 'batchUpdate', { data: [{ range: 'A1', values: [[1]] }] }],
+        ['clearRange', 'clear', { range: 'A1' }],
+    ])('%s sends a qualified destination for the visible sheet', async (tool, method, args) => {
+        const spreadsheetId = 'qualified-destination';
+        const send = jest.fn(async () => ({ data: {} }));
+        const sheets = ['First', 'Second'].map((title, sheetId) => ({
+            properties: { title, sheetId, hidden: sheetId === 0, gridProperties: { rowCount: 20, columnCount: 5 } },
+            data: [],
+        }));
+        fakeSheets = { spreadsheets: {
+            get: async ({ ranges }) => ({ data: { sheets: ranges ? sheets.filter(sheet => ranges[0].includes(sheet.properties.title)) : sheets } }),
+            values: { [method]: send },
+        } };
+        const handler = createV2HttpHandler(await buildFactory(), { auth: { token: TOKEN } });
+        try {
+            for (const title of ['First', 'Second']) {
+                sheets[0].properties.hidden = false;
+                const read = await call(handler, 'readSpreadsheet', { spreadsheetId, range: `${title}!A1` });
+                sheets[0].properties.hidden = true;
+                expect(read.readHandle).toBeTruthy();
+                const result = await call(handler, tool, { spreadsheetId, ...args, readHandle: read.readHandle });
+                if (title === 'First') {
+                    expect(result.isError).toBe(true);
+                    expect(send).not.toHaveBeenCalled();
+                } else {
+                    expect(result.isError).toBeFalsy();
+                    const [request] = send.mock.calls[0];
+                    expect(request.range ?? request.requestBody.data[0].range).toBe("'Second'!A1:A1");
+                }
+            }
+        } finally { await handler.close(); }
+    });
+
     it('allows version-only bumps for reads and successors while rejecting cross-resource handles', async () => {
         let version = '1';
         const valuesUpdate = jest.fn(async () => ({ data: { updatedCells: 1, updatedRows: 1, updatedColumns: 1 } }));
@@ -641,7 +676,6 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
         try {
             for (const [reader, readerArgs, writer, writerArgs] of [
                 ['getSpreadsheetInfo', {}, 'renameSheet', { sheetId: 0, newName: 'Renamed' }],
-                ['getSpreadsheetInfo', {}, 'appendRows', { range: 'A1', values: [[1]] }],
                 ['readCellFormat', { range: 'A1' }, 'formatCells', { range: 'A1', bold: true }],
             ]) {
                 const spreadsheetId = 'strict-sheet';
@@ -1092,7 +1126,6 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
     it('checks every registered Sheets mutation against the modern missing-handle contract', async () => {
         const readsOrNewFile = new Set(['readSpreadsheet', 'getSpreadsheetInfo', 'getTable', 'listTables', 'readCellFormat', 'createSpreadsheet']);
         const fixtures = {
-            appendRows: { range: 'A1', values: [[1]] }, appendTableRows: { tableIdentifier: 'Table1', values: [[1]] },
             createTable: { name: 'NewTable', range: 'A1:B3' },
             renameSheet: { sheetId: 1, newName: 'Renamed' }, updateTableRange: { tableIdentifier: 'Table1', range: 'A1:B3' },
             freezeRowsAndColumns: { frozenRows: 1 }, groupRows: { groups: [{ startRowIndex: 1, endRowIndex: 3 }] }, ungroupAllRows: {},

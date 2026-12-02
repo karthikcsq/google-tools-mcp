@@ -78,7 +78,7 @@ HTTP has no session, so **read state is never carried between HTTP requests**.
   Named ranges, whole rows, and whole columns remain
   read-only compatible, but intentionally return no write authority.
 - **`writeSpreadsheet`, `batchWrite`, and `clearRange` may change only cells
-  inside the captured ranges.** These three operations check the fingerprint of every captured range, including entered, effective, and formatted values. A Drive version change alone permits the write when the ranges still match. The actual output rectangle comes from the
+  inside the captured ranges.** Unqualified A1 destinations resolve to the first visible tab; the server sends Google the validated, sheet-qualified rectangle. These three operations check the fingerprint of every captured range, including entered, effective, and formatted values. A Drive version change alone permits the write when the ranges still match. The actual output rectangle comes from the
   values array, so an `A1` anchor with a 2x2 payload needs a handle that covers
   `A1:B2`. Batch output rectangles may not overlap. A successful mutation
   returns a single-use successor and its bounded observed post-write ranges in
@@ -103,7 +103,7 @@ HTTP has no session, so **read state is never carried between HTTP requests**.
   captures existing user-entered format, dropdown validation, and column pixel widths. Use it for
   `formatCells`, `setDropdownValidation`, or the destination range of
   `copyFormatting`, because each replaces that current state.
-  Append destinations depend on the table end. Both `appendRows` and `appendTableRows` require a current structure handle on modern transports.
+  Append destinations depend on the table end. Both `appendRows` and `appendTableRows` insert new rows and are exempt from the read-handle requirement.
   On modern transports, `createTable`, `renameSheet`, `freezeRowsAndColumns`, `groupRows`, `ungroupAllRows`, and `updateTableRange` require a structure handle from `getSpreadsheetInfo`. Its successor shows the updated titles, freeze counts, row groups, and table ranges.
   `autoResizeColumns` and `setColumnWidths` require a `readCellFormat` handle covering every target column on the same sheet. Omitting `columns` from `autoResizeColumns` requires coverage of the full grid width.
   Whole rows,

@@ -47,7 +47,7 @@ export function register(server) {
                     legacyGuard: () => guardMutation(args.spreadsheetId),
                 });
                 await lease.write(() => SheetsHelpers.setDropdownValidation(
-                    sheets, args.spreadsheetId, args.range, args.values, args.strict, args.inputMessage,
+                    sheets, args.spreadsheetId, targets[0].canonical, args.values, args.strict, args.inputMessage,
                 ));
                 const sheetUrl = `https://docs.google.com/spreadsheets/d/${args.spreadsheetId}/edit`;
                 if (isClearing) {

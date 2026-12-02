@@ -211,9 +211,9 @@ export function canonicalizeSheetRange(input, sheets) {
         throw publicError('A bounded A1 range is required.');
     }
     const parsed = splitSheetAndA1(input.trim());
-    const sheetName = parsed.sheet === null ? sheets[0].title : parseSheetName(parsed.sheet);
-    const sheet = sheets.find((candidate) => candidate.title === sheetName);
-    if (!sheet) throw publicError(`Sheet "${sheetName}" was not found in this spreadsheet.`);
+    const sheet = parsed.sheet === null ? sheets.find((candidate) => !candidate.hidden) :
+        sheets.find((candidate) => candidate.title === parseSheetName(parsed.sheet));
+    if (!sheet) throw publicError('The requested sheet was not found in this spreadsheet.');
     const bounds = parseA1Bounds(parsed.a1);
     return {
         ...bounds,
@@ -724,6 +724,8 @@ function outputExtent(range, values) {
         endRow: range.startRow + values.length,
         endColumn: range.startColumn + columns,
     };
+    const sheetPrefix = range.canonical.slice(0, range.canonical.lastIndexOf('!') + 1);
+    target.canonical = `${sheetPrefix}${indexToColumn(target.startColumn)}${target.startRow + 1}:${indexToColumn(target.endColumn - 1)}${target.endRow}`;
     return target;
 }
 
@@ -872,7 +874,7 @@ export async function beginSheetsCellStateMutation({
         return legacySheetsLease(spreadsheetId, { sheets: metadata.sheets });
     }
     if (typeof readHandle !== 'string' || readHandle.length === 0)
-        throw publicError(SHEETS_HANDLE_REQUIRED);
+        throw publicError('This mutation requires a readHandle from readCellFormat. Read the affected cells first.');
     const context = getRequestContext();
     const store = getReadHandleStore();
     syncRuntimeBinding(context);
@@ -1074,7 +1076,7 @@ export async function beginSheetsStructureMutation({
         });
     }
     if (typeof readHandle !== 'string' || readHandle.length === 0)
-        throw publicError(SHEETS_HANDLE_REQUIRED);
+        throw publicError('This mutation requires a readHandle from getSpreadsheetInfo. Read the current structure first.');
     const context = getRequestContext();
     const store = getReadHandleStore();
     syncRuntimeBinding(context);

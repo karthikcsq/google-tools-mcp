@@ -1,19 +1,16 @@
 import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
-import { beginSheetsStructureMutation, ResourceReadHandleParameter } from '../../resourceHandles.js';
-import { getDriveClient, getSheetsClient } from '../../clients.js';
+import { getSheetsClient } from '../../clients.js';
 import * as SheetsHelpers from '../../googleSheetsApiHelpers.js';
 export function register(server) {
     server.addTool({
         name: 'appendTableRows',
         annotations: sheetWriteAnnotations('appendTableRows'),
         description: "Append rows to a Sheets table. " +
-            "On modern transports, pass a structure handle from getSpreadsheetInfo. " +
             "Use appendRows for a sheet range. " +
             "This method respects footers and automatically inserts rows before the footer if one exists.",
         parameters: z.object({
-            readHandle: ResourceReadHandleParameter,
             spreadsheetId: z
                 .string()
                 .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
@@ -34,14 +31,10 @@ export function register(server) {
             const sheets = await getSheetsClient();
             log.info("Appending", `${args.values.length} rows to table "${args.tableIdentifier}"`);
             try {
-                const lease = await beginSheetsStructureMutation({
-                    spreadsheetId: args.spreadsheetId, readHandle: args.readHandle, sheets, drive: await getDriveClient(),
-                });
-                const { result, table } = await lease.write(async () => {
-                    const { table } = await SheetsHelpers.resolveTableIdentifier(sheets, args.spreadsheetId, args.tableIdentifier);
-                    const result = await SheetsHelpers.appendToTableHelper(sheets, args.spreadsheetId, table.tableId || '', args.values);
-                    return { result, table };
-                });
+                // Resolve the table to get its ID
+                const { table } = await SheetsHelpers.resolveTableIdentifier(sheets, args.spreadsheetId, args.tableIdentifier);
+                // Append rows to the table
+                const result = await SheetsHelpers.appendToTableHelper(sheets, args.spreadsheetId, table.tableId || '', args.values);
                 return JSON.stringify({
                     url: `https://docs.google.com/spreadsheets/d/${args.spreadsheetId}/edit`,
                     tableId: table.tableId,

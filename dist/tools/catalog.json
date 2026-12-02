@@ -2825,7 +2825,7 @@
     },
     {
       "name": "writeSpreadsheet",
-      "description": "Write values to one spreadsheet range. Use batchWrite for several ranges. Use appendRows to add data without overwriting.",
+      "description": "Write values to one spreadsheet range. All destination cells must be covered by a read handle whose captured values and formulas still match. Use batchWrite for several ranges. Use appendRows to add data without overwriting.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -2875,7 +2875,7 @@
     },
     {
       "name": "batchWrite",
-      "description": "Write values to several spreadsheet ranges in one call. Use writeSpreadsheet for a single range. More efficient than multiple separate writeSpreadsheet calls when updating several ranges at once.",
+      "description": "Write values to several spreadsheet ranges in one call. All destination cells must be covered by a read handle whose captured values and formulas still match. Use writeSpreadsheet for a single range. More efficient than multiple separate writeSpreadsheet calls when updating several ranges at once.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -2938,10 +2938,10 @@
     },
     {
       "name": "appendRows",
-      "description": "Append rows to a sheet by range. On modern transports, pass a structure handle from getSpreadsheetInfo. Use appendTableRows for a named or identified table. Data is added after the last row with content in the specified range.",
+      "description": "Append rows to a sheet by range. Use appendTableRows for a named or identified table. Data is added after the last row with content in the specified range.",
       "annotations": {
         "readOnlyHint": false,
-        "destructiveHint": true,
+        "destructiveHint": false,
         "idempotentHint": false,
         "openWorldHint": true
       },
@@ -2949,10 +2949,6 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
-          "readHandle": {
-            "description": "Capability returned by the corresponding read tool. Required on the modern MCP runtime, including modern stdio.",
-            "type": "string"
-          },
           "spreadsheetId": {
             "type": "string",
             "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
@@ -2988,7 +2984,7 @@
     },
     {
       "name": "clearRange",
-      "description": "Clears all cell values in a range without deleting the cells themselves. Formatting is preserved.",
+      "description": "Clears all cell values in a range without deleting the cells themselves. All destination cells must be covered by a read handle whose captured values and formulas still match. Formatting is preserved.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -3960,10 +3956,10 @@
     },
     {
       "name": "appendTableRows",
-      "description": "Append rows to a Sheets table. On modern transports, pass a structure handle from getSpreadsheetInfo. Use appendRows for a sheet range. This method respects footers and automatically inserts rows before the footer if one exists.",
+      "description": "Append rows to a Sheets table. Use appendRows for a sheet range. This method respects footers and automatically inserts rows before the footer if one exists.",
       "annotations": {
         "readOnlyHint": false,
-        "destructiveHint": true,
+        "destructiveHint": false,
         "idempotentHint": false,
         "openWorldHint": true
       },
@@ -3971,10 +3967,6 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
-          "readHandle": {
-            "description": "Capability returned by the corresponding read tool. Required on the modern MCP runtime, including modern stdio.",
-            "type": "string"
-          },
           "spreadsheetId": {
             "type": "string",
             "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."

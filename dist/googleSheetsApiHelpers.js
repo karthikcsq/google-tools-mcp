@@ -221,10 +221,11 @@ export async function addSheet(sheets, spreadsheetId, sheetTitle) {
  */
 export function parseRange(range) {
     if (range.includes('!')) {
-        const parts = range.split('!');
+        const separator = range.lastIndexOf('!');
+        const title = range.slice(0, separator);
         return {
-            sheetName: parts[0].replace(/^'|'$/g, ''), // Remove quotes if present
-            a1Range: parts[1],
+            sheetName: title.startsWith("'") && title.endsWith("'") ? title.slice(1, -1).replaceAll("''", "'") : title,
+            a1Range: range.slice(separator + 1),
         };
     }
     return {

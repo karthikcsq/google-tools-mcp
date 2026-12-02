@@ -57,6 +57,7 @@ export function register(server) {
                     const targets = await prepareSheetValueTargets(
                         sheets, args.spreadsheetId, [{ range: clearedRange }], { clear: true },
                     );
+                    clearedRange = targets[0].canonical;
                     lease = await beginSheetsMutation({
                         spreadsheetId: args.spreadsheetId, readHandle: args.readHandle, drive, sheets, targets,
                         legacyGuard: () => guardMutation(args.spreadsheetId),

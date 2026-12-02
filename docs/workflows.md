@@ -68,7 +68,7 @@ range still to remove, so a partial failure never leaves the section missing.
 
 ## Write a spreadsheet range
 
-Read the relevant range before overwriting it. `writeSpreadsheet` overwrites cells; use `getSpreadsheetInfo` and pass its structure handle to `appendRows` to insert rows after the current table end.
+Read the relevant range before overwriting it. `writeSpreadsheet` overwrites cells; use `appendRows` when adding rows is the intended operation.
 
 ```json
 {
