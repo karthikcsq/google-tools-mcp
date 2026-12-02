@@ -32,7 +32,7 @@
 import { describe, it, expect, jest } from '@jest/globals';
 
 let fakeDocs;
-let fakeDrive;
+let fakeDrive = { files: { get: async () => ({ data: { modifiedTime: null } }) } };
 let fakeScript;
 jest.unstable_mockModule('../dist/clients.js', () => ({
     getDocsClient: async () => fakeDocs,

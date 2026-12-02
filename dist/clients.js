@@ -13,6 +13,7 @@ import { forms } from '@googleapis/forms';
 import { slides } from '@googleapis/slides';
 import { tasks } from '@googleapis/tasks';
 import { publicError, isPublicError, wrapOperationError } from './errors.js';
+import { guardMethods } from './authScopes.js';
 import { authorize } from './auth.js';
 import { logger } from './logger.js';
 import { openBrowser } from './shellSafe.js';
@@ -84,12 +85,7 @@ function classifyAuthFailure(error) {
 // HTTP runtime is stateless: requests are served concurrently, with no session
 // to serialize them. Without a latch, two requests that arrive before the
 // first authorization finishes both observe `authClient === null` and both
-// call authorize(). On a cold machine that means two interactive browser
-// flows racing for the same loopback callback port, and since authenticate()
-// now rejects on EADDRINUSE rather than hanging, the loser fails outright. On
-// a warm machine it means the token file is read and the client rebuilt more
-// times than necessary. Hold the in-flight Promise so every concurrent caller
-// awaits the same flow.
+// call authorize(). Share the refresh and the resulting client.
 let authInFlight = null;
 let reauthInFlight = null;
 // Bumped by resetClients(). A flow that was already running when the user
@@ -117,8 +113,7 @@ async function performAuth() {
         if (generation === authGeneration) authClient = null;
         const guidance = AUTH_FAILURE_GUIDANCE[classifyAuthFailure(error)];
         throw publicError(
-            'Google authentication required. A browser window should have opened automatically. '
-            + 'If not, run: npx google-tools-mcp auth'
+            'Google authentication required. Run: npx google-tools-mcp auth'
             + (guidance ? `\n\n${guidance}` : '')
         );
     }
@@ -251,10 +246,10 @@ export async function initializeGoogleClient() {
     if (googleDocs && googleDrive && googleSheets)
         return { authClient, googleDocs, googleDrive, googleSheets, googleScript };
     await ensureAuth();
-    if (!googleDocs) googleDocs = docs({ version: 'v1', auth: authClient });
-    if (!googleDrive) googleDrive = drive({ version: 'v3', auth: authClient });
-    if (!googleSheets) googleSheets = sheets({ version: 'v4', auth: authClient });
-    if (!googleScript) googleScript = script({ version: 'v1', auth: authClient });
+    if (!googleDocs) googleDocs = guardMethods(docs({ version: 'v1', auth: authClient }), 'docs', authClient);
+    if (!googleDrive) googleDrive = guardMethods(drive({ version: 'v3', auth: authClient }), 'drive', authClient);
+    if (!googleSheets) googleSheets = guardMethods(sheets({ version: 'v4', auth: authClient }), 'sheets', authClient);
+    if (!googleScript) googleScript = guardMethods(script({ version: 'v1', auth: authClient }), 'script', authClient);
     return { authClient, googleDocs, googleDrive, googleSheets, googleScript };
 }
 
@@ -262,7 +257,7 @@ export async function initializeGoogleClient() {
 export async function initializeGmailClient() {
     if (gmailClient) return { authClient, gmailClient };
     await ensureAuth();
-    if (!gmailClient) gmailClient = gmail({ version: 'v1', auth: authClient });
+    if (!gmailClient) gmailClient = guardMethods(gmail({ version: 'v1', auth: authClient }), 'gmail', authClient);
     return { authClient, gmailClient };
 }
 
@@ -270,7 +265,7 @@ export async function initializeGmailClient() {
 export async function initializeCalendarClient() {
     if (calendarClient) return { authClient, calendarClient };
     await ensureAuth();
-    if (!calendarClient) calendarClient = calendar({ version: 'v3', auth: authClient });
+    if (!calendarClient) calendarClient = guardMethods(calendar({ version: 'v3', auth: authClient }), 'calendar', authClient);
     return { authClient, calendarClient };
 }
 
@@ -278,7 +273,7 @@ export async function initializeCalendarClient() {
 export async function initializeFormsClient() {
     if (formsClient) return { authClient, formsClient };
     await ensureAuth();
-    if (!formsClient) formsClient = forms({ version: 'v1', auth: authClient });
+    if (!formsClient) formsClient = guardMethods(forms({ version: 'v1', auth: authClient }), 'forms', authClient);
     return { authClient, formsClient };
 }
 
@@ -286,7 +281,7 @@ export async function initializeFormsClient() {
 export async function initializeSlidesClient() {
     if (slidesClient) return { authClient, slidesClient };
     await ensureAuth();
-    if (!slidesClient) slidesClient = slides({ version: 'v1', auth: authClient });
+    if (!slidesClient) slidesClient = guardMethods(slides({ version: 'v1', auth: authClient }), 'slides', authClient);
     return { authClient, slidesClient };
 }
 
@@ -342,7 +337,7 @@ export async function withAuthRetry(fn) {
                 }
                 throw publicError(
                     `${apiLabel} is not enabled${info.projectId ? ` for project ${info.projectId}` : ''}. ` +
-                    `A browser window was opened to the enable page — click "Enable", wait ~30 seconds for it to propagate, then retry your request.\n\n` +
+                    `Open the enable page — click "Enable", wait ~30 seconds for it to propagate, then retry your request.\n\n` +
                     `Enable URL: ${info.enableUrl}`
                 );
             }
@@ -410,7 +405,7 @@ export async function getSlidesClient() {
 export async function initializeTasksClient() {
     if (tasksClient) return { authClient, tasksClient };
     await ensureAuth();
-    if (!tasksClient) tasksClient = tasks({ version: 'v1', auth: authClient });
+    if (!tasksClient) tasksClient = guardMethods(tasks({ version: 'v1', auth: authClient }), 'tasks', authClient);
     return { authClient, tasksClient };
 }
 
