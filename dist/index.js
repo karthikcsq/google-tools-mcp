@@ -81,7 +81,7 @@ const [
     { logger },
     { redactDiagnostic },
     { getConfigDir },
-    { isUpdateCheckDisabled, checkForUpdate, fetchLatestVersion, versionReport, versionMessage },
+    { createUpdateNoticeReader, isUpdateCheckDisabled, checkForUpdate, fetchLatestVersion, versionReport, versionMessage },
     { assertSafeHttpBinding },
     { prepareMcpServerFactory, startV2HttpServer, startV2Stdio, installRuntimeLifecycle },
     httpLifecycle,
@@ -396,11 +396,8 @@ try {
     }
     logger.info('Starting google-tools-mcp server...');
     let pendingNotice;
-    const factory = await prepareMcpServerFactory({ logger, takeUpdateNotice() {
-        const notice = pendingNotice;
-        if (!useHttp) pendingNotice = undefined;
-        return notice;
-    } });
+    const readNotice = createUpdateNoticeReader({ useHttp });
+    const factory = await prepareMcpServerFactory({ logger, takeUpdateNotice: () => readNotice(pendingNotice) });
     // process.uptime() covers the whole life of this node process, including
     // module load time, so a slow number here means the server itself is
     // slow to boot. If this is fast (~1s) but the MCP client still reports a

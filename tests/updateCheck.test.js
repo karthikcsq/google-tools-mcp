@@ -10,6 +10,7 @@ import { describe, it, expect, jest } from '@jest/globals';
 import path from 'path';
 import {
     stateFilePath,
+    createUpdateNoticeReader,
     compareVersions,
     isNewerVersion,
     shouldCheckNow,
@@ -487,4 +488,19 @@ it('does not persist failed lookups or reuse a different release channel', async
         expect(await checkForUpdate({ ...deps, currentVersion, fetchLatest: async () => latestVersion }))
             .toMatchObject({ checked: true, latestVersion, updateAvailable: true });
     }
+});
+
+it.each([true, false])('limits recurring notices for useHttp=%s', useHttp => {
+    let time = 0;
+    const create = () => createUpdateNoticeReader({ useHttp, now: () => time });
+    const read = create();
+    expect(read(undefined)).toBeUndefined();
+    expect(read('update')).toBe('update');
+    expect(read('update')).toBeUndefined();
+    time = 3599999;
+    expect(read('update')).toBeUndefined();
+    time++;
+    expect(read('update')).toBe(useHttp ? 'update' : undefined);
+    expect(read('update')).toBeUndefined();
+    expect(create()('update')).toBe('update');
 });

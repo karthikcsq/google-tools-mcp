@@ -52,6 +52,18 @@ export function isNewerVersion(current, candidate) {
         (!semver().prerelease(candidate) || Boolean(semver().prerelease(current)));
 }
 
+// One instance per service process or stdio connection.
+export function createUpdateNoticeReader({ useHttp, now = Date.now }) {
+    let lastDelivered;
+    return notice => {
+        if (!notice) return;
+        const time = now();
+        if (lastDelivered !== undefined && (!useHttp || time - lastDelivered < 60 * 60 * 1000)) return;
+        lastDelivered = time;
+        return notice;
+    };
+}
+
 export function versionReport(installedVersion, latestVersion) {
     const updateAvailable = latestVersion ? isNewerVersion(installedVersion, latestVersion) : null;
     const majorUpdate = updateAvailable === true && semver().major(latestVersion) > semver().major(installedVersion);

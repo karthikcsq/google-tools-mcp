@@ -315,7 +315,7 @@ Run `google-tools-mcp doctor` (or `doctor --json`) to compare installed and publ
 
 Doctor is the authoritative user-facing version check. The MCP notice reaches the model in a tool response. Set `GOOGLE_MCP_NO_UPDATE_CHECK` or `NO_UPDATE_NOTIFIER` to disable both checks. CI also disables them.
 
-After connecting, the server checks npm in the background with a two-second timeout. It caches successful checks for 24 hours and adds a notice to the next successful stdio tool response when an update is available. Shared HTTP is stateless, so each successful tool response carries the notice while the old service is running. Stable installs follow npm's `latest` tag. Prerelease installs also consider `next`.
+After connecting, the server checks npm in the background with a two-second timeout. It caches successful checks for 24 hours and adds a notice to the next successful stdio tool response when an update is available. Shared HTTP delivers the notice on the first successful tool response after detection, then at most once per hour across the service. Restarting the service resets the interval. Stable installs follow npm's `latest` tag. Prerelease installs also consider `next`.
 
 ## Development / Contributing
 
