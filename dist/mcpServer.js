@@ -129,7 +129,7 @@ function classifyToolError(error, toolName, args) {
     };
 }
 
-function makeServer(definitions, { logger = defaultLogger, serverInfo = DEFAULT_SERVER_INFO, requestContext = null } = {}) {
+function makeServer(definitions, { logger = defaultLogger, serverInfo = DEFAULT_SERVER_INFO, requestContext = null, takeUpdateNotice } = {}) {
     const server = new McpServer(serverInfo, {
         capabilities: { tools: { listChanged: false } },
         instructions: MCP_INSTRUCTIONS,
@@ -154,7 +154,8 @@ function makeServer(definitions, { logger = defaultLogger, serverInfo = DEFAULT_
                 const result = await (requestContext ? runWithRequestContext(requestContext, execute) : execute());
                 logToolCall({ ts: new Date().toISOString(), event: 'tool_call', tool: definition.name, reqId,
                     durationMs: Date.now() - startedAt, outcome: 'ok', errCode: null, errMsg: null, argShape: getArgumentShape(args) });
-                return result;
+                const notice = result.isError ? undefined : takeUpdateNotice?.();
+                return notice ? { ...result, content: [...result.content, { type: 'text', text: notice }] } : result;
             } catch (error) {
                 logToolCall({ ts: new Date().toISOString(), event: 'tool_call', tool: definition.name, reqId,
                     durationMs: Date.now() - startedAt, ...classifyToolError(error, definition.name, args), argShape: getArgumentShape(args) });
@@ -166,7 +167,7 @@ function makeServer(definitions, { logger = defaultLogger, serverInfo = DEFAULT_
 }
 
 /** Preload the legacy addTool registry once, then create side-effect-free SDK instances on demand. */
-export async function prepareMcpServerFactory({ registerTools = (server) => registerAllTools(server, { lazy: true }), logger = defaultLogger, serverInfo } = {}) {
+export async function prepareMcpServerFactory({ registerTools = (server) => registerAllTools(server, { lazy: true }), logger = defaultLogger, serverInfo, takeUpdateNotice } = {}) {
     const definitions = [];
     const names = new Set();
     await registerTools({ addTool(definition) {
@@ -177,8 +178,8 @@ export async function prepareMcpServerFactory({ registerTools = (server) => regi
         definitions.push(Object.freeze({ ...definition, name }));
     } });
     definitions.sort((left, right) => left.name.localeCompare(right.name));
-    const factory = () => makeServer(definitions, { logger, serverInfo });
-    factory.withRequestContext = (requestContext) => () => makeServer(definitions, { logger, serverInfo, requestContext });
+    const factory = () => makeServer(definitions, { logger, serverInfo, takeUpdateNotice });
+    factory.withRequestContext = (requestContext) => () => makeServer(definitions, { logger, serverInfo, requestContext, takeUpdateNotice });
     return factory;
 }
 

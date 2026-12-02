@@ -27,6 +27,7 @@ const HELP_TEXT = [
     '  auth start [--service SERVICE]  Print a remote authorization URL and flow ID as JSON',
     '  auth complete FLOW_ID [--file PATH]  Read the redirect URL from a private file or piped stdin',
     '  setup [--reauth | --remove-client=codex|claude] Configure credentials and MCP clients',
+    '  update           Update this installation and show restart instructions',
     '  doctor [--json]  Inspect credentials, clients, and shared HTTP health',
     '  serve            Run the managed shared HTTP service in the foreground',
     '  start [--json]   Start or attach to the shared HTTP service',
@@ -90,12 +91,12 @@ if (startingRuntime) {
 const [
     { redactDiagnostic },
     { getConfigDir },
-    { checkForUpdate },
+    { createUpdateNoticeReader, isUpdateCheckDisabled, checkForUpdate, fetchLatestVersion, versionReport, versionMessage },
     { assertSafeHttpBinding },
     { prepareMcpServerFactory, startV2HttpServer, startV2Stdio, installRuntimeLifecycle },
     httpLifecycle,
     { ensureHttpToken, publishHttpState, removeHttpState, removeHttpStateSync },
-    { createDoctorDesiredEntryResolver, formatDoctorReport, resolveDoctorTransport },
+    { applyDoctorVersion, createDoctorDesiredEntryResolver, formatDoctorReport, resolveDoctorTransport },
 ] = await Promise.all([
     import('./errors.js'),
     import('./config.js'),
@@ -234,6 +235,8 @@ if (process.argv[2] === 'setup') {
 if (process.argv[2] === 'doctor') {
     const json = process.argv.slice(3).includes('--json');
     const { createClientAdapters } = await import('./clientAdapters.js');
+    const versionCheck = isUpdateCheckDisabled() ? Promise.resolve({ ...versionReport(packageVersion, null), status: 'disabled' })
+        : fetchLatestVersion({ currentVersion: packageVersion }).then(latest => versionReport(packageVersion, latest));
     const { inspectSetup } = await import('./setupInspect.js');
     const { readSetupManifest } = await import('./service/setupManifest.js');
     try {
@@ -251,14 +254,12 @@ if (process.argv[2] === 'doctor') {
             requiredClients: manifest?.selectedClients || [],
             httpExpected: doctorTransport === 'http',
         });
-        if (json) process.stdout.write(formatDoctorReport(report, true));
-        else {
-            process.stdout.write(formatDoctorReport(report));
-        }
-        process.exit(report.healthy ? 0 : 1);
+        const exitCode = applyDoctorVersion(report, await versionCheck);
+        process.stdout.write(formatDoctorReport(report, json));
+        await exitOperationsCli(exitCode);
     } catch {
-        process.stdout.write(formatDoctorReport({ healthy: false, inspectionError: true, problems: ['Could not inspect setup.'], clients: [] }, json));
-        process.exit(2);
+        process.stdout.write(formatDoctorReport({ version: await versionCheck, healthy: false, inspectionError: true, problems: ['Could not inspect setup.'], clients: [] }, json));
+        await exitOperationsCli(2);
     }
 }
 
@@ -315,12 +316,15 @@ if (process.argv[2] === 'auth') {
     }
 }
 
-// setupCommand.js and updateCommand.js are lightweight command seams. They
-// are integrated by the setup/update implementation pass; keep update from
-// ever falling through to a long-lived stdio server until that wiring lands.
-if (process.argv[2] === 'update') {
-    process.stderr.write('The update command is not available in this build.\n');
-    process.exit(1);
+if (subcommand === 'update') {
+    const { runUpdate, UpdateError } = await import('./updateCommand.js');
+    try {
+        console.log(await runUpdate({ installedVersion: packageVersion, entrypointPath }));
+        await exitOperationsCli(0);
+    } catch (error) {
+        console.error('Update failed:', error instanceof UpdateError ? error.message : 'Could not inspect or update this installation.');
+        await exitOperationsCli(1);
+    }
 }
 
 // --- Transport selection ---
@@ -401,7 +405,9 @@ try {
         }
     }
     logger.info('Starting google-tools-mcp server...');
-    const factory = await prepareMcpServerFactory({ logger });
+    let pendingNotice;
+    const readNotice = createUpdateNoticeReader({ useHttp });
+    const factory = await prepareMcpServerFactory({ logger, takeUpdateNotice: () => readNotice(pendingNotice) });
     // process.uptime() covers the whole life of this node process, including
     // module load time, so a slow number here means the server itself is
     // slow to boot. If this is fast (~1s) but the MCP client still reports a
@@ -483,10 +489,8 @@ try {
     checkForUpdate({ currentVersion: packageVersion, configDir: getConfigDir() })
         .then((result) => {
             if (result?.updateAvailable) {
-                logger.warn(
-                    "index diagnostic:", `A newer version of google-tools-mcp is available: ${result.latestVersion} ` +
-                    `(currently running ${packageVersion}). Update with: npm install -g google-tools-mcp@latest`
-                );
+                pendingNotice = versionMessage(versionReport(packageVersion, result.latestVersion));
+                logger.warn('Package update:', pendingNotice);
             }
         })
         .catch(() => {

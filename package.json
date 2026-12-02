@@ -1,6 +1,6 @@
 {
   "name": "google-tools-mcp",
-  "version": "4.0.0-rc.14",
+  "version": "4.0.0-rc.15",
   "description": "The easiest MCP server for Google Workspace \u2014 Drive, Docs, Sheets, Gmail, Calendar, Contacts, Forms, Slides, and Tasks. 164 tools with one-click browser auth. Read Word docs, PDFs, and spreadsheets straight from Drive.",
   "type": "module",
   "bin": {
@@ -98,6 +98,7 @@
     "mammoth": "^1.9.0",
     "markdown-it": "^14.3.1",
     "pdf-parse": "^1.1.1",
+    "semver": "^7.7.4",
     "zod": "^4.2.0"
   },
   "devDependencies": {

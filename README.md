@@ -309,13 +309,12 @@ Then use `google-tools-mcp` (no `npx`) as the MCP `command`: see [Step 3](#step-
 
 **Cause:** `npx -y google-tools-mcp` re-resolves to whatever is currently published on every launch, so it auto-updates by accident. The global-install path above trades that away for startup speed: your MCP client launches a fixed `node <path>` command that points at whatever was installed the moment you ran setup, and nothing else ever runs `npm install -g` again on its own. Left alone, a global-install user keeps running that same version forever, missing every release after it.
 
-**Fix:** Update it yourself whenever you like:
+Run `google-tools-mcp doctor` (or `doctor --json`) to compare installed and published versions. Run `google-tools-mcp update` to update a global npm installation or get the matching npx command. For older global installations without this command, run `npm install -g google-tools-mcp@latest`. Restart running MCP clients or run `google-tools-mcp restart` for the shared HTTP service.
 
-```bash
-npm install -g google-tools-mcp@latest
-```
+Doctor is the authoritative user-facing version check. The MCP notice reaches the model in a tool response. Set `GOOGLE_MCP_NO_UPDATE_CHECK` or `NO_UPDATE_NOTIFIER` to disable both checks. CI also disables them.
 
-(or just re-run `npx -y google-tools-mcp setup`, which does the same install and re-points your MCP config). The server also helps you notice: on startup, after the MCP connection is already established, it makes a strictly time-boxed (2s), non-blocking, at-most-once-per-24-hours check against the npm registry for the latest published version, and logs a one-line warning if you're behind. This check runs after the connection handshake and is never awaited, so a slow or unreachable network can't delay or reintroduce the `npx` startup-timeout race this section is about; worst case, it just never gets to print the notice.
+After connecting, the server checks npm in the background with a two-second timeout. It caches successful checks for 24 hours and adds a notice to the next successful stdio tool response when an update is available. Shared HTTP delivers the notice on the first successful tool response after detection, then at most once per hour across the service. Restarting the service resets the interval. Stable installs follow npm's `latest` tag. Prerelease installs also consider `next`.
+
 ## Development / Contributing
 
 Contributor-facing deep dives live in [`docs/`](docs/README.md), indexed there. The rules a change has to follow (read-before-write guard, seeding after create/copy, working copies, the error boundary, how to read a test run, changelog and version) are in [`CONTRIBUTING.md`](CONTRIBUTING.md).

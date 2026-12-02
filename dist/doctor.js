@@ -1,5 +1,6 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
+import { versionMessage } from './updateCheck.js';
 import { buildClientEntry } from './clientAdapters.js';
 import { getConfigDir, getLoadedConfigKeys } from './config.js';
 import { SCOPES } from './authScopes.js';
@@ -49,6 +50,15 @@ export async function createDoctorDesiredEntryResolver({ launch, transport, env 
     };
 }
 
+export function applyDoctorVersion(report, version) {
+    report.version = version;
+    if (version.majorUpdate) {
+        report.healthy = false;
+        report.problems.push('Installed package is a major version behind.');
+    }
+    return report.healthy ? 0 : 1;
+}
+
 export function formatDoctorReport(report, json = false) {
     const safe = { ...redactDiagnostic(report) };
     if (!Array.isArray(safe.problems)) safe.problems = [];
@@ -70,6 +80,7 @@ export function formatDoctorReport(report, json = false) {
     }
     if (json) return `${JSON.stringify(safe, null, 2)}\n`;
     return [safe.healthy ? 'Setup is healthy.' : 'Setup problems found:',
+        ...(safe.version ? [versionMessage(safe.version)] : []),
         ...(safe.problems || []).map(problem => `- ${problem}`),
         ...(safe.clients || []).map(client => `- ${client.client}: ${client.status}${client.raw ? ` (${client.raw})` : ''}${client.note ? ` (${client.note})` : ''}`)].join('\n') + '\n';
 }

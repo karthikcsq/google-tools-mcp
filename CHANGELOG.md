@@ -18,6 +18,10 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
+## [4.0.0-rc.15] - 2026-12-01
+
+- Surface available package updates in MCP tool responses and doctor, and add an install-aware update command (#164).
+
 ## [4.0.0-rc.14] - 2026-12-01
 
 - Serve the complete tool catalog before loading Google clients and category handlers so concurrent stdio launches can connect promptly (#160).
