@@ -8,6 +8,8 @@ import { docsJsonToMarkdown, checkMarkdownFidelity, detectLinkMismatches } from 
 import { trackRead, getLastReadContent } from '../../readTracker.js';
 import { writeWorkspaceFile, getWorkspacePath, backupIfLocallyModified } from '../../workspace.js';
 import { mintDocsReadHandle } from '../../docsHandles.js';
+import { getRequestContext } from '../../requestContext.js';
+import { canonicalizeDocsResponse, captureDocsRevisionProjection } from '../../docsRevisionProjection.js';
 import {
     DEFAULT_INDEX_MAX_RESPONSE_CHARS,
     INDEX_BODY_FIELDS,
@@ -158,6 +160,13 @@ export function register(server) {
                 });
                 log.info(`Fetched doc: ${args.documentId}${args.tabId ? ` (tab: ${args.tabId})` : ''}`);
                 const modifiedTime = await fetchModifiedTime(args.documentId);
+                // Only a complete read may later prove a revision-only move
+                // left the writable document state unchanged. Index reads are
+                // intentionally narrow, so their tracker entry has no such
+                // authority and a later whole-document write must re-read.
+                const revisionProjection = fields === '*'
+                    ? captureDocsRevisionProjection(res.data)
+                    : null;
                 // If tabId is specified, find the specific tab
                 let contentSource;
                 if (args.tabId) {
@@ -187,7 +196,7 @@ export function register(server) {
                 // result for every format (plan §2), so nothing about the
                 // returned text below changes. Off that runtime this is a no-op
                 // and the legacy readTracker guard stays in force.
-                const mintHandle = async (content, projectionSource) => {
+                const mintHandle = async (content, projectionSource, allowWholeDocumentRearm = fields === '*') => {
                     try {
                         return await mintDocsReadHandle({
                             documentId: args.documentId,
@@ -195,6 +204,8 @@ export function register(server) {
                             revisionId: res.data.revisionId ?? null,
                             contentSource,
                             ...(projectionSource !== undefined && { projectionSource }),
+                            modifiedTime,
+                            revisionProjectionSource: allowWholeDocumentRearm ? res.data : null,
                             content,
                         });
                     }
@@ -210,7 +221,7 @@ export function register(server) {
                     if (args.diffFromLastRead) {
                         log.info('diffFromLastRead ignored: only supported for format=markdown');
                     }
-                    trackRead(args.documentId, modifiedTime, undefined, res.data.revisionId);
+                    trackRead(args.documentId, modifiedTime, undefined, res.data.revisionId, revisionProjection, needsTabsContent);
                     const { payload, text: indexContent } = serializeDocumentIndex(contentSource, {
                         tabId: args.tabId ?? null,
                         documentId: args.documentId,
@@ -223,7 +234,7 @@ export function register(server) {
                     // An index read is still a read: it authorizes the mutation
                     // that follows. The fingerprint comes from the same document
                     // JSON that produced the index above, so one fetch serves both.
-                    await mintHandle(indexContent);
+                    await mintHandle(indexContent, undefined, false);
                     return indexContent;
                 }
                 if (args.format === 'json') {
@@ -233,7 +244,7 @@ export function register(server) {
                     const jsonSource = args.stripInheritedStyles
                         ? stripInheritedStyleKeys(contentSource)
                         : contentSource;
-                    const jsonContent = JSON.stringify(jsonSource, null, 2);
+                    const jsonContent = JSON.stringify(canonicalizeDocsResponse(jsonSource), null, 2);
                     // Emitting a megabyte of raw document because nobody set a
                     // limit is the failure #105 exists to remove. Fail with a
                     // directive instead, naming the read mode that completes.
@@ -246,8 +257,8 @@ export function register(server) {
                             "need the raw document, re-run with maxLength set (and optionally stripInheritedStyles=true).",
                         );
                     }
-                    trackRead(args.documentId, modifiedTime, undefined, res.data.revisionId);
-                    await mintHandle(jsonContent);
+                    trackRead(args.documentId, modifiedTime, undefined, res.data.revisionId, revisionProjection, needsTabsContent);
+                    await mintHandle(jsonContent, undefined, true);
                     // Apply length limit to JSON if specified
                     if (args.maxLength && jsonContent.length > args.maxLength) {
                         return (jsonContent.substring(0, args.maxLength) +
@@ -314,7 +325,7 @@ export function register(server) {
                                 'current',
                                 { context: 3 }
                             );
-                            trackRead(args.documentId, modifiedTime, markdownContent, res.data.revisionId);
+                            trackRead(args.documentId, modifiedTime, markdownContent, res.data.revisionId, revisionProjection, needsTabsContent);
                             // Keep the on-disk working copy in sync even on diff reads, so a
                             // subsequent edit-and-push starts from the current document state.
                             // On the v2 runtime that copy is this handle's own editable file
@@ -324,12 +335,7 @@ export function register(server) {
                             // without touching the mirror at all (issue #122).
                             let localMirrorNotice = '';
                             const diffHandle = await mintHandle(markdownContent);
-                            if (diffHandle?.backedUp) {
-                                localMirrorNotice = `\n\n---\nâš ï¸ LOCAL MIRROR CONFLICT: the working copy on disk had edits newer than this tool's ` +
-                                    `last write to it (an unpushed local edit). It was backed up to ${diffHandle.backupPath.replace(/\\/g, '/')} before being ` +
-                                    'overwritten with the current document content â€” recover any unpushed edits from that file.\n---';
-                            }
-                            else if (!diffHandle && writeLocalFile) {
+                            if (!diffHandle && !getRequestContext() && writeLocalFile) {
                                 try {
                                     const { backedUp, backupPath } = await writeLegacyMirrorGuarded(args.documentId, args.tabId, markdownContent, log);
                                     if (backedUp) {
@@ -358,7 +364,7 @@ export function register(server) {
                         log.info('diffFromLastRead requested but no prior snapshot exists; returning full content');
                     }
                     // Store clean markdown (without warning) for future diffs and guardMutation
-                    trackRead(args.documentId, modifiedTime, markdownContent, res.data.revisionId);
+                    trackRead(args.documentId, modifiedTime, markdownContent, res.data.revisionId, revisionProjection, needsTabsContent);
                     // Save to local workspace file so the AI can edit it and push with filePath.
                     // Scoped by tabId so two tabs of the same document keep separate copies.
                     // On the v2 runtime this is a workspace unique to the handle
@@ -368,12 +374,7 @@ export function register(server) {
                     const readHandleResult = await mintHandle(markdownContent);
                     let localPath = readHandleResult?.editablePath ?? null;
                     let localMirrorNotice = '';
-                    if (readHandleResult?.backedUp) {
-                        localMirrorNotice = `\n\n---\nâš ï¸ LOCAL MIRROR CONFLICT: the working copy on disk had edits newer than this tool's ` +
-                            `last write to it (an unpushed local edit). It was backed up to ${readHandleResult.backupPath.replace(/\\/g, '/')} before being ` +
-                            'overwritten with the current document content â€” recover any unpushed edits from that file.\n---';
-                    }
-                    else if (!localPath && writeLocalFile) {
+                    if (!localPath && !getRequestContext() && writeLocalFile) {
                         try {
                             const written = await writeLegacyMirrorGuarded(args.documentId, args.tabId, markdownContent, log);
                             localPath = written.written;
@@ -457,12 +458,12 @@ export function register(server) {
                 // canonical body snapshot for the stale guard even though the
                 // caller asked to receive plain text: Drive title changes move
                 // modifiedTime but do not alter this body representation.
-                trackRead(args.documentId, modifiedTime, docsJsonToMarkdown(contentSource), res.data.revisionId);
+                trackRead(args.documentId, modifiedTime, docsJsonToMarkdown(contentSource), res.data.revisionId, revisionProjection, needsTabsContent);
                 // Text reads retain a complete body snapshot for the legacy
                 // stale guard, but do not expose indexed structure through the
                 // read handle. A later index-based edit must still re-read in
                 // index or markdown mode before range precision can authorize it.
-                await mintHandle(textContent, { body: { content: [] } });
+                await mintHandle(textContent, { body: { content: [] } }, true);
                 if (!textContent.trim())
                     return 'Document found, but appears empty.';
                 const totalLength = textContent.length;

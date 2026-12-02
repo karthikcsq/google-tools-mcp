@@ -1,4 +1,12 @@
-const brokerSuites = '**/tests/{agentTestIntegration,agentTestRuntime,offlineAgentBackend}.test.js';
+import { statSync } from 'node:fs';
+
+const brokerSuites = ['agentTestIntegration', 'agentTestRuntime', 'offlineAgentBackend'].map(name => {
+    const file = `tests/${name}.test.js`;
+    if (!statSync(new URL(file, import.meta.url), { throwIfNoEntry: false })?.isFile()) {
+        throw new Error(`Missing serial broker suite: ${file}`);
+    }
+    return `**/${file}`;
+});
 const shared = {
     testPathIgnorePatterns: ['/node_modules/', '/dist/'],
     transform: {},
@@ -10,8 +18,8 @@ export default {
     // Jest awaits each runner separately. Keep detached broker startup and
     // cancellation probes out of the CPU-heavy parallel worker batch.
     projects: [
-        { ...shared, displayName: 'parallel', testMatch: ['**/tests/**/*.test.js', `!${brokerSuites}`] },
-        { ...shared, displayName: 'broker', testMatch: [brokerSuites], runner: '<rootDir>/tests/brokerRunner.cjs' },
+        { ...shared, displayName: 'parallel', testMatch: ['**/tests/**/*.test.js', ...brokerSuites.map(file => `!${file}`)] },
+        { ...shared, displayName: 'broker', testMatch: brokerSuites, runner: '<rootDir>/tests/brokerRunner.cjs' },
     ],
     // Jest's 5s default is not enough for the suites that call registerAllTools()
     // (doctorSetupInspection, documentationConsistency, feedbackDraftBinding,

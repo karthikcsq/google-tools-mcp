@@ -336,7 +336,7 @@ function convertParagraph(paragraph, lists, options, listState) {
     listState.lastWasListItem = false;
     if (headingLevel && text.trim()) {
         const hashes = '#'.repeat(Math.min(headingLevel, 6));
-        return `${separator}${hashes} ${text.trim()}\n\n`;
+        return `${separator}${hashes} ${text.trim().replace(/  \n/g, '<br>')}\n\n`;
     }
     if (text.trim()) {
         const trimmed = text.trim();
@@ -474,14 +474,25 @@ function extractFormattedText(elements, options) {
     return result;
 }
 function convertTextRun(textRun, options) {
-    let text = textRun.content ?? '';
+    // Docs represents an in-paragraph soft return as U+000B. Export an explicit
+    // Markdown hard break so import preserves the same in-paragraph boundary.
+    const raw = textRun.content ?? '';
+    const text = raw.replace(/\u000B+/g, (breaks, offset) => {
+        // A whitespace-only line splits Markdown paragraphs. At run edges,
+        // an inline break also survives trimming and adjacent styled runs.
+        const before = raw[offset - 1];
+        const after = raw[offset + breaks.length];
+        return breaks.length === 1 && before && after && !/\s/.test(before + after)
+            ? '  \n'
+            : '<br>'.repeat(breaks.length);
+    });
     const style = textRun.textStyle;
     if (!style)
         return text;
     // Detect code-styled text (monospace font) -- wrap in backticks and skip
     // other formatting since markdown code spans don't support nested formatting.
     if (isCodeStyled(style)) {
-        const trimmed = text.replace(/\n$/, '');
+        const trimmed = textRun.content.replace(/\n$/, '');
         if (trimmed) {
             return `\`${trimmed}\`${text.endsWith('\n') ? '\n' : ''}`;
         }
@@ -726,7 +737,7 @@ function extractCellText(cell, options) {
         return text;
     for (const element of cell.content) {
         if (element.paragraph?.elements) {
-            text += extractFormattedText(element.paragraph.elements, options).replace(/\n/g, ' ');
+            text += extractFormattedText(element.paragraph.elements, options).replace(/  \n/g, '<br>').replace(/\n/g, ' ');
         }
     }
     return text.trim().replace(/\|/g, '\\|');
