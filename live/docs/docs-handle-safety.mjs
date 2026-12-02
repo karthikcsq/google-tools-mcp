@@ -93,6 +93,10 @@ export async function run(ctx) {
         ctx.assert(!listWrite.isError, textOf(listWrite));
         const listRead = await http.call('readDocument', { documentId: doc.id, format: 'markdown' });
         ctx.assertIncludes(textOf(listRead), mixedList, 'Ordered numbering and nested bullet children must round-trip.');
+        const listJson = JSON.parse(await ctx.call('readDocument', { documentId: doc.id, format: 'json', maxLength: 500000 }));
+        const children = listJson.body.content.map(e => e.paragraph).filter(p => p?.elements.some(e => e.textRun?.content.includes('Probe')));
+        ctx.assert(children.length === 7 && children.every(p => p.paragraphStyle.indentStart.magnitude === 72
+            && p.paragraphStyle.indentFirstLine.magnitude === 54), 'Nested bullets must retain the native one-level indent.');
         // Use a disposable copy of an image fixture inside the configured test
         // folder. files.copy is confined by the existing live-smoke guard.
         const fixture = process.env.GOOGLE_MCP_TEST_IMAGE_DOC_ID;

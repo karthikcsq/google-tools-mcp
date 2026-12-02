@@ -348,11 +348,26 @@ describe('markdown export round-trips through the importer', () => {
             const { startIndex, endIndex } = child.createParagraphBullets.range;
             const index = requests.indexOf(child);
             // Detach just the child, then restore the one tab Docs consumed.
-            expect(requests.slice(index - 2, index)).toEqual([
+            expect(requests.slice(index - 3, index)).toEqual([
                 { deleteParagraphBullets: { range: { startIndex, endIndex: endIndex - 1, tabId: 'tab' } } },
+                { updateParagraphStyle: { range: { startIndex, endIndex: endIndex - 1, tabId: 'tab' }, paragraphStyle: {}, fields: 'indentStart,indentFirstLine' } },
                 { insertText: { location: { index: startIndex, tabId: 'tab' }, text: '\t' } },
             ]);
         }
+    });
+
+    const mixedSamples = JSON.parse(readFileSync(new URL('./fixtures/mixed-list-after-detach.json', import.meta.url), 'utf8'));
+    it.each(mixedSamples)('reads back the native mixed list $markdown', ({markdown, doc}) => {
+        // Docs exports checkbox children as ordinary Markdown bullet items.
+        expect(docsJsonToMarkdown(doc)).toBe(markdown.replace('[ ] ', ''));
+        const { requests } = convertMarkdownToRequests(markdown, 1);
+        const presets = requests.flatMap(r => r.createParagraphBullets?.bulletPreset ?? []);
+        const expectedChild = markdown.includes('[ ]') ? 'BULLET_CHECKBOX'
+            : markdown.startsWith('-') ? 'NUMBERED_DECIMAL_ALPHA_ROMAN' : 'BULLET_DISC_CIRCLE_SQUARE';
+        expect(presets.at(-1)).toBe(expectedChild);
+        const styles = doc.body.content.map(e => e.paragraph.paragraphStyle);
+        expect(styles.map(s => [s.indentStart.magnitude, s.indentFirstLine.magnitude]))
+            .toEqual([[36, 18], [72, 54], [108, 90]].slice(0, styles.length));
     });
 
     it('creates an ordered parent before its nested bullet child (#106)', () => {

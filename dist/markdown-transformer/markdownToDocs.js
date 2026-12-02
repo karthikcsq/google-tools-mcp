@@ -1328,11 +1328,13 @@ function finalizeFormatting(context) {
         for (const siblings of children.reverse()) {
             // A new preset on an attached paragraph can restyle the entire
             // underlying Docs list, including its ordered parents (#217).
-            context.formatRequests.push({
-                deleteParagraphBullets: { range: location({
-                    startIndex: siblings[0].startIndex, endIndex: siblings.at(-1).endIndex,
-                }) },
-            });
+            const childRange = location({ startIndex: siblings[0].startIndex, endIndex: siblings.at(-1).endIndex });
+            context.formatRequests.push(
+                { deleteParagraphBullets: { range: childRange } },
+                // Docs preserves the old list indentation as paragraph style.
+                // Clear it before the new list computes its indent from tabs.
+                { updateParagraphStyle: { range: childRange, paragraphStyle: {}, fields: 'indentStart,indentFirstLine' } },
+            );
             let restoredTabs = 0;
             for (const { item, startIndex } of [...siblings].reverse()) {
                 if (!item.nestingLevel) continue;

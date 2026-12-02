@@ -20,7 +20,8 @@ into one release.
 
 ## [4.0.0-rc.18] - 2026-12-01
 
-### Fixed
+PR [#222](https://github.com/karthikcsq/google-tools-mcp/pull/222) by
+[@ElliotDrel](https://github.com/ElliotDrel), with Codex implementation and independent review.
 
 - Markdown writes preserve numbered parents when applying a different bullet preset to nested children (#185, #217).
 - Live smoke scenarios register their own HTTP tools with per-resource ownership checks. The Docs stale-handle probe refreshes the external editor's read before changing the document.

@@ -48,7 +48,7 @@ export async function run(ctx) {
         // observation once after Google's per-minute quota window resets.
         const args = { spreadsheetId: spreadsheet.id };
         let result = await http.call('getSpreadsheetInfo', args);
-        if (result.isError && /HTTP 429 \(RATE_LIMITED\)/.test(textOf(result))) {
+        if (result.isError && /^HTTP 429 \(RATE_LIMITED\)\./.test(textOf(result))) {
             await new Promise(resolve => setTimeout(resolve, 61_000));
             result = await http.call('getSpreadsheetInfo', args);
         }
