@@ -18,6 +18,10 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
+## [4.0.0-rc.11] - 2026-12-01
+
+- Configure broker startup using `--startup-timeout-ms` or `AGENT_TEST_STARTUP_MS` (default 30 seconds, range 5 seconds to 10 minutes). Run broker lifecycle tests separately from parallel workers. [@ElliotDrel](https://github.com/ElliotDrel), [#208](https://github.com/karthikcsq/google-tools-mcp/pull/208).
+
 ## [4.0.0-rc.10] - 2026-12-01
 
 - Add split OAuth consent for remote hosts with atomic single-use PKCE records, expired-flow cleanup and bounded private redirect input (#181).

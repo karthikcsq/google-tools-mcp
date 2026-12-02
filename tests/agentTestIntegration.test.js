@@ -39,10 +39,10 @@ function cliJson(result) {
     return JSON.parse(result.stdout);
 }
 
-async function startSession(transport, goal = `CLI ${transport} integration`) {
+async function startSession(transport, goal = `CLI ${transport} integration`, extraArgs = []) {
     const result = await runCli([
         'start', '--backend', 'offline', '--transport', transport,
-        '--goal', goal, '--timeout-ms', '30000',
+        '--goal', goal, '--timeout-ms', '30000', ...extraArgs,
     ]);
     expect(result).toMatchObject({ code: 0, signal: null });
     const started = cliJson(result);
@@ -111,6 +111,14 @@ afterEach(async () => {
 });
 
 describe('agent-test CLI integration', () => {
+    test('passes the configured startup deadline to the broker independently of session expiry', async () => {
+        const before = Date.now();
+        const session = await startSession('stdio', 'startup budget', ['--startup-timeout-ms', '180000']);
+        const config = JSON.parse(await fs.readFile(path.join(path.dirname(session.manifestPath), 'broker-config.json'), 'utf8'));
+        expect(config.sessionTimeoutMs).toBe(30_000);
+        expect(config.startupDeadlineAt).toBeGreaterThanOrEqual(before + 180_000);
+        expect(config.startupDeadlineAt).toBeLessThanOrEqual(Date.now() + 180_000);
+    });
     test.each(['stdio', 'http'])('starts an offline %s session and runs a complete Docs lifecycle', async (transport) => {
         const help = await runCli(['help']);
         expect(help).toMatchObject({ code: 0, signal: null });
