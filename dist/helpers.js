@@ -98,47 +98,13 @@ export const formatEmailList = (emailList) => {
     return emailList.split(',').map(email => email.trim());
 };
 
-const getQuotedContent = (thread) => {
-    if (!thread.messages?.length) return '';
-    const sentMessages = thread.messages.filter(msg =>
-        msg.labelIds?.includes('SENT') ||
-        (!msg.labelIds?.includes('DRAFT') && findHeader(msg.payload?.headers || [], 'date'))
-    );
-    if (!sentMessages.length) return '';
-    const lastMessage = sentMessages[sentMessages.length - 1];
-    if (!lastMessage?.payload) return '';
-    let quotedContent = [];
-    if (lastMessage.payload.headers) {
-        const fromHeader = findHeader(lastMessage.payload.headers || [], 'from');
-        const dateHeader = findHeader(lastMessage.payload.headers || [], 'date');
-        if (fromHeader && dateHeader) {
-            quotedContent.push('');
-            quotedContent.push(`On ${dateHeader} ${fromHeader} wrote:`);
-            quotedContent.push('');
-        }
-    }
-    const nestedHistory = getNestedHistory(lastMessage.payload);
-    if (nestedHistory) {
-        quotedContent.push(nestedHistory);
-        quotedContent.push('');
-    }
-    return quotedContent.join('\n');
-};
+const parentMessage = (thread) => thread.messages?.findLast(message => !message.labelIds?.includes('DRAFT'));
 
 const getThreadHeaders = (thread) => {
-    let headers = [];
-    if (!thread.messages?.length) return headers;
-    const lastMessage = thread.messages[thread.messages.length - 1];
+    const headers = [];
+    const lastMessage = parentMessage(thread);
+    if (!lastMessage) return headers;
     const references = [];
-    let subjectHeader = findHeader(lastMessage.payload?.headers || [], 'subject');
-    if (subjectHeader) {
-        if (!subjectHeader.toLowerCase().startsWith('re:')) {
-            subjectHeader = `Re: ${subjectHeader}`;
-        }
-        // Encode AFTER the "Re: " prefix is applied, so the prefix is part of
-        // the encoded-word run rather than a stray literal beside it.
-        headers.push(`Subject: ${encodeHeaderValue(subjectHeader)}`);
-    }
     const messageIdHeader = findHeader(lastMessage.payload?.headers || [], 'message-id');
     if (messageIdHeader) {
         headers.push(`In-Reply-To: ${messageIdHeader}`);
@@ -166,12 +132,12 @@ export const isHtmlBody = (text) => /<\/?[a-z][\s\S]*?>/i.test(text);
 export const constructRawMessage = async (gmail, params) => {
     let thread = null;
     if (params.threadId) {
-        const { data } = await gmail.users.threads.get({ userId: 'me', id: params.threadId, format: 'full' });
+        const { data } = await gmail.users.threads.get({ userId: 'me', id: params.threadId, format: params.quoteThread ? 'full' : 'metadata' });
         thread = data;
     }
     const headers = buildRecipientAndSubjectHeaders(params, thread);
     const htmlMode = Boolean(params.body && isHtmlBody(params.body));
-    return toBase64Url(assembleSinglePart(headers, buildBodyText(params, thread), htmlMode));
+    return toBase64Url(assembleSinglePart(headers, await buildBodyText(gmail, params, thread, htmlMode), htmlMode));
 };
 
 // Shared by both builders: recipients with encoded display names, then either
@@ -182,34 +148,75 @@ const buildRecipientAndSubjectHeaders = (params, thread) => {
     if (params.to?.length) headers.push(foldHeader('To', encodeAddressList(params.to)));
     if (params.cc?.length) headers.push(foldHeader('Cc', encodeAddressList(params.cc)));
     if (params.bcc?.length) headers.push(foldHeader('Bcc', encodeAddressList(params.bcc)));
-    if (thread) {
-        headers.push(...getThreadHeaders(thread).map(foldThreadHeader));
-    } else if (params.subject) {
-        headers.push(foldHeader('Subject', encodeHeaderValue(params.subject)));
+    const parent = thread && parentMessage(thread);
+    let subject;
+    if (parent) {
+        const original = findHeader(parent.payload?.headers, 'subject');
+        subject = original && !/^re:/i.test(original) ? `Re: ${original}` : original;
     } else {
-        headers.push('Subject: (No Subject)');
+        subject = params.subject || thread?.messages?.map(message => findHeader(message.payload?.headers, 'subject')).find(Boolean);
     }
+    headers.push(foldHeader('Subject', encodeHeaderValue(subject || '(No Subject)')));
+    if (thread) headers.push(...getThreadHeaders(thread).map(foldThreadHeader));
     return headers;
 };
 
-const buildBodyText = (params, thread) => {
-    let bodyText = params.body || '';
-    if (thread) {
-        const quotedContent = getQuotedContent(thread);
-        if (quotedContent) bodyText += (bodyText ? '\n\n' : '') + quotedContent;
+const escapeHtml = (value) => String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+const quoteBodyPart = async (gmail, messageId, part, type) => {
+    if (part.filename || /^attachment\b/i.test(findHeader(part.headers, 'content-disposition') || '')) return '';
+    if (part.mimeType === type && part.body?.data) return decodedBody(part.body).data;
+    if (part.mimeType === type && part.body?.attachmentId) {
+        const { data } = await gmail.users.messages.attachments.get({ userId: 'me', messageId, id: part.body.attachmentId });
+        return decodedBody(data).data;
     }
-    return bodyText;
+    for (const child of part.parts || []) {
+        const text = await quoteBodyPart(gmail, messageId, child, type);
+        if (text) return text;
+    }
+    return '';
+};
+
+const buildBodyText = async (gmail, params, thread, htmlMode) => {
+    const body = params.body || '';
+    if (!params.quoteThread || !thread) return body;
+    const parent = parentMessage(thread);
+    if (!parent?.payload) return body;
+    let history = await quoteBodyPart(gmail, parent.id, parent.payload, 'text/plain');
+    if (!history) {
+        const html = await quoteBodyPart(gmail, parent.id, parent.payload, 'text/html');
+        if (html) {
+            const { convert } = await import('html-to-text');
+            history = convert(html, { wordwrap: false });
+        }
+    }
+    if (!history) return body;
+    const from = findHeader(parent.payload.headers, 'from');
+    const date = findHeader(parent.payload.headers, 'date');
+    const attribution = [date && `On ${date},`, from, 'wrote:'].filter(Boolean).join(' ');
+    const lines = history.split(/\r?\n/);
+    if (htmlMode) {
+        const quote = lines.map(escapeHtml).join('<br>');
+        return `${body}<div class="gmail_quote"><div class="gmail_attr">${escapeHtml(attribution)}</div><blockquote class="gmail_quote" type="cite">${quote}</blockquote></div>`;
+    }
+    return `${body}${body ? '\n\n' : ''}${attribution}\n${lines.map(line => '> ' + line).join('\n')}`;
 };
 
 export const constructRawMessageWithAttachments = async (gmail, params) => {
     let thread = null;
     if (params.threadId) {
-        const { data } = await gmail.users.threads.get({ userId: 'me', id: params.threadId, format: 'full' });
+        const { data } = await gmail.users.threads.get({ userId: 'me', id: params.threadId, format: params.quoteThread ? 'full' : 'metadata' });
         thread = data;
     }
     const headers = buildRecipientAndSubjectHeaders(params, thread);
-    const bodyText = buildBodyText(params, thread);
-    return toBase64Url(assembleMultipart(headers, bodyText, isHtmlBody(bodyText), params.attachments));
+    const htmlMode = Boolean(params.body && isHtmlBody(params.body));
+    const bodyText = await buildBodyText(gmail, params, thread, htmlMode);
+    return toBase64Url(assembleMultipart(headers, bodyText, htmlMode, params.attachments));
 };
 
 export const getPlainTextBody = (messagePart) => {
