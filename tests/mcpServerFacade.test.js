@@ -106,7 +106,10 @@ describe('official SDK v2 facade', () => {
         try {
             const lists = await Promise.all(handlers.map(async handler =>
                 (await (await handler.fetch(modern('tools/list'))).json()).result.tools));
-            expect(lists[0]).toHaveLength(161);
+            expect(lists[0]).toHaveLength(164);
+            for (const name of ['listContacts', 'searchContacts', 'getContact']) {
+                expect(lists[1].find(tool => tool.name === name)?.annotations?.readOnlyHint).toBe(true);
+            }
             expect(lists[1]).toEqual(lists[0]);
 
             const invalid = await Promise.all(handlers.map(async handler =>

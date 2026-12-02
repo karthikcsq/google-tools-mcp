@@ -33,6 +33,7 @@ jest.unstable_mockModule('../dist/clients.js', () => ({
     getSheetsClient: async () => fakeSheets,
     getAuthClient: unusedClient,
     getAuthClientIfReady: () => null,
+    getContactsClient: unusedClient,
     getCalendarClient: unusedClient,
     getFormsClient: unusedClient,
     getGmailClient: unusedClient,

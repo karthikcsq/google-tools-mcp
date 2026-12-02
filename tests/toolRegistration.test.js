@@ -309,7 +309,7 @@ describe('Total tool count', () => {
     // the test-helper subset. 160 = 156 pre-docs-cluster + the 4 new docs tools
     // (replaceRangeWithMarkdown, updateComment, batchModifyText, listHeadings);
     // 232 = 228 pre-docs-cluster (with aliases) + the same 4 (no aliases for them).
-    it('registerAllTools (real production path) registers exactly 161 tools by default (aliases opt-in, unset)', async () => {
+    it('registerAllTools (real production path) registers exactly 164 tools by default (aliases opt-in, unset)', async () => {
         // Registration must work with a read-only transport adapter.
         const server = Object.freeze(createMockServer());
         const { registerAllTools } = await import('../dist/tools/index.js');
@@ -317,19 +317,19 @@ describe('Total tool count', () => {
         const info = jest.spyOn(logger, 'info').mockImplementation(() => {});
         try {
             await registerAllTools(server);
-            expect(server.getTools().size).toBe(161);
+            expect(server.getTools().size).toBe(164);
             expect(info).toHaveBeenCalledWith("Loaded all", expect.stringMatching(/^\d+ categories in \d+ms\.$/));
             expect(server.getTools().get('feedback').parameters.parse({ type: 'bug', title: 'x', description: 'y' }))
                 .toMatchObject({ includeDiagnostics: false, confirmPublicPost: false });
         } finally { info.mockRestore(); }
     });
 
-    it('registerAllTools (real production path) registers exactly 232 tools with legacy aliases explicitly enabled', async () => {
+    it('registerAllTools (real production path) registers exactly 236 tools with legacy aliases explicitly enabled', async () => {
         process.env.GOOGLE_MCP_ENABLE_LEGACY_ALIASES = 'true';
         const server = createMockServer();
         const { registerAllTools } = await import('../dist/tools/index.js');
         await registerAllTools(server);
-        expect(server.getTools().size).toBe(233);
+        expect(server.getTools().size).toBe(236);
     });
 });
 
@@ -402,7 +402,7 @@ describe('help: per-tool discovery', () => {
         const names = (await help.execute({ listTools: true })).split('\n');
         expect(names).toContain('formatCells');
         expect(names).toContain('readDocument');
-        expect(names.length).toBe(161);
+        expect(names.length).toBe(164);
         expect([...names]).toEqual([...names].sort());
     });
 

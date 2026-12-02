@@ -1,3 +1,4 @@
+import { methodScopes } from '../googleMethodScopes.js';
 import { getMissingScope, SERVICE_SCOPES, SCOPES } from '../authScopes.js';
 import { z } from 'zod';
 import * as fs from 'fs/promises';
@@ -10,6 +11,11 @@ import { getConfigDir, getLoadedConfigFiles, getConfigWarnings } from '../config
 import { getLogFilePath, getStructuredLogFilePath, logger, readRecentToolCalls } from '../logger.js';
 import { classifyUpstreamError, describeGoogleFailure, findErrorCause, getPublicErrorMessage, publicError } from '../errors.js';
 import { registerLegacyAliases } from './legacyAliases.js';
+
+export function contactsScopeStatus(grantedScopes) {
+    if (!Array.isArray(grantedScopes)) return 'optional';
+    return methodScopes.contacts['people.get'].some(scope => grantedScopes.includes(scope)) ? 'configured' : 'no_scope';
+}
 
 function publicActivity(record) {
     return {
@@ -267,6 +273,12 @@ export const CATEGORIES = {
     email_settings: {
         async loader(server) {
             const { register } = await import('./gmail/settings.js');
+            register(server);
+        },
+    },
+    contacts: {
+        async loader(server) {
+            const { register } = await import('./contacts/index.js');
             register(server);
         },
     },
@@ -528,6 +540,8 @@ export async function registerAllTools(destination, { lazy = false } = {}) {
                 report.services = { note: 'Skipped — auth not available' };
             }
 
+            report.services.contacts = { status: contactsScopeStatus(report.auth.grantedScopes) };
+
             // --- Config summary ---
             const configDir = getConfigDir();
             report.config = {
@@ -673,7 +687,7 @@ export async function registerAllTools(destination, { lazy = false } = {}) {
                 authStatus = 'missing';
             }
 
-            const enabledScopes = SCOPES.map(s => s.split('/').pop());
+            const enabledScopes = Object.values(SERVICE_SCOPES).flat().map(s => s.split('/').pop());
 
             // Build markdown body
             const diagnostics = [

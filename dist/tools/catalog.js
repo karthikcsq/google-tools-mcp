@@ -1,3 +1,5 @@
+import { logger } from '../logger.js';
+import { publicError } from '../errors.js';
 import { createRequire } from 'node:module';
 
 const catalog = createRequire(import.meta.url)('./catalog.json');
@@ -12,14 +14,17 @@ export function registerCatalog(server, categories) {
                 return definitions;
             })().catch(error => {
                 loading = undefined;
-                throw error;
+                logger.error('Failed to load tool category:', { category });
+                throw publicError('Tool category failed to load. Run doctor or reinstall google-tools-mcp.', error);
             });
-            return (await loading).get(name);
+            const definition = (await loading).get(name);
+            if (!definition) throw publicError('Tool definition is missing. Reinstall google-tools-mcp.');
+            return definition;
         }
 
-        for (const { name, description, inputSchema } of entries) {
+        for (const { name, description, annotations, inputSchema } of entries) {
             server.addTool({
-                name, description,
+                name, description, annotations,
                 parameters: {
                     '~standard': {
                         version: 1,

@@ -8,6 +8,7 @@
 //   google-tools-mcp auth     Run the interactive OAuth flow
 //   google-tools-mcp setup    Guided setup: enable APIs, create credentials, authenticate
 //   google-tools-mcp doctor   Inspect setup without changing files or tokens
+import { SERVICE_SCOPES } from './authScopes.js';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -22,7 +23,7 @@ const HELP_TEXT = [
     'Usage: google-tools-mcp [command]',
     '',
     '  (no command)     Start the stdio MCP server',
-    '  auth [--service SERVICE]  Authorize docs, drive, sheets, script, gmail, gmail-delete (permanent deletion), calendar, forms, slides, tasks, or serviceusage',
+    '  auth [--service SERVICE]  Authorize ' + Object.keys(SERVICE_SCOPES).map(service => service === 'gmail-delete' ? 'gmail-delete (permanent deletion)' : service).join(', '),
     '  auth start [--service SERVICE]  Print a remote authorization URL and flow ID as JSON',
     '  auth complete FLOW_ID [--file PATH]  Read the redirect URL from a private file or piped stdin',
     '  setup [--reauth | --remove-client=codex|claude] Configure credentials and MCP clients',
@@ -388,6 +389,7 @@ try {
     if (useHttp) {
         const existing = await getHttpServiceStatus();
         if (existing.healthy) {
+            process.off('exit', logIncompleteStart);
             try {
                 assertHttpServiceConfigurationMatch(existing, httpConfig, packageVersion);
             } catch (configurationError) {
@@ -395,7 +397,6 @@ try {
                 await exitOperationsCli(1);
             }
             process.stderr.write(`Shared HTTP service is already healthy at ${existing.state.url}; attach clients to that instance.\n`);
-            process.off('exit', logIncompleteStart);
             await exitOperationsCli(0);
         }
     }

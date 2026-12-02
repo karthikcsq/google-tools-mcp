@@ -4,8 +4,8 @@ import { CATEGORIES } from '../dist/tools/index.js';
 const catalog = {};
 for (const [category, { loader }] of Object.entries(CATEGORIES)) {
     const entries = catalog[category] = [];
-    await loader({ addTool({ name, description, parameters }) {
-        entries.push({ name, description, inputSchema: parameters['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) });
+    await loader({ addTool({ name, description, annotations, parameters }) {
+        entries.push({ name, description, annotations, inputSchema: parameters['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) });
     } });
 }
 const file = new URL('../dist/tools/catalog.json', import.meta.url);

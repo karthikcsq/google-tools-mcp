@@ -5165,6 +5165,114 @@
       }
     }
   ],
+  "contacts": [
+    {
+      "name": "listContacts",
+      "description": "List a page of saved contacts. Pass nextPageToken as pageToken with the same options to continue.",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "pageToken": {
+            "type": "string",
+            "minLength": 1
+          },
+          "fields": {
+            "description": "Contact fields to retrieve. Defaults to names, email addresses and phone numbers.",
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "names",
+                "emailAddresses",
+                "phoneNumbers"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "searchContacts",
+      "description": "Find saved contacts by name, email or phone prefix. Returns up to 30 matches. Only the first search after warming the cache retries an empty result. The cache warms again after ten minutes or a credential change.",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          },
+          "fields": {
+            "description": "Contact fields to retrieve. Defaults to names, email addresses and phone numbers.",
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "names",
+                "emailAddresses",
+                "phoneNumbers"
+              ]
+            }
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    },
+    {
+      "name": "getContact",
+      "description": "Get one saved contact by its people/... resource name.",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "resourceName": {
+            "type": "string",
+            "pattern": "^people\\/[A-Za-z0-9_-]+$"
+          },
+          "fields": {
+            "description": "Contact fields to retrieve. Defaults to names, email addresses and phone numbers.",
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "names",
+                "emailAddresses",
+                "phoneNumbers"
+              ]
+            }
+          }
+        },
+        "required": [
+          "resourceName"
+        ]
+      }
+    }
+  ],
   "calendar": [
     {
       "name": "listCalendars",

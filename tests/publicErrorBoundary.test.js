@@ -309,3 +309,41 @@ it('keeps delete and backfill diagnostics server-side while reporting recovery d
     expect(JSON.stringify(result)).not.toContain(LEAKY_PATH);
     expect(log.error).toHaveBeenCalledTimes(2);
 });
+
+it.each(['stdio', 'http'])('keeps category import paths out of %s validation errors', async transport => {
+    const { PassThrough } = await import('node:stream');
+    const { once } = await import('node:events');
+    const { registerCatalog } = await import('../dist/tools/catalog.js');
+    const { prepareMcpServerFactory, createV2HttpHandler, startV2Stdio, MCP_PROTOCOL_VERSION } = await import('../dist/mcpServer.js');
+    const factory = await prepareMcpServerFactory({ registerTools(server) {
+        registerCatalog(server, { contacts: { loader() { throw Error('Cannot find module ' + LEAKY_PATH); } } });
+    } });
+    const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: {
+        name: 'listContacts', arguments: {}, _meta: {
+            'io.modelcontextprotocol/protocolVersion': MCP_PROTOCOL_VERSION,
+            'io.modelcontextprotocol/clientCapabilities': {},
+        },
+    } });
+    let reply;
+    if (transport === 'http') {
+        const handler = createV2HttpHandler(factory, { auth: { noAuth: true } });
+        try {
+            reply = await (await handler.fetch(new Request('http://localhost/mcp', {
+                method: 'POST', body, headers: { 'content-type': 'application/json',
+                    'mcp-protocol-version': MCP_PROTOCOL_VERSION, 'mcp-method': 'tools/call', 'mcp-name': 'listContacts' },
+            }))).text();
+        } finally { await handler.close(); }
+    } else {
+        const input = new PassThrough();
+        const output = new PassThrough();
+        const runtime = startV2Stdio(factory, { input, output });
+        try {
+            const response = once(output, 'data');
+            input.write(body + '\n');
+            reply = String((await response)[0]);
+        } finally { await runtime.close(); }
+    }
+    expect(reply).toContain('Tool category failed to load.');
+    expect(reply).not.toContain('Cannot find module');
+    expect(reply).not.toContain('AppData');
+});
