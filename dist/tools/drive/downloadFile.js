@@ -95,11 +95,12 @@ const ALL_FORMAT_KEYS = [
 export function register(server) {
     server.addTool({
         name: 'downloadFile',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
         description:
-            'Downloads a file from Google Drive to the local filesystem. ' +
-            'For Google Workspace files (Docs, Sheets, Slides, Drawings), specify an export format ' +
-            '(e.g. pdf, docx, md, xlsx, csv, pptx). For regular files (images, PDFs, etc.), ' +
-            'downloads the original file directly.',
+            "Save a Drive file or Workspace export to disk. " +
+            "Use readDriveFile to return its content inline. " +
+            "For Google Workspace files (Docs, Sheets, Slides, Drawings), specify an export format (e.g. pdf, docx, md, xlsx, csv, pptx). " +
+            "For regular files (images, PDFs, etc.), downloads the original file directly.",
         parameters: z.object({
             fileId: z.string().describe('The ID of the file to download.'),
             localPath: z

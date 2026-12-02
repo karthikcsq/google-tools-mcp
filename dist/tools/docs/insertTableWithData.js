@@ -80,10 +80,12 @@ export function buildInsertTableWithDataRequests(data, index, hasHeaderRow, tabI
 export function register(server) {
     server.addTool({
         name: 'insertTableWithData',
-        description: 'Inserts a table pre-populated with data at a specific index in the document. ' +
-            'All cell content is inserted in a single operation. ' +
-            'Optionally bolds the first row as a header. ' +
-            'Ragged rows are padded with empty cells to match the widest row.',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+        description: "Insert a Google Docs table populated with cell values. " +
+            "Use insertTable for an empty table. " +
+            "All cell content is inserted in a single operation. " +
+            "Optionally bolds the first row as a header. " +
+            "Ragged rows are padded with empty cells to match the widest row.",
         parameters: DocumentIdParameter.extend({
             data: z
                 .array(z.array(z.string()))

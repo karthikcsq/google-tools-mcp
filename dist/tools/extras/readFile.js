@@ -41,9 +41,10 @@ export { isDocx, isPdf, downloadBuffer };
 export function register(server) {
     server.addTool({
         name: 'readFile',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description:
-            'Read the full text content of a .docx or .pdf file from Google Drive by file ID. ' +
-            'Use this for Word documents and PDFs that cannot be read with readDocument.',
+            "Extract text from a known Word or PDF file in Drive. " +
+            "Use readDriveFile when the file type is unknown.",
         parameters: z.object({
             fileId: z.string().describe('The Google Drive file ID'),
         }),

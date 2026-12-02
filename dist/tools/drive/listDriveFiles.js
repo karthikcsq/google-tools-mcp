@@ -13,8 +13,10 @@ const MIME_TYPES = {
 export function register(server) {
     server.addTool({
         name: 'listDriveFiles',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description:
-            'Lists files in your Drive, optionally filtered by type (document, spreadsheet, presentation, form, pdf), name/content query, or modification date.',
+            "Browse Drive by type or date across folders, optionally filtering by query. " +
+            "Use listFolderContents for one folder.",
         parameters: z.object({
             fileType: z
                 .enum(['document', 'spreadsheet', 'presentation', 'form', 'pdf', 'all'])

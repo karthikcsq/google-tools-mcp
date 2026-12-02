@@ -4,7 +4,9 @@ import { getDriveClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'searchDocuments',
-        description: 'Searches for documents by name, content, or both. Finds Google Docs, Word (.docx), and PDF files. Use listDocuments for browsing and this tool for targeted queries.',
+        annotations: { readOnlyHint: true, openWorldHint: true },
+        description: "Find Docs, Word files, or PDFs by name or content (returns a file list only). " +
+            "Use searchFileContents for matching snippets.",
         parameters: z.object({
             query: z.string().min(1).describe('Search term to find in document names or content.'),
             searchIn: z

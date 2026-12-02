@@ -316,15 +316,18 @@ export function deletionSummary(operations) {
 export function register(server) {
     server.addTool({
         name: 'batchModifyText',
-        description: 'Best for MANY small, scattered text edits in one document — the multi-location form of modifyText. ' +
-            `Applies up to ${MAX_OPERATIONS} operations (replace a range or found text, insert at an index, delete, apply text or paragraph styling) in ONE atomic batchUpdate. ` +
-            'Every target is resolved against one document snapshot and applied highest-index-first, so the indices you read stay valid for all of them and you do not have to recompute offsets between edits. ' +
-            'All-or-nothing: if one operation is invalid, none are applied, and the whole batch is guarded by a single revision check, so a concurrent edit is reported as a conflict rather than written against shifted indices. ' +
-            'If the document changed after you read it, every operation is classified against that change: textToFind operations are re-resolved against the current document and proceed when the change did not touch them, while explicit index operations are refused unless the change landed strictly after their range. Any operation that is refused refuses the whole batch, naming what changed and where. ' +
-            'Operations whose resolved ranges overlap are rejected up front, naming both. ' +
-            'Pass dryRun to get the proposed-vs-current unified diff, an explicit deletion summary, and a per-operation breakdown without writing; a real call returns the same diff for what it applied. ' +
-            'This tool is TEXT-ONLY, like modifyText: a multi-line replacement is inserted as one blob with a single paragraph style, so markdown syntax stays literal and list nesting is flattened. ' +
-            'For structured content (lists, headings, tables) at a range use replaceRangeWithMarkdown; to rewrite a whole document use replaceDocumentWithMarkdown — but prefer this tool over that one for local edits, because a full-body rewrite orphans comment anchors and regenerates every headingId. ' +
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+        description: "Apply multiple targeted text edits to one Google Doc. " +
+            "Use modifyText for one location or modifyMessage for Gmail labels. " +
+            "Applies up to 200 operations (replace a range or found text, insert at an index, delete, apply text or paragraph styling) in ONE atomic batchUpdate. " +
+            "Every target is resolved against one document snapshot and applied highest-index-first, so the indices you read stay valid for all of them and you do not have to recompute offsets between edits. " +
+            "All-or-nothing: if one operation is invalid, none are applied, and the whole batch is guarded by a single revision check, so a concurrent edit is reported as a conflict rather than written against shifted indices. " +
+            "If the document changed after you read it, every operation is classified against that change: textToFind operations are re-resolved against the current document and proceed when the change did not touch them, while explicit index operations are refused unless the change landed strictly after their range. " +
+            "Any operation that is refused refuses the whole batch, naming what changed and where. " +
+            "Operations whose resolved ranges overlap are rejected up front, naming both. " +
+            "Pass dryRun to get the proposed-vs-current unified diff, an explicit deletion summary, and a per-operation breakdown without writing; a real call returns the same diff for what it applied. " +
+            "This tool is TEXT-ONLY, like modifyText: a multi-line replacement is inserted as one blob with a single paragraph style, so markdown syntax stays literal and list nesting is flattened. " +
+            "For structured content (lists, headings, tables) at a range use replaceRangeWithMarkdown; to rewrite a whole document use replaceDocumentWithMarkdown — but prefer this tool over that one for local edits, because a full-body rewrite orphans comment anchors and regenerates every headingId. " +
             "Use readDocument with format='index' for indices, or listHeadings for the outline. " +
             "Newly inserted text carries the document's default text color explicitly, when the document defines one.",
         parameters: BatchModifyTextParameters,

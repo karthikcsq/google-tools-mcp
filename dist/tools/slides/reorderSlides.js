@@ -5,6 +5,7 @@ import { getSlidesClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'reorderSlides',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
         description: 'Reorder one or more slides in a Google Slides presentation by moving them to a target index.',
         parameters: z.object({
             presentationId: z.string().describe('Presentation ID'),

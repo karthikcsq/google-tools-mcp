@@ -5,6 +5,7 @@ import { getTasksClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'listTasks',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description:
             'Lists tasks in a Google Tasks task list. Optionally filter by completion status or due date range.',
         parameters: z.object({

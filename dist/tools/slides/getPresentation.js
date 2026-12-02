@@ -5,6 +5,7 @@ import { getSlidesClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'getPresentation',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description:
             'Get the content of a Google Slides presentation with element IDs for formatting. Optionally retrieve a single slide by index.',
         parameters: z.object({

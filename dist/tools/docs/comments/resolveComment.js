@@ -6,6 +6,7 @@ import { priorCommentProjection, refreshTrackedRevisionAfterComment } from './tr
 export function register(server) {
     server.addTool({
         name: 'resolveComment',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
         description: 'Marks a comment as resolved by posting a reply with the resolve action (the only Drive API mechanism that actually flips resolved status — `comments.update` cannot write it). Verifies the result and throws if the comment is still unresolved afterward.',
         parameters: DocumentIdParameter.extend({
             commentId: z.string().describe('The ID of the comment to resolve'),

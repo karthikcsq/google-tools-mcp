@@ -18,12 +18,16 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
-## [4.0.0-rc.17] - 2026-12-01
+## [4.0.0-rc.18] - 2026-12-01
 
 ### Fixed
 
 - Markdown writes preserve numbered parents when applying a different bullet preset to nested children (#185, #217).
 - Live smoke scenarios register their own HTTP tools with per-resource ownership checks. The Docs stale-handle probe refreshes the external editor's read before changing the document.
+
+## [4.0.0-rc.17] - 2026-12-01
+
+- Clarify overlapping tools in the tool picker and publish MCP operation hints for every tool, including legacy aliases.
 
 ## [4.0.0-rc.16] - 2026-12-01
 

@@ -5,6 +5,7 @@ import { getTasksClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'createTask',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         description: 'Creates a new task in a Google Tasks task list.',
         parameters: z.object({
             taskListId: z.string().describe('ID of the task list to add the task to'),

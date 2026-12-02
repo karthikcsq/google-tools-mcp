@@ -1,3 +1,4 @@
+import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getDriveClient, getSheetsClient } from '../../clients.js';
@@ -7,6 +8,7 @@ import { beginSheetsCellStateMutation, prepareSheetRangeTargets, ResourceReadHan
 export function register(server) {
     server.addTool({
         name: 'setDropdownValidation',
+        annotations: sheetWriteAnnotations('setDropdownValidation', true),
         description: 'Adds or removes a dropdown list on a range of cells. Provide values to create a dropdown restricting input to those options. Omit values to remove dropdown validation from the range. On modern runtimes, first call readCellFormat for the exact bounded range.',
         parameters: z.object({
             spreadsheetId: z

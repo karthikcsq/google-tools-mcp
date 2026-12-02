@@ -5,6 +5,7 @@ import { getCalendarClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'manageCalendar',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
         description:
             'Create, update, or delete a calendar. Use this to create project-specific calendars, ' +
             'rename calendars, change timezone/description, or remove calendars you own.',

@@ -4,6 +4,7 @@ import { getDriveClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'createFolder',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         description: 'Creates a new folder in Google Drive. Optionally places it inside an existing parent folder.',
         parameters: z.object({
             name: z.string().min(1).describe('Name for the new folder.'),

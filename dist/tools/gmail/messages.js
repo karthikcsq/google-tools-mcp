@@ -9,7 +9,8 @@ import { assembleMultipart, assembleSinglePart, encodeAddressList, encodeHeaderV
 export function register(server) {
     server.addTool({
         name: 'sendMessage',
-        description: 'Send an email message to specified recipients. Set quoteThread to append the prior message when composing a threaded reply (default false).',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+        description: 'Send an email message to specified recipients. Use sendDraft to deliver a saved draft or replyMessage to answer an existing message. Set quoteThread to append the prior message when composing a threaded reply (default false).',
         parameters: z.object({
             raw: z.string().optional().describe("The entire email message in base64url encoded RFC 2822 format, ignores to, cc, bcc, subject, body if provided"),
             threadId: z.string().optional().describe("The thread ID to associate this message with"),
@@ -50,7 +51,8 @@ export function register(server) {
 
     server.addTool({
         name: 'replyMessage',
-        description: 'Reply to a message. Automatically handles To/Cc recipients, subject prefix, threading headers, and quoted content. Use replyAll to include all original recipients.',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+        description: 'Reply to a message. Use forwardMessage to share the original with new recipients. Automatically handles To/Cc recipients, subject prefix, threading headers, and quoted content. Use replyAll to include all original recipients.',
         parameters: z.object({
             messageId: z.string().describe("The ID of the message to reply to"),
             body: z.string().describe("The reply body text. Supports plain text or HTML (auto-detected). Use HTML tags like <p>, <br>, <b> for formatted replies."),
@@ -142,7 +144,8 @@ export function register(server) {
 
     server.addTool({
         name: 'forwardMessage',
-        description: 'Forward a message to new recipients. Includes the original message body as quoted content and re-attaches any original attachments.',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+        description: 'Forward a message to new recipients. Use replyMessage to respond in the original conversation. Includes the original message body as quoted content and re-attaches any original attachments.',
         parameters: z.object({
             messageId: z.string().describe("The ID of the message to forward"),
             to: z.array(z.string()).describe("Recipient email addresses to forward to. Each entry must be either 'addr@example.com' or 'Display Name <addr@example.com>'; non-ASCII display names are RFC 2047 encoded automatically. Other RFC 5322 forms (groups, comments, a quoted display name containing a '<') are sent through unencoded."),
@@ -232,7 +235,11 @@ export function register(server) {
 
     server.addTool({
         name: 'getMessage',
-        description: 'Get a specific message by ID. Clean mode removes quoted reply history by default. Full mode returns the raw MIME tree with decoded text bodies limited by maxBodyChars.',
+        annotations: { readOnlyHint: true, openWorldHint: true },
+        description: "Fetch one Gmail message by ID. " +
+            "Use getThread for its conversation or batchGetMessages for several IDs. " +
+            "Clean mode removes quoted reply history by default. " +
+            "Full mode returns the raw MIME tree with decoded text bodies limited by maxBodyChars.",
         parameters: z.object({
             id: z.string().describe("The ID of the message to retrieve"),
             format: z.enum(['full', 'clean', 'metadata']).optional().default('clean').describe("Response format: clean (default), metadata (headers only), or full (raw MIME tree)"),
@@ -249,7 +256,16 @@ export function register(server) {
 
     server.addTool({
         name: 'listMessages',
-        description: 'List messages with optional filtering. Clean mode removes quoted reply history by default. Full mode limits decoded text bodies with maxBodyChars. Omit format to get bare IDs only. resultSizeEstimate is approximate. countOnly ignores maxResults and format. It enumerates unique matching IDs from pageToken (or the beginning), up to 20 pages or 10 seconds, returning total on completion or lowerBound on interruption. Resumed scans return counted and resumed: true. complete indicates whether the last page was reached. For incomplete scans, continue with nextPageToken. If absent, zero IDs were counted and you can retry from the beginning.',
+        annotations: { readOnlyHint: true, openWorldHint: true },
+        description: "Search or page through individual Gmail messages. " +
+            "Use listThreads for conversations or batchGetMessages for known IDs. " +
+            "Clean mode removes quoted reply history by default. " +
+            "Full mode limits decoded text bodies with maxBodyChars. " +
+            "Omit format to get bare IDs only. resultSizeEstimate is approximate. countOnly ignores maxResults and format. " +
+            "It enumerates unique matching IDs from pageToken (or the beginning), up to 20 pages or 10 seconds, returning total on completion or lowerBound on interruption. " +
+            "Resumed scans return counted and resumed: true. complete indicates whether the last page was reached. " +
+            "For incomplete scans, continue with nextPageToken. " +
+            "If absent, zero IDs were counted and you can retry from the beginning.",
         parameters: z.object({
             countOnly: z.boolean().optional().describe("Count matching IDs without retrieving message details."),
             maxResults: z.number().optional().describe("Maximum number of messages to return (1-500)"),
@@ -307,7 +323,10 @@ export function register(server) {
 
     server.addTool({
         name: 'modifyMessage',
-        description: 'Modify the labels on one or more messages. Pass a single id or an array of ids.',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+        description: "Change labels on selected Gmail messages. " +
+            "Use modifyThread to label a conversation. " +
+            "Pass a single id or an array of ids.",
         parameters: z.object({
             ids: z.union([z.string(), z.array(z.string())]).describe("Message ID or array of message IDs to modify"),
             addLabelIds: z.array(z.string()).optional().describe("Label IDs to add"),
@@ -326,7 +345,10 @@ export function register(server) {
 
     server.addTool({
         name: 'deleteMessage',
-        description: 'Immediately and permanently delete one or more messages. Pass a single id or an array of ids.',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+        description: "Permanently delete selected Gmail messages. " +
+            "Use trashMessage for recoverable removal. " +
+            "Pass a single id or an array of ids.",
         parameters: z.object({
             ids: z.union([z.string(), z.array(z.string())]).describe("Message ID or array of message IDs to delete"),
         }),
@@ -340,7 +362,10 @@ export function register(server) {
 
     server.addTool({
         name: 'trashMessage',
-        description: 'Move one or more messages to the trash or restore them. Pass a single id or an array of ids.',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+        description: "Trash or restore selected Gmail messages. " +
+            "Use trashThread for entire conversations. " +
+            "Pass a single id or an array of ids.",
         parameters: z.object({
             ids: z.union([z.string(), z.array(z.string())]).describe("Message ID or array of message IDs"),
             action: z.enum(['trash', 'untrash']).describe("'trash' to move to trash, 'untrash' to restore"),
@@ -366,7 +391,10 @@ export function register(server) {
 
     server.addTool({
         name: 'batchGetMessages',
-        description: 'Get multiple messages by ID in parallel. Clean mode removes quoted reply history; full mode limits decoded text bodies with maxBodyChars.',
+        annotations: { readOnlyHint: true, openWorldHint: true },
+        description: "Fetch multiple Gmail messages by known message IDs. " +
+            "Use listMessages to discover IDs or batchGetThreads for conversations. " +
+            "Clean mode removes quoted reply history; full mode limits decoded text bodies with maxBodyChars.",
         parameters: z.object({
             ids: z.array(z.string()).describe("The IDs of the messages to retrieve"),
             format: z.enum(['full', 'clean', 'metadata']).optional().default('clean').describe("Response format: clean (default), metadata (headers only), or full (raw MIME tree)"),
@@ -392,6 +420,7 @@ export function register(server) {
 
     server.addTool({
         name: 'getAttachment',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description: 'Get a message attachment',
         parameters: z.object({
             messageId: z.string().describe("ID of the message containing the attachment"),

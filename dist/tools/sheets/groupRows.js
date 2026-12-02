@@ -1,3 +1,4 @@
+import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { beginSheetsStructureMutation, resolveStructureSheet, ResourceReadHandleParameter } from '../../resourceHandles.js';
@@ -6,6 +7,7 @@ import { getDriveClient, getSheetsClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'groupRows',
+        annotations: sheetWriteAnnotations('groupRows'),
         description: 'Creates collapsible row groups in a Google Sheet using the Sheets API addDimensionGroup request. Each group specifies a range of rows (1-based, inclusive) to collapse.',
         parameters: z.object({
             readHandle: ResourceReadHandleParameter,

@@ -6,6 +6,7 @@ const FIELD_MASK = 'id,displayName,formattedAddress,nationalPhoneNumber,websiteU
 export function register(server) {
     server.addTool({
         name: 'mapsPlaceDetails',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description: 'Get contact, hours, rating, price, type, map link, and location details for a place ID.',
         parameters: z.object({ placeId: z.string().min(1).describe('Google place ID (from mapsGeocode or the search tools)') }),
         execute: async ({ placeId }) => {

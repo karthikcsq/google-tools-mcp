@@ -6,6 +6,7 @@ import { priorCommentProjection, refreshTrackedRevisionAfterComment } from './tr
 export function register(server) {
     server.addTool({
         name: 'replyToComment',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         description: 'Adds a reply to an existing comment thread. Use listComments or getComment to find the comment ID.',
         parameters: DocumentIdParameter.extend({
             commentId: z.string().describe('The ID of the comment to reply to'),

@@ -6,7 +6,9 @@ import { mintDriveReadHandle } from '../../resourceHandles.js';
 export function register(server) {
     server.addTool({
         name: 'getFileInfo',
-        description: 'Gets metadata about any Drive file (document, spreadsheet, PDF, etc.) including its name, type, owner, sharing status, and modification history.',
+        annotations: { readOnlyHint: true, openWorldHint: true },
+        description: "Inspect Drive file metadata and sharing details. " +
+            "Use readDriveFile for content or getFilePath for its folder path.",
         parameters: z.object({
             fileId: z.string().describe('The ID of the file to get information about.'),
         }),

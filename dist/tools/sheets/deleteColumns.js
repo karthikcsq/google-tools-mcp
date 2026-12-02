@@ -1,3 +1,4 @@
+import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getDriveClient, getSheetsClient } from '../../clients.js';
@@ -9,6 +10,7 @@ import {
 export function register(server) {
     server.addTool({
         name: 'deleteColumns',
+        annotations: sheetWriteAnnotations('deleteColumns'),
         description:
             'Deletes one or more columns from a Google Sheet. Columns are 1-based. Multiple ranges are processed right-to-left to avoid index shifting.',
         parameters: z.object({

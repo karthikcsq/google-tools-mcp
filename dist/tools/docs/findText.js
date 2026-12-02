@@ -6,7 +6,9 @@ import { textSearchFields, findTextOccurrencesInDoc } from '../../googleDocsApiH
 export function register(server) {
     server.addTool({
         name: 'findText',
-        description: 'Read-only exact text search. Returns bounded UTF-16 Docs indices and context; use readDocument format=index for wider structure.',
+        annotations: { readOnlyHint: true, openWorldHint: true },
+        description: "Locate exact text and its edit indices in a Google Doc. " +
+            "Use readDocument with format=index for surrounding structure.",
         parameters: DocumentIdParameter.extend({
             textToFind: z.string().min(1).max(10000),
             tabId: z.string().optional(),

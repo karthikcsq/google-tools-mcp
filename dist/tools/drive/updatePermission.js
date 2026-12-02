@@ -4,6 +4,7 @@ import { getDriveClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'updatePermission',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
         description: 'Changes the role (access level) of an existing sharing permission. Use listPermissions first to get the permissionId.',
         parameters: z.object({
             fileId: z.string().describe('The ID of the file or folder.'),

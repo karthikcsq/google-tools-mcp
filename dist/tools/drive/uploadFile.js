@@ -37,6 +37,7 @@ const MIME_TYPES = {
 export function register(server) {
     server.addTool({
         name: 'uploadFile',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         description:
             'Uploads a local file from the filesystem to Google Drive. ' +
             'Auto-detects MIME type from file extension. ' +

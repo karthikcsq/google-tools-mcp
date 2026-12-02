@@ -1,3 +1,4 @@
+import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getDriveClient, getSheetsClient } from '../../clients.js';
@@ -6,6 +7,7 @@ import { guardMutation } from '../../readTracker.js';
 export function register(server) {
     server.addTool({
         name: 'autoResizeColumns',
+        annotations: sheetWriteAnnotations('autoResizeColumns', true),
         description: 'Auto-resizes columns in a spreadsheet to fit their content. Optionally restrict to a column range (e.g., "A:S"); defaults to all columns. First use readCellFormat on a bounded row spanning every target column, then pass its readHandle.',
         parameters: z.object({
             readHandle: ResourceReadHandleParameter,

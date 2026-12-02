@@ -1,3 +1,4 @@
+import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getDriveClient, getSheetsClient } from '../../clients.js';
@@ -9,6 +10,7 @@ import {
 export function register(server) {
     server.addTool({
         name: 'deleteSheet',
+        annotations: sheetWriteAnnotations('deleteSheet'),
         description:
             'Deletes a sheet (tab) from a spreadsheet. Use getSpreadsheetInfo to find the numeric sheet ID.',
         parameters: z.object({

@@ -101,6 +101,7 @@ function extractFormattingFromContent(bodyContent, startIndex, endIndex) {
 export function register(server) {
     server.addTool({
         name: 'getFormatting',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description: 'Returns the text styling (bold, italic, font, colors, etc.) and paragraph styling ' +
             '(alignment, headings, spacing, indentation) for a specific range or found text in a Google Doc. ' +
             'Returns per-run text styles and per-paragraph styles, so mixed formatting (e.g. bold + italic spans) is fully represented.',

@@ -5,6 +5,7 @@ import { getSlidesClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'createSlidesShape',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         description:
             'Create a shape on a slide in Google Slides. Position and size are in EMU (914400 EMU = 1 inch).',
         parameters: z.object({

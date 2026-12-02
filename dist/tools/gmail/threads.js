@@ -93,7 +93,13 @@ const applyThreadMessageFormatting = (thread, params) => {
 export function register(server) {
     server.addTool({
         name: 'getThread',
-        description: 'Get a specific thread by ID. Clean mode removes quoted reply history when it can be safely identified; an ambiguous Outlook-style quote (no ">" prefixes to mark where it ends) is left in the body rather than guessed at, and flagged via quotedHistoryAmbiguous/quotedHistoryNote. Full mode returns raw MIME trees with decoded text bodies limited by maxBodyChars. Use maxMessages (latest N) or messageIds to fetch only the messages you need. Note: maxBodyChars caps each message body independently, not the total response size. maxResponseChars bounds the aggregate response and truncates (keeping the latest messages) with a truncationNote when the thread is too large.',
+        annotations: { readOnlyHint: true, openWorldHint: true },
+        description: "Fetch one Gmail conversation by thread ID. " +
+            "Use getMessage for one message or batchGetThreads for several conversations. " +
+            "Clean mode removes quoted reply history when it can be safely identified; an ambiguous Outlook-style quote (no \">\" prefixes to mark where it ends) is left in the body rather than guessed at, and flagged via quotedHistoryAmbiguous/quotedHistoryNote. " +
+            "Full mode returns raw MIME trees with decoded text bodies limited by maxBodyChars. " +
+            "Use maxMessages (latest N) or messageIds to fetch only the messages you need. " +
+            "Note: maxBodyChars caps each message body independently, not the total response size. maxResponseChars bounds the aggregate response and truncates (keeping the latest messages) with a truncationNote when the thread is too large.",
         parameters: z.object({
             id: z.string().describe("The ID of the thread to retrieve"),
             format: z.enum(['full', 'clean', 'metadata']).optional().default('clean').describe("Response format for each message: clean (default), metadata (headers only), or full (raw MIME tree)"),
@@ -117,7 +123,12 @@ export function register(server) {
 
     server.addTool({
         name: 'listThreads',
-        description: 'List threads in the user\'s mailbox. Clean mode removes quoted reply history when it can be safely identified; an ambiguous Outlook-style quote (no ">" prefixes to mark where it ends) is left in the body rather than guessed at, and flagged via quotedHistoryAmbiguous/quotedHistoryNote. Full mode limits decoded text bodies with maxBodyChars. Omit format to get bare thread stubs. maxResponseChars bounds the aggregate response size across all fetched threads combined and truncates (dropping the lowest-priority threads, then oldest messages within a thread) with a truncationNote when the call is too large.',
+        annotations: { readOnlyHint: true, openWorldHint: true },
+        description: "Search or page through Gmail conversations. " +
+            "Use listMessages for individual messages or batchGetThreads for known IDs. " +
+            "Clean mode removes quoted reply history when it can be safely identified; an ambiguous Outlook-style quote (no \">\" prefixes to mark where it ends) is left in the body rather than guessed at, and flagged via quotedHistoryAmbiguous/quotedHistoryNote. " +
+            "Full mode limits decoded text bodies with maxBodyChars. " +
+            "Omit format to get bare thread stubs. maxResponseChars bounds the aggregate response size across all fetched threads combined and truncates (dropping the lowest-priority threads, then oldest messages within a thread) with a truncationNote when the call is too large.",
         parameters: z.object({
             maxResults: z.number().optional().describe("Maximum number of threads to return"),
             pageToken: z.string().optional().describe("Page token to retrieve a specific page of results"),
@@ -177,7 +188,11 @@ export function register(server) {
 
     server.addTool({
         name: 'batchGetThreads',
-        description: 'Get multiple threads by ID in parallel. Clean mode removes quoted reply history when it can be safely identified; an ambiguous Outlook-style quote (no ">" prefixes to mark where it ends) is left in the body rather than guessed at, and flagged via quotedHistoryAmbiguous/quotedHistoryNote. Full mode limits decoded text bodies with maxBodyChars. maxResponseChars bounds the aggregate response size across all requested threads combined: whole threads are dropped from the end of the ids list first, then each retained thread is capped individually, with truncation reported on the last returned thread (batchResponseTruncated/totalThreadsRequested/includedThreads/truncationNote).',
+        annotations: { readOnlyHint: true, openWorldHint: true },
+        description: "Fetch multiple Gmail conversations by known thread IDs. " +
+            "Use listThreads to discover IDs or batchGetMessages for individual messages. " +
+            "Clean mode removes quoted reply history when it can be safely identified; an ambiguous Outlook-style quote (no \">\" prefixes to mark where it ends) is left in the body rather than guessed at, and flagged via quotedHistoryAmbiguous/quotedHistoryNote. " +
+            "Full mode limits decoded text bodies with maxBodyChars. maxResponseChars bounds the aggregate response size across all requested threads combined: whole threads are dropped from the end of the ids list first, then each retained thread is capped individually, with truncation reported on the last returned thread (batchResponseTruncated/totalThreadsRequested/includedThreads/truncationNote).",
         parameters: z.object({
             ids: z.array(z.string()).describe("The IDs of the threads to retrieve"),
             format: z.enum(['full', 'clean', 'metadata']).optional().default('clean').describe("Response format for each message: clean (default), metadata (headers only), or full (raw MIME tree)"),
@@ -224,7 +239,9 @@ export function register(server) {
 
     server.addTool({
         name: 'modifyThread',
-        description: 'Modify the labels applied to a thread',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+        description: "Change labels on messages in a Gmail conversation. " +
+            "Use modifyMessage to select individual messages.",
         parameters: z.object({
             id: z.string().describe("The ID of the thread to modify"),
             addLabelIds: z.array(z.string()).optional().describe("Label IDs to add"),
@@ -240,7 +257,9 @@ export function register(server) {
 
     server.addTool({
         name: 'deleteThread',
-        description: 'Delete a thread',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+        description: "Permanently delete Gmail conversations. " +
+            "Use trashThread for recoverable removal.",
         parameters: z.object({
             id: z.string().describe("The ID of the thread to delete"),
         }),
@@ -253,7 +272,10 @@ export function register(server) {
 
     server.addTool({
         name: 'trashThread',
-        description: 'Move one or more threads to the trash or restore them. Pass a single id or an array of ids.',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+        description: "Trash or restore entire Gmail conversations. " +
+            "Use trashMessage for individual messages. " +
+            "Pass a single id or an array of ids.",
         parameters: z.object({
             ids: z.union([z.string(), z.array(z.string())]).describe("Thread ID or array of thread IDs"),
             action: z.enum(['trash', 'untrash']).describe("'trash' to move to trash, 'untrash' to restore"),

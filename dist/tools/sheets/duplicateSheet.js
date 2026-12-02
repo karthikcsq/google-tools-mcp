@@ -1,9 +1,11 @@
+import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getSheetsClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'duplicateSheet',
+        annotations: sheetWriteAnnotations('duplicateSheet'),
         description: 'Duplicates a sheet (tab) within a spreadsheet, copying all values, formulas, formatting, validations, and conditional formatting. Use getSpreadsheetInfo to find the numeric sheet ID.',
         parameters: z.object({
             spreadsheetId: z

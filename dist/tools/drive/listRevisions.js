@@ -4,6 +4,7 @@ import { getDriveClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'listRevisions',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description: 'Lists all saved versions (revision history) of a Drive file such as a Google Doc, Sheet, or Slide. Returns each revision\'s ID, modifier, timestamp, and whether it is kept forever.',
         parameters: z.object({
             fileId: z.string().describe('The ID of the Drive file to list revisions for.'),

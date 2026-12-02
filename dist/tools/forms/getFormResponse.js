@@ -5,8 +5,9 @@ import { getFormsClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'get_form_response',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description:
-            'Retrieves a single response from a Google Form by response ID. Returns the response timestamps and all answers keyed by question ID.',
+            'Retrieves a single response from a Google Form by response ID. Use list_form_responses to discover response IDs. Returns the response timestamps and all answers keyed by question ID.',
         parameters: z.object({
             formId: z.string().describe('The ID of the Google Form'),
             responseId: z.string().describe('The ID of the specific response to retrieve'),

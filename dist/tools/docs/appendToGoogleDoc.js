@@ -11,8 +11,10 @@ import { ReadHandleParameter, beginDocsMutation } from '../../docsHandles.js';
 export function register(server) {
     server.addTool({
         name: 'appendText',
-        description: 'Appends plain text to the end of a document. For formatted content, use appendMarkdown instead. ' +
-            'To edit existing content, use modifyText (single-location) or replaceDocumentWithMarkdown (section/full rewrite). ' +
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+        description: "Append plain text to the end of a Google Doc. " +
+            "Use appendMarkdown for formatted content. " +
+            "To edit existing content, use modifyText for one location or replaceDocumentWithMarkdown for the whole body. " +
             "Appended text carries the document's default text color explicitly, when the document defines one.",
         parameters: DocumentIdParameter.extend({
             text: z.string().optional().describe('The plain text to append to the end of the document. For content longer than ~2000 characters, prefer writing to a local file first and passing filePath instead.'),

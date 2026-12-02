@@ -1,3 +1,4 @@
+import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getDriveClient, getSheetsClient } from '../../clients.js';
@@ -26,6 +27,7 @@ function initialDataRange(values) {
 export function register(server) {
     server.addTool({
         name: 'createSpreadsheet',
+        annotations: sheetWriteAnnotations('createSpreadsheet'),
         description: 'Creates a new spreadsheet. Optionally places it in a specific folder and populates it with initial data.',
         parameters: z.object({
             title: z.string().min(1).describe('Title for the new spreadsheet.'),
