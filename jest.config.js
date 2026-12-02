@@ -1,4 +1,4 @@
-const brokerSuites = '**/tests/agentTest{Integration,Runtime}.test.js';
+const brokerSuites = '**/tests/{agentTestIntegration,agentTestRuntime,offlineAgentBackend}.test.js';
 const shared = {
     testPathIgnorePatterns: ['/node_modules/', '/dist/'],
     transform: {},
