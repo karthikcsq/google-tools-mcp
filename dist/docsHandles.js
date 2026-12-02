@@ -125,11 +125,11 @@ async function safeDiscardWorkspace(workspaceId, { context: label }) {
  * @param {object|null} [input.revisionProjectionSource] A complete Docs response
  *   observed by the caller. Reduced field-mask reads must leave this null.
  * @param {string} input.content Exact bytes to seed the editable workspace with.
- * @returns {Promise<null|{readHandle:string, expiresAt:number, editablePath:string, structuralFingerprint:string}>}
+ * @returns {Promise<null|{readHandle:string, expiresAt:number, editablePath:string|null, structuralFingerprint:string}>}
  */
 export async function mintDocsReadHandle({
     documentId, tabId = null, revisionId = null, contentSource,
-    projectionSource = contentSource, revisionProjectionSource = null, modifiedTime = null, content,
+    projectionSource = contentSource, revisionProjectionSource = null, modifiedTime = null, content, writeEditableFile = true,
 }) {
     if (!isHandleRuntimeActive()) return null;
     const context = getRequestContext();
@@ -147,6 +147,7 @@ export async function mintDocsReadHandle({
         revisionId,
         fingerprint: structuralFingerprint,
         content,
+        writeEditableFile,
     });
     let issued;
     try {
@@ -625,6 +626,7 @@ async function openV2Lease(documentId, { tabId, readHandle, expectedRevisionId }
                     revisionId: resolvedRevisionId,
                     fingerprint: null,
                     content: '',
+                    writeEditableFile: workspace?.editablePath !== null,
                 });
             } catch { /* handled below: terminalize first, warn instead of throwing */ }
 

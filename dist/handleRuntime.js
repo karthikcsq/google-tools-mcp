@@ -221,8 +221,21 @@ async function releaseBaselineReference(baselineId, workspaceId) {
  */
 export async function createHandleWorkspace({
     profile, fileId, tabId = null, revisionId = null, fingerprint = null, content, expiresAt = null,
-    workspaceId: suppliedWorkspaceId, ownershipManifest: suppliedOwnershipManifest,
+    writeEditableFile = true, workspaceId: suppliedWorkspaceId, ownershipManifest: suppliedOwnershipManifest,
 }) {
+    // Optional deterministic IDs are an internal test seam for exercising a
+    // pre-existing editable path. Production callers omit both and retain the
+    // random, collision-resistant identities.
+    const workspaceId = suppliedWorkspaceId ?? newInternalId();
+    const ownershipManifest = suppliedOwnershipManifest ?? newInternalId();
+    if (!writeEditableFile) {
+        // Keep the projection and expiry tied to this handle without allocating files.
+        ownedWorkspaces.set(workspaceId, { workspaceId, expiresAt });
+        return {
+            workspace: { workspaceId, ownershipManifest, editablePath: null, dirty: false },
+            editablePath: null, backedUp: false, backupPath: null,
+        };
+    }
     const baselineId = baselineIdFor({ profile, fileId, tabId, revisionId, fingerprint, content });
     const baselinePath = baselinePathFor(baselineId);
     await ensureSafeDirectory(path.dirname(baselinePath));
@@ -235,11 +248,6 @@ export async function createHandleWorkspace({
         baselineShared = false;
     }
 
-    // Optional deterministic IDs are an internal test seam for exercising a
-    // pre-existing editable path. Production callers omit both and retain the
-    // random, collision-resistant identities.
-    const workspaceId = suppliedWorkspaceId ?? newInternalId();
-    const ownershipManifest = suppliedOwnershipManifest ?? newInternalId();
     const dir = workspaceDirFor(workspaceId);
     const editablePath = path.join(dir, EDITABLE_FILE);
     const manifestPath = path.join(dir, MANIFEST_FILE);
@@ -331,7 +339,7 @@ export function noteWorkspaceExpiry(workspaceId, expiresAt) {
  */
 export async function isWorkspaceDirtyOnDisk(workspaceId) {
     const manifest = ownedWorkspaces.get(workspaceId);
-    if (!manifest) return false;
+    if (!manifest?.editablePath) return false;
     try {
         const current = await fs.readFile(manifest.editablePath, 'utf-8');
         return sha256Hex(current) !== manifest.baselineHash;
@@ -342,9 +350,11 @@ export async function isWorkspaceDirtyOnDisk(workspaceId) {
 
 async function removeWorkspaceFiles(manifest) {
     // Exact paths from the manifest only — never a glob (plan §3).
-    await fs.rm(manifest.editablePath, { force: true }).catch(() => {});
-    await fs.rm(manifest.manifestPath, { force: true }).catch(() => {});
-    await fs.rmdir(manifest.directory).catch(() => {});
+    if (manifest.editablePath) {
+        await fs.rm(manifest.editablePath, { force: true }).catch(() => {});
+        await fs.rm(manifest.manifestPath, { force: true }).catch(() => {});
+        await fs.rmdir(manifest.directory).catch(() => {});
+    }
     ownedWorkspaces.delete(manifest.workspaceId);
     workspaceProjections.delete(manifest.workspaceId);
     await releaseBaselineReference(manifest.baselineId, manifest.workspaceId);
