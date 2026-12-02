@@ -1,9 +1,18 @@
-/** @type {import('jest').Config} */
-export default {
-    testMatch: ['**/tests/**/*.test.js'],
+const brokerSuites = '**/tests/agentTest{Integration,Runtime}.test.js';
+const shared = {
     testPathIgnorePatterns: ['/node_modules/', '/dist/'],
     transform: {},
-    setupFilesAfterEnv: ['./tests/setup.js'],
+    setupFilesAfterEnv: ['<rootDir>/tests/setup.js'],
+};
+
+/** @type {import('jest').Config} */
+export default {
+    // Jest awaits each runner separately. Keep detached broker startup and
+    // cancellation probes out of the CPU-heavy parallel worker batch.
+    projects: [
+        { ...shared, displayName: 'parallel', testMatch: ['**/tests/**/*.test.js', `!${brokerSuites}`] },
+        { ...shared, displayName: 'broker', testMatch: [brokerSuites], runner: '<rootDir>/tests/brokerRunner.cjs' },
+    ],
     // Jest's 5s default is not enough for the suites that call registerAllTools()
     // (doctorSetupInspection, documentationConsistency, feedbackDraftBinding,
     // legacyAliasAuthRetry). That function dynamically imports all 12 tool
