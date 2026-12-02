@@ -18,6 +18,10 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
+## [4.0.0-rc.7] - 2026-12-01
+
+- Run the broker lifecycle and cancellation tests separately from concurrent Jest workers so Windows CPU contention cannot starve startup during a full test run. [@ElliotDrel](https://github.com/ElliotDrel), [#208](https://github.com/karthikcsq/google-tools-mcp/pull/208).
+
 ## [4.0.0-rc.6] - 2026-12-01
 
 [@ElliotDrel](https://github.com/ElliotDrel) updated Gmail composition and counting in [#194](https://github.com/karthikcsq/google-tools-mcp/pull/194).
