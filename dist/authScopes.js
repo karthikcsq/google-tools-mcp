@@ -1,5 +1,13 @@
 import { methodScopes } from './googleMethodScopes.js';
-import { publicError } from './errors.js';
+import { findErrorCause, publicError } from './errors.js';
+
+export function isInvalidGrantError(error) {
+    return Boolean(findErrorCause(error, (candidate) => {
+        const msg = candidate.message || '';
+        const code = candidate.response?.data?.error || candidate.code || '';
+        return msg.includes('invalid_grant') || code === 'invalid_grant';
+    }));
+}
 
 const names = {
     docs: ['documents'],
@@ -8,11 +16,11 @@ const names = {
     script: ['script.external_request'],
     'gmail-delete': ['gmail.messages.delete'],
     gmail: ['gmail.modify', 'gmail.compose', 'gmail.send', 'gmail.settings.basic', 'gmail.settings.sharing'],
+    contacts: ['contacts.readonly'],
     calendar: ['calendar'],
     forms: ['forms.body', 'forms.body.readonly', 'forms.responses.readonly'],
     slides: ['presentations'],
     tasks: ['tasks'],
-    contacts: ['contacts.readonly'],
     serviceusage: ['service.management'],
 };
 
@@ -28,7 +36,6 @@ export const SCOPES = Object.entries(SERVICE_SCOPES).filter(([name]) => name !==
 export function configuredScopes(env = process.env) {
     return env.GOOGLE_MCP_CONTACTS === '1' ? [...SCOPES, ...SERVICE_SCOPES.contacts] : SCOPES;
 }
-
 const missingScopes = new WeakMap();
 export const getMissingScope = error => missingScopes.get(error);
 
@@ -45,10 +52,21 @@ export function checkServiceScope(client, service, accepted = SERVICE_SCOPES[ser
         missingScopes.set(error, Object.freeze({ code: 'UNSUPPORTED_SCOPE', service }));
         throw error;
     }
+    throw missingScopeError(service, target);
+}
+
+export function missingScopeError(service, target = service) {
+    if (process.env.SERVICE_ACCOUNT_PATH) {
+        const error = publicError(service === 'contacts'
+            ? 'Service-account authentication does not request Contacts access. To read saved contacts, use a user OAuth profile without SERVICE_ACCOUNT_PATH and grant Contacts permission.'
+            : 'Google access is missing for ' + service + '. Check the service account grant and delegated user permissions for ' + requestedScopes(target).join(', ') + '.');
+        missingScopes.set(error, Object.freeze({ code: 'MISSING_SCOPE', service }));
+        return error;
+    }
     const command = 'npx google-tools-mcp auth --service ' + target;
     const error = publicError('Google access is missing for ' + service + '. Run ' + command + ' in a terminal.');
     missingScopes.set(error, Object.freeze({ code: 'MISSING_SCOPE', service, command }));
-    throw error;
+    return error;
 }
 
 export function guardMethods(api, service, client) {

@@ -9,6 +9,7 @@
 //   google-tools-mcp auth     Run the interactive OAuth flow
 //   google-tools-mcp setup    Guided setup: enable APIs, create credentials, authenticate
 //   google-tools-mcp doctor   Inspect setup without changing files or tokens
+import { SERVICE_SCOPES } from './authScopes.js';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -23,11 +24,11 @@ const HELP_TEXT = [
     'Usage: google-tools-mcp [command]',
     '',
     '  (no command)     Start the stdio MCP server',
-    '  auth [--service SERVICE]  Authorize docs, drive, sheets, script, gmail, gmail-delete (permanent deletion), calendar, forms, slides, tasks, contacts, or serviceusage',
+    '  auth [--service SERVICE]  Authorize ' + Object.keys(SERVICE_SCOPES).map(service => service === 'gmail-delete' ? 'gmail-delete (permanent deletion)' : service).join(', '),
     '  auth start [--service SERVICE]  Print a remote authorization URL and flow ID as JSON',
     '  auth complete FLOW_ID [--file PATH]  Read the redirect URL from a private file or piped stdin',
     '  setup [--reauth | --remove-client=codex|claude] Configure credentials and MCP clients',
-    '  setup --non-interactive --oauth-client PATH --client codex|claude --transport stdio|http [--profile NAME] [--service contacts] [--port PORT] [--json]',
+    '  setup --non-interactive --oauth-client PATH --client codex|claude --transport stdio|http [--profile NAME] [--service contacts] [--port PORT] [--json] (or --client-id ID --client-secret SECRET)',
     '  doctor [--json]  Inspect credentials, clients, and shared HTTP health',
     '  serve            Run the managed shared HTTP service in the foreground',
     '  start [--json]   Start or attach to the shared HTTP service',
@@ -79,7 +80,8 @@ if (unattendedSetup) {
         console.log(options.json ? JSON.stringify(result) : result.summary);
         process.exitCode = 0;
     } catch (error) {
-        const detail = { ok: false, error: error.message, ...(error.input && { input: error.input }) };
+        const { redactDiagnostic } = await import('./errors.js');
+        const detail = { ok: false, error: redactDiagnostic(error.message), ...(error.input && { input: error.input }) };
         console.error(JSON.stringify(detail));
         process.exitCode = 1;
     }

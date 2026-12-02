@@ -75,6 +75,9 @@ export function runArgv(argv, { maxBuffer, platform = process.platform, execFile
         throw new TypeError('runArgv requires a non-empty argv array whose first element is the command.');
     }
     const [command, ...args] = argv.map(String);
+    if (process.env.JEST_WORKER_ID && ['codex', 'claude'].includes(command) && !process.env.CODEX_HOME) {
+        throw new Error('Client CLI tests require an isolated CODEX_HOME.');
+    }
     const childOptions = { windowsHide: true, ...(maxBuffer ? { maxBuffer } : {}) };
     return new Promise((resolve, reject) => {
         const done = (error, stdout, stderr) => {

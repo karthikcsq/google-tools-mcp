@@ -1,5 +1,7 @@
 // Method scope alternatives from googleapis/google-api-nodejs-client discovery descriptions.
 export const methodScopes = {
+    contacts: Object.fromEntries(['people.connections.list', 'people.searchContacts', 'people.get'].map(method =>
+        [method, ['https://www.googleapis.com/auth/contacts.readonly', 'https://www.googleapis.com/auth/contacts']])),
     docs: {
         ...Object.fromEntries(["documents.batchUpdate", "documents.create"].map(method => [method, ["https://www.googleapis.com/auth/documents", "https://www.googleapis.com/auth/drive", "https://www.googleapis.com/auth/drive.file"]])),
         ...Object.fromEntries(["documents.get"].map(method => [method, ["https://www.googleapis.com/auth/documents", "https://www.googleapis.com/auth/documents.readonly", "https://www.googleapis.com/auth/drive", "https://www.googleapis.com/auth/drive.file", "https://www.googleapis.com/auth/drive.readonly"]])),

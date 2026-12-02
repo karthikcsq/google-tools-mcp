@@ -18,9 +18,13 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
+## [4.0.0-rc.14] - 2026-12-01
+
+- Configure profiles and MCP clients unattended, report changes as JSON, and document the OAuth handoff and protocol policy (#214).
+
 ## [4.0.0-rc.13] - 2026-12-01
 
-- Add unattended profile and client setup, machine-readable results, and a runbook for OAuth handoff. Reject legacy MCP requests with the supported revision and automatic Codex registration.
+- Add read-only Google Contacts search, paginated listing, and lookup with typed email/phone details, cold-cache search retries, and opt-in People API consent (#180).
 
 ## [4.0.0-rc.12] - 2026-12-01
 

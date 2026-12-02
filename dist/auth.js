@@ -83,7 +83,7 @@ async function authorizeWithServiceAccount() {
         const auth = new JWT({
             email: serviceAccountKey.client_email,
             key: serviceAccountKey.private_key,
-            scopes: configuredScopes(),
+            scopes: SCOPES,
             subject: impersonateUser,
         });
         await auth.authorize();

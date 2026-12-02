@@ -17,12 +17,27 @@ describe('unattended setup', () => {
         expect(flags.clients).toEqual(['claude', 'codex']);
     });
 
+    it('documents flags present in CLI help', async () => {
+        const { readFile } = await import('node:fs/promises');
+        const book = await readFile('docs/agent-setup.md', 'utf8');
+        const help = execFileSync(process.execPath, ['dist/index.js', '--help'], { encoding: 'utf8' });
+        for (const flag of book.match(/--[a-z]+(?:-[a-z]+)*/g)) expect(help).toContain(flag);
+    });
+
+    it('redacts credentials in CLI parser errors', () => {
+        const value = 'Bearer ya29.fixtureOnlySecretToken999';
+        const result = spawnSync(process.execPath, ['dist/index.js', 'setup', '--non-interactive', value], { encoding: 'utf8' });
+        expect(result.status).toBe(1);
+        expect(JSON.parse(result.stderr).error).toBeTruthy();
+        expect(result.stderr).not.toContain('fixtureOnlySecretToken999');
+    });
+
     it('fails without waiting for input on a pipe', () => {
         const result = spawnSync(process.execPath, ['dist/index.js', 'setup'], {
             timeout: 5000, encoding: 'utf8', env: { ...process.env, GOOGLE_MCP_CLIENTS: '' },
         });
         expect(result.status).toBe(1);
-        expect(JSON.parse(result.stderr)).toMatchObject({ ok: false, input: '--client' });
+        expect(JSON.parse(result.stderr)).toMatchObject({ ok: false, input: expect.arrayContaining(['--client']) });
     });
 
     it('persists a Desktop client and reconciles the profiled Codex entry once', async () => {
@@ -39,11 +54,16 @@ describe('unattended setup', () => {
                 const options = parseSetupOptions(['--client','codex','--transport','stdio','--service','contacts','--oauth-client',process.env.FIXTURE]);
                 const first = await configure(options, { adapters: [adapter] });
                 const second = await configure(options, { adapters: [adapter] });
-                console.log(JSON.stringify({first, second, entry}));
+                const third = await configure({ ...options, services: [] }, { adapters: [adapter] });
+                const { readFile } = await import('node:fs/promises');
+                const { getConfigDir } = await import('./dist/config.js');
+                const disabled = !(await readFile(getConfigDir() + '/.env', 'utf8')).includes('GOOGLE_MCP_CONTACTS=');
+                console.log(JSON.stringify({first, second, third, disabled, entry}));
             `;
             const result = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', code], {
                 encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: root, GOOGLE_MCP_PROFILE: 'work', FIXTURE: file },
             }));
+            expect(result.disabled).toBe(true);
             expect(result.first.clients.codex).toBe('added');
             expect(result.second.changes).toEqual([]);
             expect(result.entry.env).toEqual({ GOOGLE_MCP_PROFILE: 'work', CODEX_MCP_PROTOCOL_VERSION: '2026-07-28' });

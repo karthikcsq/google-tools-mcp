@@ -29,6 +29,7 @@ export const REQUIRED_APIS = [
     'forms.googleapis.com',
     'slides.googleapis.com',
     'tasks.googleapis.com',
+    'people.googleapis.com', // Optional for Contacts; the guided setup enables APIs as one batch.
 ];
 
 const ENABLE_APIS_URL =
@@ -243,7 +244,7 @@ export async function runFirstInstallSetup() {
         chalk.green('If you don\'t have one yet, the next page (consent screen) will prompt you to create one.'),
         '',
         chalk.dim('APIs to be enabled (we\'ll do this automatically after authentication):'),
-        chalk.dim('  ') + REQUIRED_APIS.map(a => chalk.yellow(a.replace('.googleapis.com', ''))).join(chalk.dim(', ')),
+        chalk.dim('  ') + REQUIRED_APIS.map(a => chalk.yellow(a === 'people.googleapis.com' ? 'people (optional for Contacts)' : a.replace('.googleapis.com', ''))).join(chalk.dim(', ')),
     ].join('\n'));
 
     const wantManualEnable = await p.confirm({
@@ -558,7 +559,7 @@ export async function runFirstInstallSetup() {
             '',
             chalk.dim('Codex:'),
             chalk.cyan(transport.transport === 'stdio'
-                ? '  Install the Codex CLI and rerun google-tools-mcp setup.'
+                ? `  codex mcp add google --env CODEX_MCP_PROTOCOL_VERSION=2026-07-28 -- ${launch.shellDisplay}`
                 : `  codex mcp add google --url ${transport.url} --bearer-token-env-var GOOGLE_MCP_HTTP_TOKEN`),
             '',
             chalk.dim('Claude Code:'),
@@ -663,9 +664,10 @@ export async function mergeCredentialEnv(envPath, values, { readFile = fs.readFi
         const match = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=/);
         if (!match || !(match[1] in values)) return line;
         replaced.add(match[1]);
+        if (values[match[1]] === null) return '';
         return `${match[1]}=${values[match[1]]}\n`;
     });
-    const missing = Object.entries(values).filter(([key]) => !replaced.has(key));
+    const missing = Object.entries(values).filter(([key, value]) => value !== null && !replaced.has(key));
     if (missing.length && output.length && !output.at(-1).endsWith('\n')) output.push('\n');
     for (const [key, value] of missing) output.push(`${key}=${value}\n`);
     if (existing && existing === output.join('')) {
@@ -805,7 +807,7 @@ export async function registerClients(launch, transport = { transport: 'stdio' }
     return { detected };
 }
 
-async function existingLaunchTarget() {
+export async function existingLaunchTarget() {
     if (!hasCli('npm')) return null;
     try {
         const root = (await runCommand('npm root -g')).trim();

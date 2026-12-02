@@ -129,7 +129,7 @@ describe('packed candidate stdio probe', () => {
                 timeoutMs: 40_000,
             });
             expect(result.healthy).toBe(true);
-            expect(result.toolCount).toBe(161);
+            expect(result.toolCount).toBe(164);
         } finally {
             await fs.rm(root, { recursive: true, force: true });
         }

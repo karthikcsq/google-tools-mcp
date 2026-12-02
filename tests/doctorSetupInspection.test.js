@@ -234,10 +234,12 @@ describe('doctor report and setup inspection', () => {
             } finally { await fs.rm(root, { recursive: true, force: true }); }
         });
 
-        it('allows Codex local discovery when the stdio version marker is absent', async () => {
+        it('still calls a Codex bin registration a problem when the protocol version env is missing', async () => {
+            // README §Breaking change in 3.0.0: Codex pins stdio servers to the
+            // legacy lifecycle unless CODEX_MCP_PROTOCOL_VERSION is set.
             const without = await inspect('Codex', { command: 'google-tools-mcp', args: [] });
-            expect(without.healthy).toBe(true);
-            expect(without.clients[0].note).toMatch(/discovery/);
+            expect(without.healthy).toBe(false);
+            expect(without.clients[0].problem).toMatch(/CODEX_MCP_PROTOCOL_VERSION=2026-07-28/);
 
             const withEnv = await inspect('Codex', { command: 'google-tools-mcp', args: [], env: { CODEX_MCP_PROTOCOL_VERSION: '2026-07-28' } });
             expect(withEnv.healthy).toBe(true);
@@ -410,6 +412,7 @@ describe('doctor report and setup inspection', () => {
             const tools = new Map();
             await registerAllTools({ addTool: definition => tools.set(definition.name, definition) });
             const report = JSON.parse(await tools.get('troubleshoot').execute({}));
+            expect(report.services.contacts).toEqual({ status: 'optional' });
             expect(report.config.warnings).toEqual(expect.arrayContaining([
                 expect.stringContaining(`${envPath}:1`),
             ]));

@@ -18,13 +18,13 @@ describe('published documentation', () => {
         });
         const count = tools.size;
 
-        expect(readme).toContain(`**${count} tools** for Drive, Docs, Sheets, Gmail, Calendar, Forms, Slides, Tasks, and Maps`);
+        expect(readme).toContain(`**${count} tools** for Drive, Docs, Sheets, Gmail, Calendar, Contacts, Forms, Slides, Tasks, and Maps`);
         expect(packageJson.description).toContain(`${count} tools`);
         expect(packageJson.description).toContain('Slides, and Tasks');
 
         for (const category of [
             'files', 'documents', 'spreadsheets', 'email', 'email_threads',
-            'email_labels', 'email_settings', 'calendar', 'forms', 'slides',
+            'email_labels', 'email_settings', 'contacts', 'calendar', 'forms', 'slides',
             'tasks', 'maps',
         ]) {
             expect(readme).toContain(`### \`${category}\``);
@@ -35,7 +35,7 @@ describe('published documentation', () => {
         const readme = await fs.readFile(path.join(repoRoot, 'README.md'), 'utf8');
         for (const apiName of [
             'Google Docs API', 'Google Sheets API', 'Google Drive API', 'Gmail API',
-            'Google Calendar API', 'Google Forms API', 'Google Slides API', 'Google Tasks API',
+            'Google Calendar API', 'People API', 'Google Forms API', 'Google Slides API', 'Google Tasks API',
         ]) {
             expect(readme).toContain(apiName);
         }
