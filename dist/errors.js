@@ -345,7 +345,7 @@ const PUBLIC_GOOGLE_REASONS = new Set([...RATE_LIMIT_REASONS, ...QUOTA_EXHAUSTED
 /** Format only structured response fields for the caller and recent failures. */
 export function formatGoogleFailure(error, failure) {
     const upstream = findErrorCause(error, candidate => candidate.response && upstreamStatus(candidate) !== undefined);
-    if (!upstream) return upstreamStatus(error) === undefined ? failure.message : `HTTP ${failure.status}. ${failure.message}`;
+    if (!upstream) return redactDiagnostic(upstreamStatus(error) === undefined ? failure.message : `HTTP ${failure.status}. ${failure.message}`);
     const reasons = [...upstreamReasons(upstream)].filter(value => PUBLIC_GOOGLE_REASONS.has(value)).slice(0, 4);
     const fields = new Set();
     const details = upstream.response?.data?.error?.details;
@@ -356,7 +356,7 @@ export function formatGoogleFailure(error, failure) {
     }
     const detail = getApiErrorDetail(upstream);
     const description = detail && sanitizeGoogleDetail(detail.description);
-    return [`HTTP ${upstreamStatus(upstream)} (${failure.code}).`, failure.message, ...reasons, ...fields, description?.slice(0, 1024)].filter(Boolean).join(' ');
+    return redactDiagnostic([`HTTP ${upstreamStatus(upstream)} (${failure.code}).`, failure.message, ...reasons, ...fields, description?.slice(0, 1024)].filter(Boolean).join(' '));
 }
 
 export function describeGoogleFailure(error, fallback) {

@@ -345,7 +345,7 @@ export function register(server) {
                     ], writeControlChain.current);
                     writeControlChain.advance(deleteResult);
                     deleteLanded = true;
-                    log.info(`Delete complete.`);
+                    log.info('Delete complete.');
                 }
                 // 5. Clean the surviving trailing paragraph.
                 //    deleteContentRange always leaves one trailing paragraph that cannot

@@ -18,7 +18,7 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
-## [4.0.0-rc.8] - 2026-12-01
+## [4.0.0-rc.9] - 2026-12-01
 
 PR [#171](https://github.com/karthikcsq/google-tools-mcp/pull/171) by
 [@ElliotDrel](https://github.com/ElliotDrel), with Codex implementation and
@@ -37,6 +37,10 @@ independent review.
   errors are classified even without an HTTP response, and document-creation
   warnings omit caught text. Caller errors retain server-authored recovery instructions,
   and plain logs retain static labels and fixed tool-failure metadata.
+
+## [4.0.0-rc.8] - 2026-12-01
+
+- [@ElliotDrel](https://github.com/ElliotDrel) guarded Sheets table creation, range changes, freeze settings, titles and row groups. Table creation accepts whole rows and columns. Ungrouping reports changed ranges. Deletions return observed structure and consume both handles. [PR #207](https://github.com/karthikcsq/google-tools-mcp/pull/207).
 
 ## [4.0.0-rc.7] - 2026-12-01
 

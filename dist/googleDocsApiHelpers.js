@@ -224,7 +224,7 @@ export async function executeBatchUpdateWithSplitting(docs, documentId, requests
             }
         }
         if (log) {
-            log.info(`Delete batches complete. Document should now be empty (except section break).`);
+            log.info('Delete batches complete. Document should now be empty (except section break).');
         }
     }
     const deleteElapsed = performance.now() - deleteStart;
@@ -599,7 +599,7 @@ function searchTextSegments(result, textToFind, instance, tabId, documentId = 's
         if (allOccurrences.length === 0) {
             const listMarkerStrippedSearch = stripMarkdownListMarkersForSearch(textToFind);
             if (listMarkerStrippedSearch !== textToFind) {
-                logger.debug(`Exact match failed, trying match without markdown list markers`);
+                logger.debug('Exact match failed, trying match without markdown list markers');
                 allOccurrences = findAllOccurrences(fullText, segments, listMarkerStrippedSearch);
             }
         }
@@ -608,7 +608,7 @@ function searchTextSegments(result, textToFind, instance, tabId, documentId = 's
             const normalizedSearch = normalizeForSearch(textToFind);
             const { normalized: normalizedFull, posMap } = normalizeWithPositionMap(fullText);
             if (normalizedSearch !== textToFind || normalizedFull !== fullText) {
-                logger.debug(`Exact match failed, trying normalized match`);
+                logger.debug('Exact match failed, trying normalized match');
                 // Find in normalized text, then map positions back to original
                 const CONTEXT_CHARS = 30;
                 let searchFrom = 0;
@@ -643,7 +643,7 @@ function searchTextSegments(result, textToFind, instance, tabId, documentId = 's
             const normalizedSearch = normalizeForSearch(listMarkerStrippedSearch);
             const { normalized: normalizedFull, posMap } = normalizeWithPositionMap(fullText);
             if (normalizedSearch !== textToFind || normalizedFull !== fullText) {
-                logger.debug(`Exact match failed, trying normalized match without markdown list markers`);
+                logger.debug('Exact match failed, trying normalized match without markdown list markers');
                 const CONTEXT_CHARS = 30;
                 let searchFrom = 0;
                 while (true) {

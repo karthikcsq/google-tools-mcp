@@ -127,7 +127,7 @@ function parseSheetName(raw) {
     return value;
 }
 
-function parseA1Bounds(value) {
+function parseA1Bounds(value, maxCells = MAX_CELLS_PER_RANGE) {
     const match = /^\s*([A-Za-z]+)([1-9]\d*)(?::([A-Za-z]+)([1-9]\d*))?\s*$/.exec(value);
     if (!match) {
         throw publicError('Use a bounded A1 cell range such as Sheet1!A1:C10. Whole rows, whole columns, named ranges, and unbounded ranges are not safe for a read handle.');
@@ -140,7 +140,7 @@ function parseA1Bounds(value) {
         throw publicError('The A1 range must run from its upper-left cell to its lower-right cell.');
     }
     const bounds = { startRow, endRow: endRow + 1, startColumn, endColumn: endColumn + 1 };
-    if ((bounds.endRow - bounds.startRow) * (bounds.endColumn - bounds.startColumn) > MAX_CELLS_PER_RANGE) {
+    if ((bounds.endRow - bounds.startRow) * (bounds.endColumn - bounds.startColumn) > maxCells) {
         throw publicError(`A read-handle range may cover at most ${MAX_CELLS_PER_RANGE} cells. Split the read into bounded ranges.`);
     }
     return bounds;
@@ -155,6 +155,9 @@ function summarizeSheetObjects(entry) {
         endColumnIndex: value.endColumnIndex ?? null,
     } : null;
     return {
+        frozenRowCount: entry?.properties?.gridProperties?.frozenRowCount ?? 0,
+        frozenColumnCount: entry?.properties?.gridProperties?.frozenColumnCount ?? 0,
+        rowGroups: entry?.rowGroups ?? [],
         charts: (entry?.charts ?? []).map((chart) => ({
             chartId: chart?.chartId ?? null,
             position: chart?.position ?? null,
@@ -179,6 +182,28 @@ function sheetsFromMetadata(data, { includeObjects = false } = {}) {
     })).filter((entry) => Number.isSafeInteger(entry.sheetId) && typeof entry.title === 'string' && entry.title.length > 0);
     if (sheets.length === 0) throw publicError('The spreadsheet has no readable sheets.');
     return sheets;
+}
+
+export function rangeOnStructureSheet(input, sheet) {
+    const { sheet: qualifier, a1 } = splitSheetAndA1(input);
+    if (qualifier !== null && parseSheetName(qualifier) !== sheet.title)
+        throw publicError('The requested range is on a different sheet from the observed table.');
+    return a1;
+}
+
+export function tableCreationRange(input, sheets) {
+    const parsed = splitSheetAndA1(input.trim());
+    const sheet = resolveStructureSheet(sheets, { sheetName: parsed.sheet === null ? undefined : parseSheetName(parsed.sheet) });
+    let a1 = parsed.a1;
+    const columns = /^([A-Z]+)(?::([A-Z]+))?$/i.exec(a1);
+    const rows = /^(\d+)(?::(\d+))?$/.exec(a1);
+    if (columns) a1 = `${columns[1]}1:${columns[2] ?? columns[1]}${sheet.rowCount}`;
+    if (rows) a1 = `A${rows[1]}:${indexToColumn(sheet.columnCount - 1)}${rows[2] ?? rows[1]}`;
+    const bounds = parseA1Bounds(a1, Infinity);
+    if (bounds.endRow > sheet.rowCount || bounds.endColumn > sheet.columnCount)
+        throw publicError('The table range must fit within the observed sheet dimensions.');
+    return { sheetId: sheet.sheetId, startRowIndex: bounds.startRow, endRowIndex: bounds.endRow,
+        startColumnIndex: bounds.startColumn, endColumnIndex: bounds.endColumn };
 }
 
 export function canonicalizeSheetRange(input, sheets) {
@@ -258,7 +283,7 @@ async function getSheetMetadata(sheets, spreadsheetId, { includeObjects = false 
         spreadsheetId,
         includeGridData: false,
         fields: includeObjects
-            ? 'spreadsheetId,properties(title),sheets(properties(sheetId,title,hidden,gridProperties(rowCount,columnCount)),charts(chartId,position,spec),tables(tableId,name,range))'
+            ? 'spreadsheetId,properties(title),sheets(properties(sheetId,title,hidden,gridProperties(rowCount,columnCount,frozenRowCount,frozenColumnCount)),rowGroups(range,depth,collapsed),charts(chartId,position,spec),tables(tableId,name,range))'
             : 'spreadsheetId,properties(title),sheets(properties(sheetId,title,hidden,gridProperties(rowCount,columnCount)))',
     });
     if (!response?.data || typeof response.data !== 'object') {
@@ -502,6 +527,9 @@ export async function readSheetsStructureBaseline({ drive, sheets, spreadsheetId
         rowCount: sheet.rowCount,
         columnCount: sheet.columnCount,
         hidden: sheet.hidden,
+        frozenRowCount: sheet.frozenRowCount,
+        frozenColumnCount: sheet.frozenColumnCount,
+        rowGroupsHash: hash(sheet.rowGroups),
         chartsHash: hash(sheet.charts),
         tablesHash: hash(sheet.tables),
     }));
@@ -513,6 +541,11 @@ export async function readSheetsStructureBaseline({ drive, sheets, spreadsheetId
             rowCount: sheet.rowCount,
             columnCount: sheet.columnCount,
             hidden: sheet.hidden,
+            frozenRowCount: sheet.frozenRowCount,
+            frozenColumnCount: sheet.frozenColumnCount,
+            rowGroups: sheet.rowGroups.slice(0, 100),
+            rowGroupCount: sheet.rowGroups.length,
+            rowGroupsTruncated: sheet.rowGroups.length > 100,
             // `structure` above fingerprints the complete chart spec. Return the
             // same bounded object to the caller so a successor never grants
             // authority over a chart configuration that the caller did not see.
@@ -789,6 +822,13 @@ export async function beginSheetsMutation({ spreadsheetId, readHandle, drive, sh
         await abort();
         throw error;
     }
+}
+
+export function resolveStructureSheet(sheets, { sheetId, sheetName }) {
+    const sheet = sheetId !== undefined ? sheets.find(item => item.sheetId === sheetId)
+        : sheetName !== undefined ? sheets.find(item => item.title === sheetName) : sheets[0];
+    if (!sheet) throw publicError('Requested sheet was not present in the observed spreadsheet.');
+    return sheet;
 }
 
 export function resizeDimensions(sheets, { sheetName, columns }) {
@@ -1169,6 +1209,12 @@ export async function beginSheetsStructureMutation({
                             );
                         }
                     }
+                    try {
+                        const remaining = await readSheetsStructureBaseline({ sheets, drive, spreadsheetId });
+                        setResultResourceState({ kind: SHEETS_STRUCTURE_KIND, structure: remaining.observedStructure });
+                    } catch {
+                        setResultWarning('Deletion succeeded but remaining structure could not be observed. Both handles are consumed.');
+                    }
                     settled = true;
                     release();
                     return response;
@@ -1190,6 +1236,7 @@ export async function beginSheetsStructureMutation({
                     );
                     settled = true;
                     release();
+                    this.observedSheets = observed.sheets;
                     setResultHandle(successor.readHandle, successor.expiresAt);
                     setResultResourceState({
                         kind: SHEETS_STRUCTURE_KIND,

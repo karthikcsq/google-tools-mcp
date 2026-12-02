@@ -1,7 +1,6 @@
 // Centralized logger with LOG_LEVEL support.
 // All log output goes to stderr (stdout reserved for MCP protocol).
 // Plain logs and structured tool-call records are both persisted by default.
-import { getRequestContext } from './requestContext.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import { redactDiagnostic } from './errors.js';
@@ -329,7 +328,7 @@ function safeFailureReason(value) {
 function parseToolCallRecords(filePath) {
     const lines = fs.readFileSync(filePath, 'utf8').trimEnd().split('\n').filter(Boolean);
     return lines.map((line) => JSON.parse(line)).filter(record => record?.event === 'tool_call'
-        && typeof record.tool === 'string' && /^[A-Za-z][A-Za-z0-9_-]{0,127}$/.test(record.tool)
+        && typeof record.tool === 'string' && !Object.hasOwn(Object.prototype, record.tool) && /^[A-Za-z][A-Za-z0-9_-]{0,127}$/.test(record.tool)
         && Number.isSafeInteger(record.reqId) && record.reqId >= 0
         && (record.errCode === null || (typeof record.errCode === 'string' && /^[A-Z][A-Z0-9_:-]{0,79}$/.test(record.errCode))))
         .map(record => record.outcome === 'ok' ? record : { ...record, errMsg: safeFailureReason(record.errMsg) });
@@ -388,9 +387,7 @@ function formatArgs(args) {
 }
 
 function log(level, args, metadataOnly = false) {
-    // Tool modules log arbitrary request arguments and caught errors. Their
-    // transport records the fixed failure metadata after the request scope exits.
-    if ((!metadataOnly && getRequestContext()) || !shouldLog(level)) return;
+    if (!shouldLog(level)) return;
     initLogFile();
     const tag = level.toUpperCase();
     const ts = timestamp();

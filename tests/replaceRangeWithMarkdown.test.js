@@ -11,6 +11,7 @@ import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 let fakeDocs;
 let fakeDrive;
 jest.unstable_mockModule('../dist/clients.js', () => ({
+    getAuthClientIfReady: jest.fn(), resetClients: jest.fn(), withAuthRetry: fn => fn(),
     getDocsClient: async () => fakeDocs,
     getDriveClient: async () => fakeDrive,
     getSheetsClient: async () => { throw new Error('not used'); },
@@ -141,7 +142,7 @@ function makeGoogle(body, {
         const requests = requestBody.requests;
         batches.push({ requests, writeControl: requestBody.writeControl });
         if (failDelete && requests.some((r) => 'deleteContentRange' in r)) {
-            throw Object.assign(new Error('backend refused the delete'), { code: 500 });
+            throw Object.assign(new Error('backend refused the delete'), { code: 500, response: { status: 500 } });
         }
         if (concurrentChangeBeforeDelete && requests.some((r) => 'deleteContentRange' in r)) {
             currentRevisionId = 'rev-collaborator';
@@ -703,9 +704,12 @@ describe('replaceRangeWithMarkdown — dryRun and partial-failure reporting', ()
         const { batches } = makeGoogle(buildBody(SECTIONS), { failDelete: true });
         const documentId = `range-partial-${Date.now()}`;
         trackRead(documentId, null, '# doc', 'rev-read');
-        await expect(getTool().execute({
+        const { toolFailure } = await import('../dist/mcpServer.js');
+        const diagnostic = await getTool().execute({
             documentId, target: { afterHeading: 'Roadmap' }, markdown: '- rewritten\n',
-        }, { log: noopLog })).rejects.toThrow(/contains BOTH copies[\s\S]*deleteRange/);
+        }, { log: noopLog }).catch(error => toolFailure(error, 'replaceRangeWithMarkdown', noopLog, { documentId }).content[0].text);
+        expect(diagnostic).toContain('HTTP 500');
+        expect(diagnostic).toMatch(/contains BOTH copies[\s\S]*deleteRange/);
 
         // The reported leftover range is the one the tool actually asked to delete.
         const attempted = requestsOf(batches, 'deleteContentRange')[0].deleteContentRange.range;

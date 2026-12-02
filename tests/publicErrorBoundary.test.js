@@ -298,7 +298,9 @@ it('keeps delete and backfill diagnostics server-side while reporting recovery d
     const gmail = { users: { settings: { filters }, messages: { list: fail } } };
     const log = { error: jest.fn() };
     const params = { action: 'update', id: 'old', criteria: { from: 'A' }, applyToExisting: true };
-    const deletion = await writeFilter(gmail, params, log).catch(e => e.message);
+    const { toolFailure } = await import('../dist/mcpServer.js');
+    const deletion = await writeFilter(gmail, params, log).catch(e => toolFailure(e, 'manageFilter', null, params).content[0].text);
+    expect(deletion).toContain('HTTP 429');
     expect(deletion).toMatch(/new.*old.*rate limit.*skipped/);
     expect(deletion).not.toContain(LEAKY_PATH);
     filters.delete = async () => ({});

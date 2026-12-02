@@ -151,6 +151,21 @@ describe('Phase 1 diagnostic contracts', () => {
         expect(text).not.toContain('/private');
     });
 
+    it('redacts registered secrets even when Google places them in a valid field path', async () => {
+        const { registerSecret, describeGoogleFailure } = await import('../dist/errors.js');
+        const { toolFailure } = await import('../dist/mcpServer.js');
+        const secret = 'RegisteredSecret123';
+        const release = registerSecret(secret);
+        try {
+            const error = apiError(400, 'invalid');
+            error.response.data.error.details = [{ fieldViolations: [{ field: secret }] }];
+            for (const message of [describeGoogleFailure(error, 'failed'), toolFailure(error, 'getFree', null, {}).content[0].text]) {
+                expect(message).toContain('[REDACTED]');
+                expect(message).not.toContain(secret);
+            }
+        } finally { release(); }
+    });
+
     it('leaves a long server throttle to the caller', async () => {
         const failure = apiError(429, 'rateLimitExceeded', 'slow down', { get: () => '90' });
         let calls = 0;

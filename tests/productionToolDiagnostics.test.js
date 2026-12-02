@@ -33,7 +33,10 @@ jest.unstable_mockModule('@googleapis/gmail', () => ({
         batchModify: (...args) => gmailBatchModify(...args),
     } } }),
 }));
-jest.unstable_mockModule('@googleapis/calendar', () => ({ calendar: () => ({}) }));
+let calendarFailureReason;
+jest.unstable_mockModule('@googleapis/calendar', () => ({ calendar: () => ({
+    freebusy: { query: async () => ({ data: { calendars: { primary: { errors: [{ reason: calendarFailureReason }] } } } }) },
+}) }));
 jest.unstable_mockModule('@googleapis/forms', () => ({ forms: () => ({}) }));
 jest.unstable_mockModule('@googleapis/script', () => ({ script: () => ({}) }));
 jest.unstable_mockModule('@googleapis/sheets', () => ({ sheets: () => ({}) }));
@@ -108,6 +111,20 @@ describe('production registered tool diagnostics', () => {
         }
     });
 
+    it.each(['getFree', 'getBusy'])('maps Calendar response-body errors in %s', async name => {
+        const handler = await createProductionHandler();
+        try {
+            const args = { time_min: '2026-12-01T10:00:00Z', time_max: '2026-12-01T11:00:00Z' };
+            if (name === 'getFree') args.duration_minutes = 15;
+            for (const [reason, expected] of [['notFound', 'Calendar not found.'], ['private upstream text', 'Calendar availability is unavailable.']]) {
+                calendarFailureReason = reason;
+                const result = await (await handler.fetch(toolRequest(name, args))).json();
+                expect(result.result.content[0].text).toContain(expected);
+                expect(result.result.content[0].text).not.toContain('private upstream text');
+            }
+        } finally { await handler.close(); }
+    });
+
     it('keeps unrecognized upstream text out of caller results and both diagnostic sinks', async () => {
         const { getLogFilePath, getStructuredLogFilePath } = await import('../dist/logger.js');
         const samples = [
@@ -119,13 +136,17 @@ describe('production registered tool diagnostics', () => {
         ];
         const handler = await createProductionHandler();
         try {
+            const stderr = jest.spyOn(console, 'error');
             for (const detail of samples) {
                 driveGet = async () => { throw apiError(404, 'notFound', detail); };
                 const result = await (await handler.fetch(toolRequest('getFileInfo', { fileId: 'missing' }))).json();
                 expect(result.result.content[0].text).toContain('HTTP 404');
                 expect(JSON.stringify(result)).not.toContain(detail);
             }
+            expect(stderr.mock.calls.flat().join(' ')).toContain('Error getting file info:');
+            stderr.mockRestore();
             const plain = await fs.readFile(getLogFilePath(), 'utf8');
+            expect(plain).toContain('Error getting file info:');
             expect(plain).toMatch(/"tool":"getFileInfo","reqId":\d+,"code":"NOT_FOUND","status":404/);
             const jsonl = await fs.readFile(getStructuredLogFilePath(), 'utf8');
             process.env.GOOGLE_MCP_JSONL_FILE = '0';

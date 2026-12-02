@@ -1,3 +1,4 @@
+import { freeBusyError } from './freeBusyError.js';
 import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getCalendarClient } from '../../clients.js';
@@ -69,7 +70,7 @@ export function register(server) {
                 const errors = [];
                 for (const [calId, data] of Object.entries(calendars)) {
                     if (data.errors?.length) {
-                        errors.push(`${calId}: ${data.errors[0].reason}`);
+                        errors.push(`${calId}: ${freeBusyError(data.errors[0]?.reason)}`);
                     }
                 }
                 if (errors.length) {

@@ -19,6 +19,17 @@ import { gmail as gmailApi } from '@googleapis/gmail';
 import { calendar as calendarApi } from '@googleapis/calendar';
 import { registerLegacyAliases } from './legacyAliases.js';
 
+function publicActivity(record) {
+    return {
+        tool: record.tool,
+        reqId: record.reqId,
+        errCode: record.errCode,
+        errMsg: record.outcome === 'ok' ? null : record.errMsg,
+        ...(Number.isInteger(record.errStatus) && { status: record.errStatus }),
+        ...(typeof record.retryable === 'boolean' && { retryable: record.retryable }),
+    };
+}
+
 const REPO = 'karthikcsq/google-tools-mcp';
 
 // feedback's review step and its publish step are two independent tool calls
@@ -534,15 +545,8 @@ export async function registerAllTools(destination) {
                 for (const record of recent.records) {
                     toolCalls[record.tool] = (toolCalls[record.tool] || 0) + 1;
                     if (record.outcome !== 'ok') {
-                        errorsByCode[record.errCode] = (errorsByCode[record.errCode] || 0) + 1;
-                        failures.push({
-                            tool: record.tool,
-                            reqId: record.reqId,
-                            errCode: record.errCode,
-                            errMsg: record.errMsg,
-                            ...(Number.isInteger(record.errStatus) && { status: record.errStatus }),
-                            ...(typeof record.retryable === 'boolean' && { retryable: record.retryable }),
-                        });
+                        if (record.errCode !== null) errorsByCode[record.errCode] = (errorsByCode[record.errCode] || 0) + 1;
+                        failures.push(publicActivity(record));
                     }
                 }
                 report.recentLogs = { source: recent.filePath, toolCalls, errorsByCode, lastFailures: failures.slice(-5) };
@@ -672,7 +676,7 @@ export async function registerAllTools(destination) {
 
             const recent = args.includeDiagnostics ? readRecentToolCalls() : null;
             const recentDiagnostics = recent?.records?.length
-                ? `\n\n## Recent Activity (review before submitting)\n\n${JSON.stringify(recent.records.slice(-20), null, 2)}`
+                ? `\n\n## Recent Activity (review before submitting)\n\n${JSON.stringify(recent.records.slice(-20).map(publicActivity), null, 2)}`
                 : '';
 
             const body = [

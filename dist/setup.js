@@ -220,7 +220,7 @@ async function enableApisProgrammatically(authClient, projectNumber) {
         const opRes = await serviceUsage.operations.get({ name: opName });
         if (opRes.data?.done) {
             if (opRes.data.error) {
-                return { ok: false, error: new Error(opRes.data.error.message || 'operation failed') };
+                return { ok: false, error: new Error('Google could not enable the service.') };
             }
             return { ok: true };
         }

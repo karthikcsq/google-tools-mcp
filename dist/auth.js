@@ -337,7 +337,7 @@ async function authenticate(requestedScopes, service) {
         const services = Object.keys(SERVICE_SCOPES).filter(key => SERVICE_SCOPES[key].some(scope => missing.includes(scope)));
         const message = 'Consent omitted requested permissions for ' + services.join(', ') + '.';
         if (service) throw new Error(message);
-        logger.warn(message);
+        logger.warn("Google authorization warning:", message);
     } else logger.info('Authentication successful!');
     return oAuth2Client;
 }
