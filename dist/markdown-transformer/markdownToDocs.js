@@ -1326,6 +1326,13 @@ function finalizeFormatting(context) {
             }
         }
         for (const siblings of children.reverse()) {
+            // A new preset on an attached paragraph can restyle the entire
+            // underlying Docs list, including its ordered parents (#217).
+            context.formatRequests.push({
+                deleteParagraphBullets: { range: location({
+                    startIndex: siblings[0].startIndex, endIndex: siblings.at(-1).endIndex,
+                }) },
+            });
             let restoredTabs = 0;
             for (const { item, startIndex } of [...siblings].reverse()) {
                 if (!item.nestingLevel) continue;

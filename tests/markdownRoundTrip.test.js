@@ -18,6 +18,7 @@
 // markdown. So both sides are projected to the same structural shape instead —
 // flat text, character-style spans, and which paragraphs are headings/bullets —
 // and those are compared.
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from '@jest/globals';
 import { docsJsonToMarkdown } from '../dist/markdown-transformer/docsToMarkdown.js';
 import { convertMarkdownToRequests } from '../dist/markdown-transformer/markdownToDocs.js';
@@ -329,6 +330,28 @@ describe('markdown export round-trips through the importer', () => {
         const content = body.trimEnd().split('\n').map((line, i) =>
             para([run(line + '\n')], { bullet: assignments.get(i) }));
         expect(docsJsonToMarkdown({ body: { content }, lists })).toBe(source);
+        }
+    });
+
+    it('detaches mixed-preset children from their shared list before changing their glyph (#185, #217)', () => {
+        // Reduced real Docs response after the old writer restyled the entire
+        // list. The reader correctly rendered the stored parent glyphs.
+        const captured = JSON.parse(readFileSync(new URL('./fixtures/mixed-list-before-detach.json', import.meta.url), 'utf8'));
+        expect(docsJsonToMarkdown(captured)).toBe('- Question 1\n  - Probe 1\n- Question 2\n  - Probe 2');
+        const markdown = '1. Question 1\n   - Probe 1\n2. Question 2\n   - Probe 2';
+        const { requests } = convertMarkdownToRequests(markdown, 1, 'tab');
+        const presets = requests.filter(r => r.createParagraphBullets);
+        expect(presets.map(r => r.createParagraphBullets.bulletPreset)).toEqual([
+            'NUMBERED_DECIMAL_ALPHA_ROMAN', 'BULLET_DISC_CIRCLE_SQUARE', 'BULLET_DISC_CIRCLE_SQUARE',
+        ]);
+        for (const child of presets.slice(1)) {
+            const { startIndex, endIndex } = child.createParagraphBullets.range;
+            const index = requests.indexOf(child);
+            // Detach just the child, then restore the one tab Docs consumed.
+            expect(requests.slice(index - 2, index)).toEqual([
+                { deleteParagraphBullets: { range: { startIndex, endIndex: endIndex - 1, tabId: 'tab' } } },
+                { insertText: { location: { index: startIndex, tabId: 'tab' }, text: '\t' } },
+            ]);
         }
     });
 

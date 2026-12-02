@@ -22,6 +22,7 @@ into one release.
 
 ### Fixed
 
+- Markdown writes preserve numbered parents when applying a different bullet preset to nested children (#185, #217).
 - Live smoke scenarios register their own HTTP tools with per-resource ownership checks. The Docs stale-handle probe refreshes the external editor's read before changing the document.
 
 ## [4.0.0-rc.16] - 2026-12-01
