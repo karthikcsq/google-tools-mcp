@@ -18,9 +18,13 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
-## [4.0.0-rc.14] - 2026-12-01
+## [4.0.0-rc.15] - 2026-12-01
 
 - Configure profiles and MCP clients unattended, report changes as JSON, and document the OAuth handoff and protocol policy (#214).
+
+## [4.0.0-rc.14] - 2026-12-01
+
+- Serve the complete tool catalog before loading Google clients and category handlers so concurrent stdio launches can connect promptly (#160).
 
 ## [4.0.0-rc.13] - 2026-12-01
 

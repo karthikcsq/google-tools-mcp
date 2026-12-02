@@ -99,17 +99,27 @@ describe('official SDK v2 facade', () => {
         expect(PACKAGE_VERSION).toMatch(/^\d+\.\d+\.\d+(?:[-+].+)?$/);
     });
 
-    it('registers the current 164-tool catalog through the production facade', async () => {
-        const factory = await prepareMcpServerFactory({ registerTools: registerAllTools });
-        const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
+    it('publishes the same catalog and validates the first category call with its original schema', async () => {
+        const eager = await prepareMcpServerFactory({ registerTools: registerAllTools });
+        const lazy = await prepareMcpServerFactory();
+        const handlers = [eager, lazy].map(factory => createV2HttpHandler(factory, { auth: { token: TOKEN } }));
         try {
-            const list = await (await handler.fetch(modern('tools/list'))).json();
-            expect(list.result.tools).toHaveLength(164);
+            const lists = await Promise.all(handlers.map(async handler =>
+                (await (await handler.fetch(modern('tools/list'))).json()).result.tools));
+            expect(lists[0]).toHaveLength(164);
             for (const name of ['listContacts', 'searchContacts', 'getContact']) {
-                expect(list.result.tools.find(tool => tool.name === name)?.annotations?.readOnlyHint).toBe(true);
+                expect(lists[1].find(tool => tool.name === name)?.annotations?.readOnlyHint).toBe(true);
             }
-            expect(new Set(list.result.tools.map((tool) => tool.name)).size).toBe(164);
-        } finally { await handler.close(); }
+            expect(lists[1]).toEqual(lists[0]);
+
+            const invalid = await Promise.all(handlers.map(async handler =>
+                (await handler.fetch(modern('tools/call', { name: 'readDocument', arguments: {} },
+                    { 'mcp-name': 'readDocument' }))).json()));
+            expect(JSON.stringify(invalid[0])).toContain('documentId');
+            expect(invalid[1]).toEqual(invalid[0]);
+        } finally {
+            await Promise.all(handlers.map(handler => handler.close()));
+        }
     });
 
     it('registers sorted addTool definitions with truthful discovery and cache hints', async () => {

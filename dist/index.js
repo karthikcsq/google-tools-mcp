@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 // google-tools-mcp — Combined Google Workspace MCP server
 //
-// All tool categories (Drive, Docs, Sheets, Gmail, Calendar) are loaded at
-// startup so they're available in the initial tools/list response.
+// Tool discovery uses a static catalog. Category handlers load on first use.
 //
 // Usage:
 //   google-tools-mcp          Start the MCP server (default)
@@ -100,8 +99,19 @@ if (allowedOptions) {
 // All non-introspection commands retain the established runtime imports. They
 // deliberately happen only after the early exits above, so --version, help,
 // and an unknown top-level argument never load credentials or the tool catalog.
+const { logger } = await import('./logger.js');
+const startingRuntime = !subcommand || subcommand === 'serve';
+function logIncompleteStart(code) {
+    logger.warn('Server exited before transport readiness.', { code });
+}
+const abortInterrupt = () => process.exit(130);
+const abortTerminate = () => process.exit(143);
+if (startingRuntime) {
+    process.once('exit', logIncompleteStart);
+    process.once('SIGINT', abortInterrupt);
+    process.once('SIGTERM', abortTerminate);
+}
 const [
-    { logger },
     { redactDiagnostic },
     { getConfigDir },
     { checkForUpdate },
@@ -111,7 +121,6 @@ const [
     { ensureHttpToken, publishHttpState, removeHttpState, removeHttpStateSync },
     { createDoctorDesiredEntryResolver, formatDoctorReport, resolveDoctorTransport },
 ] = await Promise.all([
-    import('./logger.js'),
     import('./errors.js'),
     import('./config.js'),
     import('./updateCheck.js'),
@@ -404,6 +413,7 @@ try {
     if (useHttp) {
         const existing = await getHttpServiceStatus();
         if (existing.healthy) {
+            process.off('exit', logIncompleteStart);
             try {
                 assertHttpServiceConfigurationMatch(existing, httpConfig, packageVersion);
             } catch (configurationError) {
@@ -471,6 +481,9 @@ try {
         readyMs = Math.round(process.uptime() * 1000);
         logger.info("MCP Server running using stdio in", `${readyMs}ms. Awaiting client connection...`);
     }
+    process.off('exit', logIncompleteStart);
+    process.off('SIGINT', abortInterrupt);
+    process.off('SIGTERM', abortTerminate);
     if (readyMs > 5000) {
         logger.warn("index diagnostic:", `Startup took ${readyMs}ms. If the MCP client also reports a long connection time, ` +
             'this process itself is slow — check for antivirus/disk contention. If this number is small ' +

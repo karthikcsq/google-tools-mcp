@@ -100,6 +100,8 @@ The rule: **caught error text never reaches a caller-visible error or a persiste
 
 The shape every catch block in `dist/tools/` follows (`dist/tools/drive/copyFile.js` is a clean example): rethrow when `isPublicError(error)`, `log.error` the caught text server-side, preserve the private cause when mapping known statuses to fixed sentences (for example, `publicError(message, error)`), and `wrapOperationError` for the rest. `tests/publicErrorBoundary.test.js` pins the rule with a path-shaped diagnostic; a new catch block that maps errors gets a case there.
 
+Regenerate the discovery catalog with `node scripts/tool-catalog.mjs` after changing category tool names, descriptions or input schemas. The entrypoint tests check it against the handler definitions.
+
 ## Running the tests
 
 ```bash
