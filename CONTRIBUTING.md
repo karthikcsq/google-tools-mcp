@@ -109,6 +109,8 @@ npm run test:ci       # same, with --ci --coverage
 
 `--experimental-vm-modules` is required; a bare `npx jest` fails on `import` syntax. Config is `jest.config.js` (`testTimeout` is 30s because four suites dynamically import all 12 tool categories).
 
+The `broker` Jest project runs the agent-test integration, runtime and offline backend suites serially, in a separate runner from the parallel suites. These tests launch real processes whose startup, discovery and cancellation deadlines can expire when Jest saturates a Windows host. Include new suites that exercise those deadlines in `brokerSuites` in `jest.config.js`.
+
 **Read the `Test Suites:` line, not `Tests:`.** A suite that fails to link, most often `SyntaxError: The requested module './x.js' does not provide an export named 'y'` after a `jest.unstable_mockModule` factory stopped exporting a name the module under test now imports, counts as a failed suite while registering zero failed tests. `Tests:` alone can read fully green for a broken run. Both lines go in a PR description, verbatim. A fully green run looks like:
 
 ```
