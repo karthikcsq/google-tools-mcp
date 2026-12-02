@@ -235,9 +235,9 @@ export function createContext({ scenario, tools, guard, journal, folderId, self,
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     /** Start the production MCP server on loopback for HTTP-only contracts. */
-    async function startLoopbackMcp() {
+    async function startLoopbackMcp(loopbackTools) {
         const { startLoopbackMcp: start } = await import('./http.mjs');
-        return start({ guard, journal, tools, registry, scenario: scenario.name });
+        return start({ loopbackTools, guard, journal, tools, registry, scenario: scenario.name });
     }
 
     return {

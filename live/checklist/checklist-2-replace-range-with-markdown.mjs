@@ -6,7 +6,7 @@
 export const name = 'checklist-2-replace-range-with-markdown';
 export const issue = 107;
 export const description = 'Manual checklist 2: replaceRangeWithMarkdown must rewrite one heading section and leave the rest untouched.';
-export const expectedOnBase = 'fail';
+export const expectedOnBase = 'pass';
 
 const KEEP_FIRST = 'This paragraph must survive untouched.';
 const KEEP_LAST = 'This paragraph must also survive untouched.';

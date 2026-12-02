@@ -16,7 +16,7 @@
 export const name = 'issue-123-header-after-list';
 export const issue = 123;
 export const description = 'A header directly after a list must survive an unmodified markdown round trip as its own paragraph.';
-export const expectedOnBase = 'fail';
+export const expectedOnBase = 'pass';
 
 const HEADER = 'Free Social Media Content';
 const LAST_ITEM_TAIL = 'so nobody misses you.';

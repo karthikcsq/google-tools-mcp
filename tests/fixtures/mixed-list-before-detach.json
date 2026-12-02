@@ -1,0 +1,104 @@
+{
+  "lists": {
+    "L0": {
+      "listProperties": {
+        "nestingLevels": [
+          {
+            "glyphSymbol": "\u25cf",
+            "glyphFormat": "%0"
+          },
+          {
+            "glyphSymbol": "\u25cb",
+            "glyphFormat": "%1"
+          }
+        ]
+      }
+    }
+  },
+  "body": {
+    "content": [
+      {
+        "paragraph": {
+          "bullet": {
+            "listId": "L0"
+          },
+          "paragraphStyle": {
+            "indentStart": {
+              "magnitude": 36,
+              "unit": "PT"
+            }
+          },
+          "elements": [
+            {
+              "textRun": {
+                "content": "Question 1\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "paragraph": {
+          "bullet": {
+            "listId": "L0",
+            "nestingLevel": 1
+          },
+          "paragraphStyle": {
+            "indentStart": {
+              "magnitude": 72,
+              "unit": "PT"
+            }
+          },
+          "elements": [
+            {
+              "textRun": {
+                "content": "\tProbe 1\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "paragraph": {
+          "bullet": {
+            "listId": "L0"
+          },
+          "paragraphStyle": {
+            "indentStart": {
+              "magnitude": 36,
+              "unit": "PT"
+            }
+          },
+          "elements": [
+            {
+              "textRun": {
+                "content": "Question 2\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "paragraph": {
+          "bullet": {
+            "listId": "L0",
+            "nestingLevel": 1
+          },
+          "paragraphStyle": {
+            "indentStart": {
+              "magnitude": 72,
+              "unit": "PT"
+            }
+          },
+          "elements": [
+            {
+              "textRun": {
+                "content": "\tProbe 2\n"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

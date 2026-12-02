@@ -15,7 +15,7 @@
 export const name = 'issue-118-bold-trailing-space';
 export const issue = 118;
 export const description = 'A zero-edit markdown export/re-import round trip must not leave literal ** or ~~ in the document.';
-export const expectedOnBase = 'fail';
+export const expectedOnBase = 'pass';
 
 export async function run(ctx) {
     const doc = await ctx.createDoc(ctx.title('#118 bold trailing space'), ctx.fixture('issue-118-bold-trailing-space.md'));

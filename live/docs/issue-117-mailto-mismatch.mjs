@@ -15,7 +15,7 @@
 export const name = 'issue-117-mailto-mismatch';
 export const issue = 117;
 export const description = 'readDocument markdown output must flag a link whose mailto target disagrees with its email display text.';
-export const expectedOnBase = 'fail';
+export const expectedOnBase = 'pass';
 
 export async function run(ctx) {
     const doc = await ctx.createDoc(ctx.title('#117 mailto mismatch'), ctx.fixture('issue-117-mailto-mismatch.md'));
