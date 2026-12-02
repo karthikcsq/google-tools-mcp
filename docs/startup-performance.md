@@ -14,6 +14,8 @@ Starting connection with timeout of 30000ms
 
 There is no setting to raise it. If the server cannot finish its handshake inside that window the connection is dropped and every tool in this package disappears from the session. So startup time is not a nice-to-have here, it is a correctness constraint.
 
+Current releases read a bundled discovery catalog on startup. They import category handlers and Google client modules on first use. The measurements below describe older releases that loaded their handlers eagerly.
+
 ## The two launch paths
 
 The MCP `command` in your client config decides which one you get.
@@ -125,10 +127,10 @@ From the installed package directory:
 
 ```bash
 node --input-type=module -e "
-const t0=Date.now(); await import('googleapis');
+const t0=Date.now(); await import('./dist/clients.js');
 const t1=Date.now(); await import('@modelcontextprotocol/server');
 const t2=Date.now(); await import('zod');
-console.log('googleapis: '+(t1-t0)+'ms  mcp-sdk: '+(t2-t1)+'ms  zod: '+(Date.now()-t2)+'ms');
+console.log('Google client modules: '+(t1-t0)+'ms  mcp-sdk: '+(t2-t1)+'ms  zod: '+(Date.now()-t2)+'ms');
 "
 ```
 

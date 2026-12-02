@@ -9,7 +9,7 @@
 // No Google credentials and no network: auth is deferred to the first tool call,
 // and CI=true disables the background update check.
 import { describe, expect, it, jest } from '@jest/globals';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import http from 'node:http';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
@@ -35,10 +35,10 @@ const modernBody = (id, method, params = {}) => JSON.stringify({
     },
 });
 
-function startServer(env) {
+function startServer(env, nodeArgs = []) {
     configSequence += 1;
     const configRoot = path.join(os.tmpdir(), `google-tools-mcp-entrypoint-${process.pid}-${configSequence}`);
-    const child = spawn(process.execPath, [ENTRYPOINT], {
+    const child = spawn(process.execPath, [...nodeArgs, ENTRYPOINT], {
         stdio: ['pipe', 'pipe', 'pipe'],
         // LOG_LEVEL is pinned rather than inherited: every readiness check below
         // waits on an info-level line from the child, so a developer with
@@ -96,7 +96,7 @@ async function startHttpServerWithRetry(envWithoutPort, { attempts = 3 } = {}) {
     let lastError;
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
         const port = await freePort();
-        const server = startServer({ ...envWithoutPort, GOOGLE_MCP_PORT: String(port) });
+        const server = startServer({ ...envWithoutPort, GOOGLE_MCP_PORT: String(port) }, ['--experimental-loader', new URL('./fixtures/block-startup-imports.mjs', import.meta.url).href]);
         const bindFailed = server.exited().then((code) => ({ bindFailed: true, code }));
         // ready() rejects via its own 40s internal timeout if the marker never
         // shows up; when bindFailed wins the race below that rejection would
@@ -126,8 +126,13 @@ async function startHttpServerWithRetry(envWithoutPort, { attempts = 3 } = {}) {
 }
 
 describe('dist/index.js entrypoint', () => {
+    it('ships the current category descriptions and input schemas', () => {
+        execFileSync(process.execPath, ['scripts/tool-catalog.mjs', '--check']);
+    });
+
     it('serves a modern stdio client and shuts down cleanly on stdin EOF', async () => {
-        const server = startServer({});
+        const loader = new URL('./fixtures/block-startup-imports.mjs', import.meta.url);
+        const server = startServer({}, ['--experimental-loader', loader.href]);
         try {
             const messages = [];
             let buffer = '';
