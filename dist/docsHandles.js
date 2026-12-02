@@ -626,6 +626,7 @@ async function openV2Lease(documentId, { tabId, readHandle, expectedRevisionId }
                     revisionId: resolvedRevisionId,
                     fingerprint: null,
                     content: '',
+                    writeEditableFile: workspace?.editablePath !== null,
                 });
             } catch { /* handled below: terminalize first, warn instead of throwing */ }
 

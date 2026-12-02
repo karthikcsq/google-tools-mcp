@@ -1601,8 +1601,22 @@ describe('workspace ownership: unique editable copies over shared immutable base
             });
             expect(textOf(read)).not.toMatch(/Local file:|Edit this file|filePath=/);
             expect(await listWorkspaceEntries()).toEqual(before);
-            const write = await call(handler, 'probeWrite', { documentId: DOC_ID, readHandle: read.readHandle });
-            expect(textOf(write)).toContain('probe-ok');
+            const rejected = await call(handler, 'replaceDocumentWithMarkdown', {
+                documentId: DOC_ID, readHandle: read.readHandle, filePath: path.join(WORKSPACE_ROOT, 'content.md'),
+            });
+            expect(rejected.isError).toBe(true);
+            expect(textOf(rejected)).toContain('has no working copy');
+            const write = await call(handler, 'findAndReplace', {
+                documentId: DOC_ID, readHandle: read.readHandle, findText: 'Hello', replaceText: 'Updated',
+            });
+            expect(write.isError).toBeFalsy();
+            expect(batchUpdate).toHaveBeenCalledTimes(1);
+            expect(write.readHandle).toEqual(expect.any(String));
+            expect(write.readHandle).not.toBe(read.readHandle);
+            expect(await listWorkspaceEntries()).toEqual(before);
+            const expired = await cleanupHandleWorkspaces({ now: write.structuredContent.readHandleExpiresAt + 1 });
+            expect(expired.removed).toHaveLength(1);
+            expect((await cleanupHandleWorkspaces({ all: true })).removed).toHaveLength(0);
         } finally { await handler.close(); }
     });
 
@@ -1617,6 +1631,7 @@ describe('workspace ownership: unique editable copies over shared immutable base
             const pathA = localPathFrom(readA);
             const pathB = localPathFrom(readB);
 
+            expect(textOf(readA)).toContain(`Local file: ${pathA}`);
             expect(pathA).toBeTruthy();
             expect(pathB).toBeTruthy();
             expect(pathA).not.toBe(pathB);

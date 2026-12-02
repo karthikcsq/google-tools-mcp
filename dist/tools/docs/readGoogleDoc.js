@@ -133,7 +133,7 @@ export function register(server) {
                 .boolean()
                 .optional()
                 .default(true)
-                .describe("For Google Docs markdown reads, including diffs. If false, skip the editable file and local editing instructions. Read handles remain available on SDK v2. " +
+                .describe("Applies only to Google Docs reads with format='markdown', including diffs. If false, skip the editable file and local editing instructions. Read handles remain available on SDK v2. " +
                     "By default, SDK v2 creates a separate editable file for each read. The legacy runtime refreshes the shared document/tab file and backs up newer local edits to '<path>.bak' before overwriting it."),
         }),
         execute: async (args, { log }) => {
