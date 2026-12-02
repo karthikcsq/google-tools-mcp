@@ -19,8 +19,12 @@ beforeAll(async () => {
         import fs from 'node:fs/promises';
         import { syncBuiltinESMExports } from 'node:module';
         if (process.env.FAIL_PUBLISH) {
-            fs.link = async () => { throw new Error('simulated publication failure'); };
+            fs.link = async () => { throw Object.assign(new Error('simulated publication failure'), { code: process.env.FAIL_PUBLISH }); };
             syncBuiltinESMExports();
+        }
+        if (process.env.SHORT_TIMEOUT) {
+            const original = globalThis.setTimeout;
+            globalThis.setTimeout = (fn, ms, ...args) => original(fn, ms === 30000 ? 20 : ms, ...args);
         }
         import google from ${JSON.stringify(pathToFileURL(library).href)};
         google.OAuth2Client.prototype.getToken = async function ({ code, codeVerifier }) {
@@ -111,7 +115,7 @@ test.each([
     expect(await readFile(flow.file, 'utf8')).toContain(flow.record.verifier);
 }, 30000);
 
-test.each(['../outside', 'a'.repeat(47)])('rejects invalid identifier %s', id => {
+test.each(['../outside', 'a'.repeat(47), 'z'.repeat(48)])('rejects invalid identifier %s', id => {
     expect(cli(['complete', id], code).stderr).toMatch(/Usage/);
 });
 
@@ -150,3 +154,26 @@ test('concurrent completion permits one successful exchange', async () => {
     }
     expect((await Promise.all([complete(), complete()])).sort()).toEqual([0, 1]);
 }, 30000);
+
+test('unsupported links fall back to exclusive creation', async () => {
+    const result = cli(['start'], '', { FAIL_PUBLISH: 'ENOTSUP' });
+    expect(result.status).toBe(0);
+    const { flowId } = JSON.parse(result.stdout);
+    const file = path.join(profile, 'oauth-' + flowId + '.json');
+    expect(JSON.parse(await readFile(file)).verifier).toHaveLength(43);
+    expect(await readdir(profile)).not.toContain(path.basename(file) + '.tmp');
+});
+
+test('rejects oversized stdin', () => {
+    expect(cli(['complete', 'a'.repeat(48)], 'x'.repeat(8193)).stderr).toMatch(/exceeds 8192/);
+});
+
+test('times out waiting for stdin EOF', async () => {
+    const child = spawn(process.execPath, ['--import', pathToFileURL(preload).href, 'dist/index.js', 'auth', 'complete', 'a'.repeat(48)], {
+        env: { ...process.env, SHORT_TIMEOUT: '1', XDG_CONFIG_HOME: root },
+    });
+    let stderr = '';
+    child.stderr.on('data', chunk => { stderr += chunk; });
+    expect(await new Promise((resolve, reject) => child.once('error', reject).once('close', resolve))).toBe(1);
+    expect(stderr).toMatch(/input timed out/);
+}, 15000);
