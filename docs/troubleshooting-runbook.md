@@ -12,7 +12,7 @@ runtime, the same threshold is checked before writes and the previous file becom
 
 ## JSONL format
 
-Each line is one executed tool call, with exactly these fields:
+Each line is one executed tool call, with the following fields:
 
 - `ts`: ISO 8601 completion timestamp.
 - `event`: always `tool_call`.
@@ -21,7 +21,8 @@ Each line is one executed tool call, with exactly these fields:
 - `durationMs`: elapsed execution time in milliseconds.
 - `outcome`: `ok`, `user_error`, or `error`.
 - `errCode`: `null` on success, otherwise a safe classification.
-- `errMsg`: `null` on success, otherwise a redacted safe message.
+- `errMsg`: `null` on success, otherwise a fixed failure reason.
+- `errStatus` and `retryable`: status and retry classification when available.
 - `argShape`: argument names with type and byte-length/count descriptors only.
 
 `reqId` correlates a tool-call record with the last failures returned by the
@@ -39,9 +40,7 @@ and logged objects.
 Call `troubleshoot` first. Its recent activity summary gives per-tool counts,
 error counts by code, and the last five failures. `USER_ERROR` means the tool
 returned a deliberate caller-safe action message, commonly an OAuth or Google
-API configuration problem. `HTTP_<status>` identifies an operation error with
-a known API status. `INTERNAL_ERROR` intentionally withholds internal detail;
-use the `reqId`, tool, duration, and surrounding plain log timestamp when
+API configuration problem. Google failures report an HTTP status, category such as `RATE_LIMITED`, and allowlisted detail. Tool-failure records use fixed reason codes. Use the structured record's `reqId`, tool, and duration when
 reporting it.
 
 For feedback, `includeDiagnostics` defaults to false. The first call always

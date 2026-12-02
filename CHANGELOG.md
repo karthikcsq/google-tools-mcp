@@ -22,18 +22,27 @@ into one release.
 
 PR [#224](https://github.com/karthikcsq/google-tools-mcp/pull/224) by [@ElliotDrel](https://github.com/ElliotDrel), with Codex implementation.
 
-### Breaking changes and migration from 3.x
+### Breaking changes and migration from 3.4.6
 
-- On HTTP and stdio, pass the latest `readHandle` to guarded Sheets edits and Drive deletions. Read the target ranges with `readSpreadsheet` before writing values, use `getSpreadsheetInfo` for structure, and use `readCellFormat` for formatting or column widths. Deleting sheets or columns requires both structure and value handles. Read Drive metadata with `getFileInfo` before `deleteFile`. Use the successor handle after a write, or read again after expiry, a conflict, or a server restart. Row appends remain exempt. See the [operation-by-operation guide](docs/http-mode.md#the-readhandle-contract-on-http).
+Version 3.4.6 was the last Git tag and npm `latest` before this release. The handle changes recorded under 3.4.7 and 3.4.8 first ship in 4.0.0.
+
+- **Guarded writes.** Modern HTTP and stdio calls require explicit read handles. Older handshakes retain the session-tracker fallback. Pass the successor after each edit, or reread after expiry, conflict, or restart. For Drive deletion, call `getFileInfo` first.
+- **Sheets values.** Capture up to 32 bounded ranges with `readSpreadsheet`. Whole rows, whole columns, and named ranges grant no write authority. `writeSpreadsheet`, `batchWrite`, and `clearRange` must stay inside captured cells. For writes, `values` determines the output rectangle. Batch rectangles cannot overlap. Unqualified A1 targets the first visible tab. A Drive version change alone permits the operation if every captured range still matches.
+- **Sheets structure.** Read `getSpreadsheetInfo` before `createTable`, `renameSheet`, `freezeRowsAndColumns`, `groupRows`, `ungroupAllRows`, `updateTableRange`, `deleteChart`, or `deleteTable` with data preserved. Deleting table data needs a bounded value handle. Deleting sheets or columns needs both structure and value handles.
+- **Sheets formatting.** Read `readCellFormat` before `formatCells`, `setDropdownValidation`, `copyFormatting`, `setColumnWidths`, or `autoResizeColumns`. Structure and formatting edits still check Drive version. Both `appendRows` and `appendTableRows` remain exempt from read handles. See the [operation guide](docs/http-mode.md#the-readhandle-contract-on-http).
+- **Client launch and setup.** Unknown commands or options print help and exit 1, so remove stray launch arguments. Setup selects unattended mode with piped stdin, setup configuration arguments, or `GOOGLE_MCP_NON_INTERACTIVE=1`. Select Codex explicitly to register it. `setup --reauth` requires a TTY and otherwise exits 1.
+- **Health checks.** `status` reports transport and shared-service state. Stdio reports `not-applicable`, and `status --json` can report healthy without checking OAuth. Use `doctor` for credentials. It exits 1 for a major-version update or a missing client selected in the setup manifest.
+- **HTTP files.** Use stdio for `uploadFile` and for `insertImage` with `localImagePath`. Over HTTP, pass `imageUrl` to insert an image.
+- **Diagnostics.** Google failures report HTTP status, category (such as `RATE_LIMITED`), and allowlisted detail. Missing authorization fails immediately; run consent separately. Tool-failure logs record fixed reason codes. Plain logs use static labels, request-scoped stderr suppresses info/debug messages, and diagnostics are redacted. `troubleshoot` reads structured logs only.
 - For Docs file-based edits over HTTP, use the editable file associated with the read handle. Stdio also supports explicit local drafts. Markdown now folds ordinary line breaks into spaces. Use two trailing spaces, a backslash, or `<br>` for a soft return.
 - Gmail drafts and sends with `threadId` now quote the original only when you set `quoteThread: true`.
-- Existing 3.x installations can keep Node 20 or later, their transport, and their environment settings. Stdio remains the default and shared HTTP uses stateless `POST /mcp`. Use a client supporting MCP `2026-07-28`. For manual Codex stdio registration, set `CODEX_MCP_PROTOCOL_VERSION=2026-07-28`. Existing tool names carry forward, including opt-in snake_case aliases via `GOOGLE_MCP_ENABLE_LEGACY_ALIASES=true`.
-- Existing profiles and grants carry forward. For unattended setup, specify the client and transport. Run `google-tools-mcp auth` in a terminal when consent is required. Remote hosts can use `auth start` and `auth complete`. Contacts requires the People API and additional consent. See the [setup runbook](docs/agent-setup.md).
+- As in 3.4.6, installations use Node 20 or later, their transport, and their environment settings. Stdio remains the default and shared HTTP uses stateless `POST /mcp`. Use a client supporting MCP `2026-07-28`. For manual Codex stdio registration, set `CODEX_MCP_PROTOCOL_VERSION=2026-07-28`. Existing tool names carry forward, including opt-in snake_case aliases via `GOOGLE_MCP_ENABLE_LEGACY_ALIASES=true`.
+- Existing profiles and grants carry forward. For unattended setup, specify the client and transport. Run `google-tools-mcp auth` in a terminal when consent is required. Remote hosts can use `auth start` and `auth complete`. Contacts consent requires the People API and `GOOGLE_MCP_CONTACTS=1`, set by `setup --service contacts`. See the [setup runbook](docs/agent-setup.md).
 
 ### Added
 
 - Search and list Google Contacts, find text in Docs, preview Gmail filters against existing messages, and count Gmail matches without fetching message bodies.
-- Configure clients unattended, inspect profile health with `doctor`, and update the active installation with `update`.
+- Configure clients unattended and update the active installation with `update`.
 
 ## [4.0.0-rc.20] - 2026-12-01
 
@@ -51,7 +60,7 @@ PR [#222](https://github.com/karthikcsq/google-tools-mcp/pull/222) by
 
 ## [4.0.0-rc.18] - 2026-12-01
 
-PR [#220](https://github.com/karthikcsq/google-tools-mcp/pull/220) by [@ElliotDrel](https://github.com/ElliotDrel), with Claude implementation.
+PR [#220](https://github.com/karthikcsq/google-tools-mcp/pull/220) by [@ElliotDrel](https://github.com/ElliotDrel), with Claude and Codex contributions.
 
 - Honor `writeLocalFile: false` on SDK v2 Markdown reads and diffs. They return a read handle for guarded edits without creating an editable file or suggesting a file-based push ([#219](https://github.com/karthikcsq/google-tools-mcp/issues/219)).
 
