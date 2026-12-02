@@ -186,6 +186,7 @@ export async function buildBulletNestingRequests({ docs, documentId, tabId, star
 export function register(server) {
     server.addTool({
         name: 'applyParagraphStyle',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
         description: 'Applies paragraph-level formatting (alignment, spacing, heading styles) to paragraphs identified by a character range or by searching for text. Use namedStyleType to set heading levels (HEADING_1 through HEADING_6). ' +
             'Pass bulletNestingLevel (0-8) to set a paragraph\'s list depth explicitly — the target must resolve to whole paragraphs; the bullet style is inferred from the existing list, or set it with bulletPreset for paragraphs that are not yet list items.',
         parameters: ApplyParagraphStyleToolParameters.extend({

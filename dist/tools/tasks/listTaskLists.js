@@ -5,6 +5,7 @@ import { getTasksClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'listTaskLists',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description: 'Lists all Google Task lists for the authenticated user. Returns the id and title of each list.',
         parameters: z.object({}),
         execute: async (_args, { log }) => {

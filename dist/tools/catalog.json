@@ -2,7 +2,11 @@
   "files": [
     {
       "name": "listDriveFiles",
-      "description": "Lists files in your Drive, optionally filtered by type (document, spreadsheet, presentation, form, pdf), name/content query, or modification date.",
+      "description": "Browse Drive across folders with optional type, query, and date filters. Use listFolderContents for one folder.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -50,7 +54,11 @@
     },
     {
       "name": "searchDocuments",
-      "description": "Searches for documents by name, content, or both. Finds Google Docs, Word (.docx), and PDF files. Use listDocuments for browsing and this tool for targeted queries.",
+      "description": "Find Google Docs, Word files, and PDFs by name or content. Use searchFileContents for matching snippets.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -100,7 +108,11 @@
     },
     {
       "name": "getFileInfo",
-      "description": "Gets metadata about any Drive file (document, spreadsheet, PDF, etc.) including its name, type, owner, sharing status, and modification history.",
+      "description": "Inspect Drive file metadata and sharing details. Use readDriveFile for content or getFilePath for its folder path.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -118,6 +130,12 @@
     {
       "name": "createFolder",
       "description": "Creates a new folder in Google Drive. Optionally places it inside an existing parent folder.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -139,7 +157,11 @@
     },
     {
       "name": "listFolderContents",
-      "description": "Lists files and subfolders within a Drive folder. Use folderId='root' to browse the top-level of the Drive. With depth omitted or 1, returns a single {folders, files, truncated, truncationReason?} page capped by maxResults; truncated reports when Drive has more pages. With depth 2 through 10 or 'all', returns a flat breadth-first {entries, count, truncated, truncationReason?, unreadable, apiCalls} tree; each entry has path and parentIds. A node is listed once, using its first-discovered BFS path, while parentIds preserves multiple discovered parent edges. Shortcuts include shortcutDetails.targetId but are never expanded. Recursive calls cap output with maxItems (default 500, maximum 5000), report every truncation, and use maxResults only for the single depth-1 page. Use getFilePath for the inverse, upward path lookup.",
+      "description": "Browse the children of one Drive folder. Use listDriveFiles to search across folders. Use folderId='root' to browse the top-level of the Drive. With depth omitted or 1, returns a single {folders, files, truncated, truncationReason?} page capped by maxResults; truncated reports when Drive has more pages. With depth 2 through 10 or 'all', returns a flat breadth-first {entries, count, truncated, truncationReason?, unreadable, apiCalls} tree; each entry has path and parentIds. A node is listed once, using its first-discovered BFS path, while parentIds preserves multiple discovered parent edges. Shortcuts include shortcutDetails.targetId but are never expanded. Recursive calls cap output with maxItems (default 500, maximum 5000), report every truncation, and use maxResults only for the single depth-1 page. Use getFilePath for the inverse, upward path lookup.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -194,7 +216,11 @@
     },
     {
       "name": "getFolderInfo",
-      "description": "Gets metadata about a Drive folder including its name, owner, sharing status, and parent folder.",
+      "description": "Gets metadata about a Drive folder including its name, owner, sharing status, and parent folder. Use listFolderContents for the items inside or getFileInfo for general file metadata.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -212,6 +238,12 @@
     {
       "name": "moveFile",
       "description": "Moves a file or folder to a different Drive folder. By default adds the new parent while keeping existing parents; set removeFromAllParents=true for a true move.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -239,6 +271,12 @@
     {
       "name": "copyFile",
       "description": "Creates a copy of a file or document in Google Drive. Returns the new copy's ID and URL.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -269,6 +307,12 @@
     {
       "name": "renameFile",
       "description": "Renames a file or folder in Google Drive. Returns the updated file info.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -292,6 +336,12 @@
     {
       "name": "deleteFile",
       "description": "Moves a file or folder to the trash, or permanently deletes it. Set permanent=true for irreversible deletion.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -318,6 +368,12 @@
     {
       "name": "createDocument",
       "description": "Creates a new empty Google Document. Optionally places it in a specific folder and adds initial text content.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -353,6 +409,12 @@
     {
       "name": "createDocumentFromTemplate",
       "description": "Creates a new document by copying an existing template and optionally replacing placeholder text. Provide key-value pairs in the replacements parameter to substitute template variables.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -389,7 +451,11 @@
     },
     {
       "name": "listSharedDrives",
-      "description": "Lists all Shared Drives (Team Drives) the user has access to. Use the returned drive ID with listFolderContents to browse its contents.",
+      "description": "Lists all Shared Drives (Team Drives) the user has access to. Use listSharedWithMe for individually shared items. Use the returned drive ID with listFolderContents to browse its contents.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -410,7 +476,11 @@
     },
     {
       "name": "listSharedWithMe",
-      "description": "Lists files and folders that have been shared with the user (\"Shared with me\"). Returns items shared by others that are not in the user's own Drive. Use folder IDs with listFolderContents to navigate into shared folders.",
+      "description": "Lists files and folders that have been shared with the user (\"Shared with me\"). Use listSharedDrives for shared drives themselves. Returns items shared by others that are not in the user's own Drive. Use folder IDs with listFolderContents to navigate into shared folders.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -449,7 +519,13 @@
     },
     {
       "name": "downloadFile",
-      "description": "Downloads a file from Google Drive to the local filesystem. For Google Workspace files (Docs, Sheets, Slides, Drawings), specify an export format (e.g. pdf, docx, md, xlsx, csv, pptx). For regular files (images, PDFs, etc.), downloads the original file directly.",
+      "description": "Save a Drive file or Workspace export to disk. Use readDriveFile to return its content inline. For Google Workspace files (Docs, Sheets, Slides, Drawings), specify an export format (e.g. pdf, docx, md, xlsx, csv, pptx). For regular files (images, PDFs, etc.), downloads the original file directly.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -494,7 +570,11 @@
     },
     {
       "name": "getFilePath",
-      "description": "Returns the full folder path of a Drive file from root to the file itself (e.g. \"My Drive/Projects/Docs/report.pdf\"). Walks up the parent chain to reconstruct the complete path.",
+      "description": "Trace a Drive item through its parent folders. Use getFileInfo for file metadata.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -512,6 +592,12 @@
     {
       "name": "uploadFile",
       "description": "Uploads a local file from the filesystem to Google Drive. Auto-detects MIME type from file extension. Returns the uploaded file's Drive ID and URL.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -541,6 +627,10 @@
     {
       "name": "listPermissions",
       "description": "Lists all sharing permissions on a Drive file or folder. Shows who the file is shared with (users, groups, domains, anyone) along with their roles (reader, commenter, writer, owner, etc.). Use addPermission/updatePermission/removePermission to change sharing.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -558,6 +648,12 @@
     {
       "name": "addPermission",
       "description": "Shares a Drive file or folder by adding a new sharing permission. Supports sharing with a user, group, entire domain, or anyone with the link. Use listPermissions to see existing shares, updatePermission to change a role, or removePermission to revoke access.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -624,6 +720,12 @@
     {
       "name": "removePermission",
       "description": "Revokes a specific sharing permission from a Drive file or folder. Use listPermissions first to get the permissionId you want to remove.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -646,6 +748,12 @@
     {
       "name": "updatePermission",
       "description": "Changes the role (access level) of an existing sharing permission. Use listPermissions first to get the permissionId.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -686,6 +794,10 @@
     {
       "name": "listRevisions",
       "description": "Lists all saved versions (revision history) of a Drive file such as a Google Doc, Sheet, or Slide. Returns each revision's ID, modifier, timestamp, and whether it is kept forever.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -703,6 +815,10 @@
     {
       "name": "getRevision",
       "description": "Gets details about a specific revision of a Drive file, including who made it, when, and an optional temporary download link to retrieve the content at that point in time.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -730,6 +846,12 @@
     {
       "name": "updateRevision",
       "description": "Updates metadata for a specific revision of a Drive file. Use this to pin a revision so it is kept forever (never auto-deleted by Drive), or to control publishing settings for Google Docs/Slides.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -763,7 +885,11 @@
     },
     {
       "name": "readFile",
-      "description": "Read the full text content of a .docx or .pdf file from Google Drive by file ID. Use this for Word documents and PDFs that cannot be read with readDocument.",
+      "description": "Extract text from a known Word or PDF file in Drive. Use readDriveFile when the file type is unknown.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -780,7 +906,11 @@
     },
     {
       "name": "searchFileContents",
-      "description": "Search Google Drive for files whose content or name matches a query. For .docx and .pdf files, extracts and returns matching text snippets. Use this to find information inside Office documents and PDFs.",
+      "description": "Find matching files with text snippets from Word files and PDFs. Use searchDocuments for document discovery.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -806,7 +936,11 @@
     },
     {
       "name": "readDriveFile",
-      "description": "Unified read tool: accepts any Google Drive file ID, auto-detects the file type (Google Doc, Sheet, Word .docx, PDF), and routes to the appropriate reader. Returns content along with metadata about available capabilities. Use this when you have a file ID but don't know the file type, or when readDocument fails with a 400 error.",
+      "description": "Read content by Drive ID when the file type is unknown. Use getFileInfo for metadata or downloadFile to save a copy.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -844,7 +978,11 @@
   "documents": [
     {
       "name": "readDocument",
-      "description": "Reads the content of a Google Document. Returns markdown by default (formatted content suitable for editing and re-uploading with replaceDocumentWithMarkdown) and saves it to a local working-copy file (path included in the response). PREFERRED EDITING WORKFLOW for large edits: (1) readDocument to get the local file path, (2) edit that file locally, (3) call replaceDocumentWithMarkdown with filePath pointing to it. This avoids inline content truncation and gives you a reviewable working copy before pushing changes. If the document contains content markdown cannot represent (images, footnotes), a warning is appended listing what replaceDocumentWithMarkdown would permanently remove — prefer modifyText or appendMarkdown for those documents. Use format='text' for plain text, or format='index' to get a compact structural map (headings, list items and nesting, tables with per-cell indices) with the exact startIndex/endIndex every index-addressed tool needs. format='index' is the cheap way to find indices: it fetches a narrow field mask instead of the whole document, so it stays affordable even for tabbed documents. format='json' returns the raw, unpruned API structure and is only for callers that genuinely need suggestions or style provenance. Set diffFromLastRead=true (markdown only) to get a unified diff from your previous read in this session instead of the full content.",
+      "description": "Read a Google Doc as content or a structural index. Use findText for exact matches or listHeadings for the outline. Returns markdown by default (formatted content suitable for editing and re-uploading with replaceDocumentWithMarkdown) and saves it to a local working-copy file (path included in the response). PREFERRED EDITING WORKFLOW for large edits: (1) readDocument to get the local file path, (2) edit that file locally, (3) call replaceDocumentWithMarkdown with filePath pointing to it. This avoids inline content truncation and gives you a reviewable working copy before pushing changes. If the document contains content markdown cannot represent (images, footnotes), a warning is appended listing what replaceDocumentWithMarkdown would permanently remove — prefer modifyText or appendMarkdown for those documents. Use format='text' for plain text, or format='index' to get a compact structural map (headings, list items and nesting, tables with per-cell indices) with the exact startIndex/endIndex every index-addressed tool needs. format='index' is the cheap way to find indices: it fetches a narrow field mask instead of the whole document, so it stays affordable even for tabbed documents. format='json' returns the raw, unpruned API structure and is only for callers that genuinely need suggestions or style provenance. Set diffFromLastRead=true (markdown only) to get a unified diff from your previous read in this session instead of the full content.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -916,6 +1054,10 @@
     {
       "name": "listTabs",
       "description": "Lists all tabs in a document with their IDs and hierarchy. Use the returned tab IDs with other tools' tabId parameter to target a specific tab.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -938,6 +1080,12 @@
     {
       "name": "renameTab",
       "description": "Renames a tab in a Google Docs document. Use listDocumentTabs to get tab IDs first.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -970,6 +1118,12 @@
     {
       "name": "addTab",
       "description": "Adds a new tab to a Google Docs document. Optionally set the tab title, position, parent tab (for nesting), and icon emoji. Returns the new tab's ID and properties.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -1008,7 +1162,13 @@
     },
     {
       "name": "appendText",
-      "description": "Appends plain text to the end of a document. For formatted content, use appendMarkdown instead. To edit existing content, use modifyText (single-location) or replaceDocumentWithMarkdown (section/full rewrite). Appended text carries the document's default text color explicitly, when the document defines one.",
+      "description": "Append plain text to the end of a Google Doc. Use appendMarkdown for formatted content. To edit existing content, use modifyText for one location or replaceDocumentWithMarkdown for the whole body. Appended text carries the document's default text color explicitly, when the document defines one.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -1047,6 +1207,12 @@
     {
       "name": "deleteRange",
       "description": "Deletes content within a character range [startIndex, endIndex) from a document. Use readDocument with format='index' to determine index positions — it returns a compact structural map with the exact start/end of every element. If the document changed after you read it, this call is refused unless the change landed strictly after the end of the range: explicit indices carry no anchor to re-resolve, so an edit before them silently moves the content they addressed. The refusal names what changed and where.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -1085,7 +1251,13 @@
     },
     {
       "name": "modifyText",
-      "description": "Best for small, targeted, single-location changes within a line or paragraph. Can insert text at a position, replace a range or found text, delete text (replace with empty string \"\"), apply text styling (bold, italic, etc.), apply paragraph styling (alignment, headings, spacing, list bullets via paragraphStyle.bulletPreset, etc.), or any combination. Use readDocument with format='index' to determine indices — it returns a compact structural map (headings, list items, tables with per-cell indices) instead of the full raw document. Supports \\n for line breaks and \\t for tabs in replacement text. When using textToFind, if multiple matches exist the tool returns all instances with context so you can specify matchInstance. textToFind tolerates markdown list markers copied from readDocument(format='markdown'), because Google Docs stores bullets outside text runs. For MULTIPLE edits in the same document, use batchModifyText instead: it applies them in one atomic batchUpdate against a single snapshot, so you do not have to recompute indices between edits and a collaborator cannot land halfway through. This tool is TEXT-ONLY: a multi-line replacement is inserted as one blob with a single paragraph style, so markdown syntax (e.g. a literal \"- \" or \"1. \" prefix) stays literal and is never parsed into a real list. paragraphStyle.bulletPreset is the one structural exception: it applies a REAL top-level bullet/number (createParagraphBullets) to every paragraph the target range covers — useful for a single inserted line that must match a bulleted/numbered section elsewhere in the document — but it is still one flat preset over the whole range, with no per-line nesting control; for that, or for richer multi-line structure, use replaceRangeWithMarkdown. For multi-line, list, or section-level content at a range, use replaceRangeWithMarkdown; to rewrite a whole document, use replaceDocumentWithMarkdown. To add content to the end of a doc, use appendMarkdown or appendText. Newly inserted text carries the document's default text color explicitly, when the document defines one. Google Docs also gives inserted text the CHARACTER formatting of the run around it, so replacing an italic placeholder with a long section makes that whole section italic: pass clearStyle:true to insert as plain body text instead. When you do not, the result names any non-default formatting the new text inherited. If the document changed after you read it, a textToFind target is re-resolved against the current document and proceeds when the change did not touch it; an explicit startIndex/endIndex or insertionIndex is refused unless the change landed strictly after the range, because explicit indices have no anchor to re-resolve and an edit before them moves the content they addressed. Prefer textToFind when a document has other editors.",
+      "description": "Edit or style text at one location in a Google Doc. Use batchModifyText for scattered edits. Can insert text at a position, replace a range or found text, delete text (replace with empty string \"\"), apply text styling (bold, italic, etc.), apply paragraph styling (alignment, headings, spacing, list bullets via paragraphStyle.bulletPreset, etc.), or any combination. Use readDocument with format='index' to determine indices — it returns a compact structural map (headings, list items, tables with per-cell indices) instead of the full raw document. Supports \\n for line breaks and \\t for tabs in replacement text. When using textToFind, if multiple matches exist the tool returns all instances with context so you can specify matchInstance. textToFind tolerates markdown list markers copied from readDocument(format='markdown'), because Google Docs stores bullets outside text runs. For MULTIPLE edits in the same document, use batchModifyText instead: it applies them in one atomic batchUpdate against a single snapshot, so you do not have to recompute indices between edits and a collaborator cannot land halfway through. This tool is TEXT-ONLY: a multi-line replacement is inserted as one blob with a single paragraph style, so markdown syntax (e.g. a literal \"- \" or \"1. \" prefix) stays literal and is never parsed into a real list. paragraphStyle.bulletPreset is the one structural exception: it applies a REAL top-level bullet/number (createParagraphBullets) to every paragraph the target range covers — useful for a single inserted line that must match a bulleted/numbered section elsewhere in the document — but it is still one flat preset over the whole range, with no per-line nesting control; for that, or for richer multi-line structure, use replaceRangeWithMarkdown. For multi-line, list, or section-level content at a range, use replaceRangeWithMarkdown; to rewrite a whole document, use replaceDocumentWithMarkdown. To add content to the end of a doc, use appendMarkdown or appendText. Newly inserted text carries the document's default text color explicitly, when the document defines one. Google Docs also gives inserted text the CHARACTER formatting of the run around it, so replacing an italic placeholder with a long section makes that whole section italic: pass clearStyle:true to insert as plain body text instead. When you do not, the result names any non-default formatting the new text inherited. If the document changed after you read it, a textToFind target is re-resolved against the current document and proceeds when the change did not touch it; an explicit startIndex/endIndex or insertionIndex is refused unless the change landed strictly after the range, because explicit indices have no anchor to re-resolve and an edit before them moves the content they addressed. Prefer textToFind when a document has other editors.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -1305,7 +1477,13 @@
     },
     {
       "name": "batchModifyText",
-      "description": "Best for MANY small, scattered text edits in one document — the multi-location form of modifyText. Applies up to 200 operations (replace a range or found text, insert at an index, delete, apply text or paragraph styling) in ONE atomic batchUpdate. Every target is resolved against one document snapshot and applied highest-index-first, so the indices you read stay valid for all of them and you do not have to recompute offsets between edits. All-or-nothing: if one operation is invalid, none are applied, and the whole batch is guarded by a single revision check, so a concurrent edit is reported as a conflict rather than written against shifted indices. If the document changed after you read it, every operation is classified against that change: textToFind operations are re-resolved against the current document and proceed when the change did not touch them, while explicit index operations are refused unless the change landed strictly after their range. Any operation that is refused refuses the whole batch, naming what changed and where. Operations whose resolved ranges overlap are rejected up front, naming both. Pass dryRun to get the proposed-vs-current unified diff, an explicit deletion summary, and a per-operation breakdown without writing; a real call returns the same diff for what it applied. This tool is TEXT-ONLY, like modifyText: a multi-line replacement is inserted as one blob with a single paragraph style, so markdown syntax stays literal and list nesting is flattened. For structured content (lists, headings, tables) at a range use replaceRangeWithMarkdown; to rewrite a whole document use replaceDocumentWithMarkdown — but prefer this tool over that one for local edits, because a full-body rewrite orphans comment anchors and regenerates every headingId. Use readDocument with format='index' for indices, or listHeadings for the outline. Newly inserted text carries the document's default text color explicitly, when the document defines one.",
+      "description": "Apply multiple targeted text edits to one Google Doc. Use modifyText for one location or modifyMessage for Gmail labels. Applies up to 200 operations (replace a range or found text, insert at an index, delete, apply text or paragraph styling) in ONE atomic batchUpdate. Every target is resolved against one document snapshot and applied highest-index-first, so the indices you read stay valid for all of them and you do not have to recompute offsets between edits. All-or-nothing: if one operation is invalid, none are applied, and the whole batch is guarded by a single revision check, so a concurrent edit is reported as a conflict rather than written against shifted indices. If the document changed after you read it, every operation is classified against that change: textToFind operations are re-resolved against the current document and proceed when the change did not touch them, while explicit index operations are refused unless the change landed strictly after their range. Any operation that is refused refuses the whole batch, naming what changed and where. Operations whose resolved ranges overlap are rejected up front, naming both. Pass dryRun to get the proposed-vs-current unified diff, an explicit deletion summary, and a per-operation breakdown without writing; a real call returns the same diff for what it applied. This tool is TEXT-ONLY, like modifyText: a multi-line replacement is inserted as one blob with a single paragraph style, so markdown syntax stays literal and list nesting is flattened. For structured content (lists, headings, tables) at a range use replaceRangeWithMarkdown; to rewrite a whole document use replaceDocumentWithMarkdown — but prefer this tool over that one for local edits, because a full-body rewrite orphans comment anchors and regenerates every headingId. Use readDocument with format='index' for indices, or listHeadings for the outline. Newly inserted text carries the document's default text color explicitly, when the document defines one.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -1520,7 +1698,13 @@
     },
     {
       "name": "findAndReplace",
-      "description": "Replaces all occurrences of a text string throughout the document (or a specific tab). Returns the number of replacements made. Use an empty replaceText to delete all matches. This only changes VISIBLE text — it cannot change a hyperlink target. Renaming a mismatched link (e.g. readDocument flagged a LINK MISMATCH) with findAndReplace reports success but leaves the wrong URL/mailto in place; use modifyText with style.linkUrl on that range instead.",
+      "description": "Replace matching text throughout a Google Doc or tab. Use modifyText to target one occurrence. Returns the number of replacements made. Use an empty replaceText to delete all matches. This only changes VISIBLE text — it cannot change a hyperlink target. Renaming a mismatched link (e.g. readDocument flagged a LINK MISMATCH) with findAndReplace reports success but leaves the wrong URL/mailto in place; use modifyText with style.linkUrl on that range instead.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -1560,7 +1744,13 @@
     },
     {
       "name": "replaceRangeWithMarkdown",
-      "description": "Best for rewriting ONE section of a document with real structure. Replaces a caller-chosen range with content parsed from markdown, building true headings, nested bullet/numbered lists, tables, links, and the rich markdown HTML extensions — everything replaceDocumentWithMarkdown builds, scoped to a range. Address the range three ways: explicit {startIndex,endIndex} from readDocument with format='index'; {afterHeading} (or {headingId}) to replace everything under a heading, up to the next heading of the same or shallower level; or {textToFind}. Set startIndex == endIndex to INSERT markdown at an index without deleting anything. Use this instead of modifyText whenever the replacement is multi-line or contains lists — modifyText is text-only and flattens list nesting. Use replaceDocumentWithMarkdown when you are rewriting the whole body, and appendMarkdown to add to the end. Content outside the range is left untouched, including images, horizontal rules, and other sections; only content inside the range is checked for markdown fidelity, and by default a range holding an image or footnote is refused rather than silently flattened (onFidelityLoss). Pass dryRun to see the resolved range and what would be lost without writing. The write is guarded by the revision the read saw. If the document changed since you read it, an afterHeading/headingId or textToFind target is re-resolved against the current document and proceeds when the change did not touch the section; an explicit startIndex/endIndex is refused unless the change landed strictly after the range, since explicit indices have no anchor to re-resolve. Refusals name what changed and where.",
+      "description": "Rewrite one selected range or section from Markdown. Use replaceDocumentWithMarkdown for the entire body. Replaces a caller-chosen range with content parsed from markdown, building true headings, nested bullet/numbered lists, tables, links, and the rich markdown HTML extensions — everything replaceDocumentWithMarkdown builds, scoped to a range. Address the range three ways: explicit {startIndex,endIndex} from readDocument with format='index'; {afterHeading} (or {headingId}) to replace everything under a heading, up to the next heading of the same or shallower level; or {textToFind}. Set startIndex == endIndex to INSERT markdown at an index without deleting anything. Use this instead of modifyText whenever the replacement is multi-line or contains lists — modifyText is text-only and flattens list nesting. Use replaceDocumentWithMarkdown when you are rewriting the whole body, and appendMarkdown to add to the end. Content outside the range is left untouched, including images, horizontal rules, and other sections; only content inside the range is checked for markdown fidelity, and by default a range holding an image or footnote is refused rather than silently flattened (onFidelityLoss). Pass dryRun to see the resolved range and what would be lost without writing. The write is guarded by the revision the read saw. If the document changed since you read it, an afterHeading/headingId or textToFind target is re-resolved against the current document and proceeds when the change did not touch the section; an explicit startIndex/endIndex is refused unless the change landed strictly after the range, since explicit indices have no anchor to re-resolve. Refusals name what changed and where.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -1692,7 +1882,11 @@
     },
     {
       "name": "listHeadings",
-      "description": "Lists a document's headings — text, headingId, level, and start index — using a narrow field mask, so the response is proportional to the number of headings rather than to the size of the document. Use this to see a document's outline, to pick a section to edit (the start index feeds modifyText, deleteRange, and replaceRangeWithMarkdown; the headingId feeds replaceRangeWithMarkdown's headingId target), and to look up the heading ids that in-document links point at. TITLE counts as level 1 and SUBTITLE as level 2, matching the markdown export. headingId is null when Google Docs has not assigned one yet — it only assigns an id once a heading has been used as a link target — and this tool never invents one, because a made-up id would not resolve. Headings inside table cells are excluded: they are not part of the document outline. For full element-level addressing (list items, tables, per-cell indices) use readDocument with format='index'; for the document text use format='markdown'. This is a structure read only: it does not return document content and does not authorize a subsequent edit — call readDocument for that.",
+      "description": "Get just the heading text, IDs, levels, and edit indices. Use readDocument for a broader structural map. TITLE counts as level 1 and SUBTITLE as level 2, matching the markdown export. headingId is null when Google Docs has not assigned one yet — it only assigns an id once a heading has been used as a link target — and this tool never invents one, because a made-up id would not resolve. Headings inside table cells are excluded: they are not part of the document outline. For full element-level addressing (list items, tables, per-cell indices) use readDocument with format='index'; for the document text use format='markdown'. This is a structure read only: it does not return document content and does not authorize a subsequent edit — call readDocument for that.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -1720,7 +1914,11 @@
     },
     {
       "name": "findText",
-      "description": "Read-only exact text search. Returns bounded UTF-16 Docs indices and context; use readDocument format=index for wider structure.",
+      "description": "Locate exact text and its edit indices in a Google Doc. Use readDocument with format=index for surrounding structure.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -1752,7 +1950,13 @@
     },
     {
       "name": "insertTable",
-      "description": "Inserts an empty table with the specified number of rows and columns at a character index in the document.",
+      "description": "Insert an empty table into a Google Doc. Use insertTableWithData to populate it during insertion.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -1798,7 +2002,13 @@
     },
     {
       "name": "insertTableWithData",
-      "description": "Inserts a table pre-populated with data at a specific index in the document. All cell content is inserted in a single operation. Optionally bolds the first row as a header. Ragged rows are padded with empty cells to match the widest row.",
+      "description": "Insert a Google Docs table populated with cell values. Use insertTable for an empty table. All cell content is inserted in a single operation. Optionally bolds the first row as a header. Ragged rows are padded with empty cells to match the widest row.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -1848,6 +2058,12 @@
     {
       "name": "insertPageBreak",
       "description": "Inserts a page break at a character index in the document.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -1880,6 +2096,12 @@
     {
       "name": "insertImage",
       "description": "Inserts an inline image into a Google Document. Provide either a publicly accessible URL or a local file path. Local files are automatically uploaded to Google Drive before insertion.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -1931,6 +2153,12 @@
     {
       "name": "applyParagraphStyle",
       "description": "Applies paragraph-level formatting (alignment, spacing, heading styles) to paragraphs identified by a character range or by searching for text. Use namedStyleType to set heading levels (HEADING_1 through HEADING_6). Pass bulletNestingLevel (0-8) to set a paragraph's list depth explicitly — the target must resolve to whole paragraphs; the bullet style is inferred from the existing list, or set it with bulletPreset for paragraphs that are not yet list items.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2098,6 +2326,10 @@
     {
       "name": "getFormatting",
       "description": "Returns the text styling (bold, italic, font, colors, etc.) and paragraph styling (alignment, headings, spacing, indentation) for a specific range or found text in a Google Doc. Returns per-run text styles and per-paragraph styles, so mixed formatting (e.g. bold + italic spans) is fully represented.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2165,6 +2397,10 @@
     {
       "name": "listComments",
       "description": "Lists comments in a document with accurate reply metadata, resolved status, and quoted text. Supports incremental polling (updatedAfter), pagination (maxResults/pageToken), and an unansweredOnly filter. Returns data needed to call getComment, replyToComment, resolveComment, updateComment, or deleteComment. Comment/reply/quoted text over 2,000 characters is truncated with a \"…[truncated]\" marker.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2214,6 +2450,10 @@
     {
       "name": "getComment",
       "description": "Gets a specific comment and its full reply thread. Use listComments first to find the comment ID.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2236,6 +2476,12 @@
     {
       "name": "addComment",
       "description": "Adds a comment to the document at the specified text range. Use listComments to retrieve the comment ID after creation. Note: programmatically created comments appear in the comments panel but may not show as anchored highlights in the document UI.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2273,6 +2519,12 @@
     {
       "name": "replyToComment",
       "description": "Adds a reply to an existing comment thread. Use listComments or getComment to find the comment ID.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2301,6 +2553,12 @@
     {
       "name": "resolveComment",
       "description": "Marks a comment as resolved by posting a reply with the resolve action (the only Drive API mechanism that actually flips resolved status — `comments.update` cannot write it). Verifies the result and throws if the comment is still unresolved afterward.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2327,6 +2585,12 @@
     {
       "name": "deleteComment",
       "description": "Permanently deletes a comment and all its replies from the document.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2349,6 +2613,12 @@
     {
       "name": "updateComment",
       "description": "Edits a top-level comment's text in place, preserving its ID and creation time (unlike delete + recreate). Note: comment.resolved is a read-only field and cannot be changed here — use resolveComment.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2376,7 +2646,13 @@
     },
     {
       "name": "replaceDocumentWithMarkdown",
-      "description": "Best for rewriting entire sections or full documents. Replaces the entire document body with content parsed from markdown. Supports headings, bold, italic, strikethrough, links, tables, bullet/numbered lists, and rich markdown HTML extensions for underline, color, highlight, font, alignment, and blockquotes. Does not support markdown images or raw HTML outside those listed extensions; unsupported content is omitted and reported as warnings in the result. Use insertImage for images. Use readDocument with format='markdown' first to get the current content, edit it, then call this tool to apply changes. PREFERRED WORKFLOW for large edits: readDocument saves the content to a local working-copy file and returns its path — edit that file, then pass it here as filePath instead of inline markdown, to avoid truncation and get a reviewable diff before pushing. DESTRUCTIVE METADATA WARNING: this rebuilds the whole body, which Google Docs treats as new content, so unresolved comments anchored in the replaced text lose their anchors and every headingId is regenerated, breaking in-document links that pointed at headings. Both are enumerated before the delete and reported (onCollateral='block' refuses instead of warning), and the response carries the post-write heading map so links can be repointed. Pass dryRun to see the proposed-vs-current unified diff and the full collateral list without writing anything. For several small scattered edits, use batchModifyText — it edits in place in one atomic batch and costs no comment anchors or heading ids. To rewrite ONE section instead of the whole body — keeping images, rules, and every other section untouched — use replaceRangeWithMarkdown, which builds the same structure inside a caller-chosen range. For small single-location edits (one line or paragraph), use modifyText instead. To add content without rewriting, use appendMarkdown. Inserted text carries the document's default text color explicitly, when the document defines one.",
+      "description": "Rewrite the entire document body from Markdown. Use replaceRangeWithMarkdown for one section or appendMarkdown to extend the document. Supports headings, bold, italic, strikethrough, links, tables, bullet/numbered lists, and rich markdown HTML extensions for underline, color, highlight, font, alignment, and blockquotes. Does not support markdown images or raw HTML outside those listed extensions; unsupported content is omitted and reported as warnings in the result. Use insertImage for images. Use readDocument with format='markdown' first to get the current content, edit it, then call this tool to apply changes. PREFERRED WORKFLOW for large edits: readDocument saves the content to a local working-copy file and returns its path — edit that file, then pass it here as filePath instead of inline markdown, to avoid truncation and get a reviewable diff before pushing. DESTRUCTIVE METADATA WARNING: this rebuilds the whole body, which Google Docs treats as new content, so unresolved comments anchored in the replaced text lose their anchors and every headingId is regenerated, breaking in-document links that pointed at headings. Both are enumerated before the delete and reported (onCollateral='block' refuses instead of warning), and the response carries the post-write heading map so links can be repointed. Pass dryRun to see the proposed-vs-current unified diff and the full collateral list without writing anything. For several small scattered edits, use batchModifyText — it edits in place in one atomic batch and costs no comment anchors or heading ids. To rewrite ONE section instead of the whole body — keeping images, rules, and every other section untouched — use replaceRangeWithMarkdown, which builds the same structure inside a caller-chosen range. For small single-location edits (one line or paragraph), use modifyText instead. To add content without rewriting, use appendMarkdown. Inserted text carries the document's default text color explicitly, when the document defines one.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2446,7 +2722,13 @@
     },
     {
       "name": "appendMarkdown",
-      "description": "Best for adding new formatted content to the end of a document. Supports headings, bold, italic, strikethrough, links, tables, bullet/numbered lists, and rich markdown HTML extensions for underline, color, highlight, font, alignment, and blockquotes. Does not support markdown images or raw HTML outside those listed extensions; unsupported content is omitted and reported as warnings in the result. Use insertImage for images. Use this instead of appendText when you need formatting. To edit existing content, use modifyText (single-location) or replaceDocumentWithMarkdown (section/full rewrite). Inserted text carries the document's default text color explicitly, when the document defines one.",
+      "description": "Append formatted Markdown to the end of a Google Doc. Use replaceRangeWithMarkdown to rewrite an existing section. Supports headings, bold, italic, strikethrough, links, tables, bullet/numbered lists, and rich markdown HTML extensions for underline, color, highlight, font, alignment, and blockquotes. Does not support markdown images or raw HTML outside those listed extensions; unsupported content is omitted and reported as warnings in the result. Use insertImage for images. Use this instead of appendText when you need formatting. To edit existing content, use modifyText for one location or replaceDocumentWithMarkdown for the whole body. Inserted text carries the document's default text color explicitly, when the document defines one.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2500,7 +2782,11 @@
   "spreadsheets": [
     {
       "name": "readSpreadsheet",
-      "description": "Reads data from a range in a spreadsheet. Returns rows as arrays. Use A1 notation for the range (e.g., \"Sheet1!A1:C10\").",
+      "description": "Reads data from a range in a spreadsheet. Use getSpreadsheetInfo for tab names and dimensions or readCellFormat for styles. Returns rows as arrays. Use A1 notation for the range (e.g., \"Sheet1!A1:C10\").",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2539,7 +2825,13 @@
     },
     {
       "name": "writeSpreadsheet",
-      "description": "Writes data to a range in a spreadsheet, overwriting existing values. Use appendRows to add data without overwriting.",
+      "description": "Write values to one spreadsheet range. Use batchWrite for several ranges. Use appendRows to add data without overwriting.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2583,7 +2875,13 @@
     },
     {
       "name": "batchWrite",
-      "description": "Writes data to multiple ranges in a single API call. More efficient than multiple separate writeSpreadsheet calls when updating several ranges at once.",
+      "description": "Write values to several spreadsheet ranges in one call. Use writeSpreadsheet for a single range. More efficient than multiple separate writeSpreadsheet calls when updating several ranges at once.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2640,7 +2938,13 @@
     },
     {
       "name": "appendRows",
-      "description": "Appends rows to the end of a sheet. Data is added after the last row with content in the specified range.",
+      "description": "Append rows to a sheet by range. Use appendTableRows for a named or identified table. Data is added after the last row with content in the specified range.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2681,6 +2985,12 @@
     {
       "name": "clearRange",
       "description": "Clears all cell values in a range without deleting the cells themselves. Formatting is preserved.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2706,7 +3016,11 @@
     },
     {
       "name": "getSpreadsheetInfo",
-      "description": "Gets metadata about a spreadsheet including its title, URL, and a list of all sheets with their dimensions.",
+      "description": "Gets metadata about a spreadsheet including its title, URL, and a list of all sheets with their dimensions. Use readSpreadsheet for cell values.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2724,6 +3038,12 @@
     {
       "name": "addSheet",
       "description": "Adds a new sheet (tab) to an existing spreadsheet. Returns the new sheet's title and ID.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2747,6 +3067,12 @@
     {
       "name": "createSpreadsheet",
       "description": "Creates a new spreadsheet. Optionally places it in a specific folder and populates it with initial data.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2777,6 +3103,12 @@
     {
       "name": "deleteSheet",
       "description": "Deletes a sheet (tab) from a spreadsheet. Use getSpreadsheetInfo to find the numeric sheet ID.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2809,6 +3141,12 @@
     {
       "name": "renameSheet",
       "description": "Renames a sheet (tab) in a spreadsheet. Use getSpreadsheetInfo to find the numeric sheet ID.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2843,6 +3181,12 @@
     {
       "name": "duplicateSheet",
       "description": "Duplicates a sheet (tab) within a spreadsheet, copying all values, formulas, formatting, validations, and conditional formatting. Use getSpreadsheetInfo to find the numeric sheet ID.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2872,6 +3216,12 @@
     {
       "name": "formatCells",
       "description": "Applies formatting to a range of cells in a spreadsheet. Supports bold, italic, font size, text color, background color, alignment, and number format. Modern runtimes require a bounded readCellFormat handle for the exact overwritten range. Use a bounded range such as 'A1:D1' for header cells. Direct legacy callers retain whole-row and whole-column formatting through the tracker fallback. Use numberFormat to control how values are displayed (e.g. as numbers, text, dates) or to clear a format by setting type to 'TEXT'.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2954,7 +3304,11 @@
     },
     {
       "name": "readCellFormat",
-      "description": "Reads cell formatting, dropdown validation, and column pixel widths in a bounded range. On modern runtimes its readHandle authorizes autoResizeColumns for observed columns, or a later formatCells, setDropdownValidation, or copyFormatting destination overwrite in that same range.",
+      "description": "Reads cell formatting, dropdown validation, and column pixel widths in a bounded range. Use readSpreadsheet for cell values. On modern runtimes its readHandle authorizes autoResizeColumns for observed columns, or a later formatCells, setDropdownValidation, or copyFormatting destination overwrite in that same range.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2977,6 +3331,12 @@
     {
       "name": "copyFormatting",
       "description": "Copies formatting (not values) from a source range to a destination range within the same spreadsheet. Copies bold, colors, borders, number formats, etc. CopyPaste expands a smaller destination to the source size, so on modern runtimes readCellFormat must cover that complete effective destination range.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -3020,6 +3380,12 @@
     {
       "name": "freezeRowsAndColumns",
       "description": "Pins rows and/or columns so they stay visible when scrolling. Use frozenRows=1 to freeze a header row. Set a value to 0 to unfreeze.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -3057,6 +3423,12 @@
     {
       "name": "setColumnWidths",
       "description": "Sets the width (in pixels) of one or more columns in a spreadsheet. First read the pixel widths of every target column with readCellFormat and pass its readHandle. Accepts multiple column specs in a single call, each targeting a single column or a contiguous range (e.g., \"A\", \"B:D\").",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -3107,6 +3479,12 @@
     {
       "name": "autoResizeColumns",
       "description": "Auto-resizes columns in a spreadsheet to fit their content. Optionally restrict to a column range (e.g., \"A:S\"); defaults to all columns. First use readCellFormat on a bounded row spanning every target column, then pass its readHandle.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -3136,6 +3514,12 @@
     {
       "name": "setDropdownValidation",
       "description": "Adds or removes a dropdown list on a range of cells. Provide values to create a dropdown restricting input to those options. Omit values to remove dropdown validation from the range. On modern runtimes, first call readCellFormat for the exact bounded range.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -3178,6 +3562,12 @@
     {
       "name": "addConditionalFormatting",
       "description": "Adds a conditional formatting rule to one or more ranges in a spreadsheet. Applies a format (background color, bold, text color, etc.) when cells meet a specified condition. Use CUSTOM_FORMULA for complex conditions like \"=$A1>$B1\". Note: each call appends a new rule — use deleteConditionalFormatting to remove existing rules before re-adding.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -3262,6 +3652,12 @@
     {
       "name": "groupRows",
       "description": "Creates collapsible row groups in a Google Sheet using the Sheets API addDimensionGroup request. Each group specifies a range of rows (1-based, inclusive) to collapse.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -3314,6 +3710,12 @@
     {
       "name": "ungroupAllRows",
       "description": "Removes all row groupings from a sheet by deleting the entire row dimension group. Use before re-running groupRows to prevent duplicate collapse widgets from accumulating across report refreshes.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -3345,6 +3747,12 @@
     {
       "name": "createTable",
       "description": "Creates a new named table with specific column types. Tables provide structured data with typed columns, automatic formatting, and special features like dropdown validation.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -3424,6 +3832,10 @@
     {
       "name": "listTables",
       "description": "Lists all tables in a spreadsheet or specific sheet. Use this to discover table names and IDs before performing table operations.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -3445,6 +3857,10 @@
     {
       "name": "getTable",
       "description": "Gets detailed information about a specific table including its columns, range, and properties. Use the table name or ID returned by listTables.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -3467,6 +3883,12 @@
     {
       "name": "deleteTable",
       "description": "Deletes a table from a spreadsheet. By default, only removes the table object and formatting while keeping the cell data. Optionally clears the data as well. Modern deleteData calls require a readSpreadsheet handle that contains the table data range; data-preserving deletes use getSpreadsheetInfo.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -3498,6 +3920,12 @@
     {
       "name": "updateTableRange",
       "description": "Modifies a table's dimensions (add/remove rows and columns) by updating its range. The new range must include the original table range.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -3528,7 +3956,13 @@
     },
     {
       "name": "appendTableRows",
-      "description": "Appends rows to the end of a table using table-aware insertion. This method respects footers and automatically inserts rows before the footer if one exists.",
+      "description": "Append rows to a Sheets table. Use appendRows for a sheet range. This method respects footers and automatically inserts rows before the footer if one exists.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -3570,6 +4004,12 @@
     {
       "name": "insertChart",
       "description": "Inserts a chart into a Google Sheet. Supports bar, column, line, area, scatter, pie, donut, and treemap (hierarchical) chart types. For treemap charts, the data must have a label column and a parent label column (use empty string for root nodes) plus a numeric size column. Chart is placed as an overlay at the specified anchor cell.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -3690,6 +4130,12 @@
     {
       "name": "deleteChart",
       "description": "Deletes a chart from a Google Spreadsheet by chart ID. The chart ID is returned when a chart is created with insertChart.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -3718,6 +4164,12 @@
     {
       "name": "deleteColumns",
       "description": "Deletes one or more columns from a Google Sheet. Columns are 1-based. Multiple ranges are processed right-to-left to avoid index shifting.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -3775,7 +4227,13 @@
   "email": [
     {
       "name": "sendMessage",
-      "description": "Send an email message to specified recipients. Set quoteThread to append the prior message when composing a threaded reply (default false).",
+      "description": "Send an email message to specified recipients. Use sendDraft to deliver a saved draft or replyMessage to answer an existing message. Set quoteThread to append the prior message when composing a threaded reply (default false).",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -3856,7 +4314,13 @@
     },
     {
       "name": "replyMessage",
-      "description": "Reply to a message. Automatically handles To/Cc recipients, subject prefix, threading headers, and quoted content. Use replyAll to include all original recipients.",
+      "description": "Reply to a message. Use forwardMessage to share the original with new recipients. Automatically handles To/Cc recipients, subject prefix, threading headers, and quoted content. Use replyAll to include all original recipients.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -3933,7 +4397,13 @@
     },
     {
       "name": "forwardMessage",
-      "description": "Forward a message to new recipients. Includes the original message body as quoted content and re-attaches any original attachments.",
+      "description": "Forward a message to new recipients. Use replyMessage to respond in the original conversation. Includes the original message body as quoted content and re-attaches any original attachments.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -3984,7 +4454,11 @@
     },
     {
       "name": "getMessage",
-      "description": "Get a specific message by ID. Clean mode removes quoted reply history by default. Full mode returns the raw MIME tree with decoded text bodies limited by maxBodyChars.",
+      "description": "Fetch one Gmail message by ID. Use getThread for its conversation or batchGetMessages for several IDs. Clean mode removes quoted reply history by default. Full mode returns the raw MIME tree with decoded text bodies limited by maxBodyChars.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -4025,7 +4499,11 @@
     },
     {
       "name": "listMessages",
-      "description": "List messages with optional filtering. Clean mode removes quoted reply history by default. Full mode limits decoded text bodies with maxBodyChars. Omit format to get bare IDs only. resultSizeEstimate is approximate. countOnly ignores maxResults and format. It enumerates unique matching IDs from pageToken (or the beginning), up to 20 pages or 10 seconds, returning total on completion or lowerBound on interruption. Resumed scans return counted and resumed: true. complete indicates whether the last page was reached. For incomplete scans, continue with nextPageToken. If absent, zero IDs were counted and you can retry from the beginning.",
+      "description": "Search or page through individual Gmail messages. Use listThreads for conversations or batchGetMessages for known IDs. Clean mode removes quoted reply history by default. Full mode limits decoded text bodies with maxBodyChars. Omit format to get bare IDs only. resultSizeEstimate is approximate. countOnly ignores maxResults and format. It enumerates unique matching IDs from pageToken (or the beginning), up to 20 pages or 10 seconds, returning total on completion or lowerBound on interruption. Resumed scans return counted and resumed: true. complete indicates whether the last page was reached. For incomplete scans, continue with nextPageToken. If absent, zero IDs were counted and you can retry from the beginning.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -4085,7 +4563,13 @@
     },
     {
       "name": "modifyMessage",
-      "description": "Modify the labels on one or more messages. Pass a single id or an array of ids.",
+      "description": "Change labels on selected Gmail messages. Use modifyThread to label a conversation. Pass a single id or an array of ids.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -4126,7 +4610,13 @@
     },
     {
       "name": "deleteMessage",
-      "description": "Immediately and permanently delete one or more messages. Pass a single id or an array of ids.",
+      "description": "Permanently delete selected Gmail messages. Use trashMessage for recoverable removal. Pass a single id or an array of ids.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -4153,7 +4643,13 @@
     },
     {
       "name": "trashMessage",
-      "description": "Move one or more messages to the trash or restore them. Pass a single id or an array of ids.",
+      "description": "Trash or restore selected Gmail messages. Use trashThread for entire conversations. Pass a single id or an array of ids.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -4189,7 +4685,11 @@
     },
     {
       "name": "batchGetMessages",
-      "description": "Get multiple messages by ID in parallel. Clean mode removes quoted reply history; full mode limits decoded text bodies with maxBodyChars.",
+      "description": "Fetch multiple Gmail messages by known message IDs. Use listMessages to discover IDs or batchGetThreads for conversations. Clean mode removes quoted reply history; full mode limits decoded text bodies with maxBodyChars.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -4234,6 +4734,10 @@
     {
       "name": "getAttachment",
       "description": "Get a message attachment",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -4256,6 +4760,12 @@
     {
       "name": "createDraft",
       "description": "Create a draft email in Gmail. Set quoteThread to append the prior message when composing a threaded reply (default false).",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -4337,6 +4847,12 @@
     {
       "name": "updateDraft",
       "description": "Update an existing draft's content. Replaces the draft message with new content. Set quoteThread to append the prior message (default false).",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -4425,6 +4941,12 @@
     {
       "name": "deleteDraft",
       "description": "Delete a draft",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -4442,6 +4964,10 @@
     {
       "name": "getDraft",
       "description": "Get a specific draft by ID",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -4463,6 +4989,10 @@
     {
       "name": "listDrafts",
       "description": "List drafts in the user's mailbox",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -4488,7 +5018,13 @@
     },
     {
       "name": "sendDraft",
-      "description": "Send an existing draft",
+      "description": "Send an existing draft. Use sendMessage to compose and deliver a new message.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -4507,7 +5043,11 @@
   "email_threads": [
     {
       "name": "getThread",
-      "description": "Get a specific thread by ID. Clean mode removes quoted reply history when it can be safely identified; an ambiguous Outlook-style quote (no \">\" prefixes to mark where it ends) is left in the body rather than guessed at, and flagged via quotedHistoryAmbiguous/quotedHistoryNote. Full mode returns raw MIME trees with decoded text bodies limited by maxBodyChars. Use maxMessages (latest N) or messageIds to fetch only the messages you need. Note: maxBodyChars caps each message body independently, not the total response size. maxResponseChars bounds the aggregate response and truncates (keeping the latest messages) with a truncationNote when the thread is too large.",
+      "description": "Fetch one Gmail conversation by thread ID. Use getMessage for one message or batchGetThreads for several conversations. Clean mode removes quoted reply history when it can be safely identified; an ambiguous Outlook-style quote (no \">\" prefixes to mark where it ends) is left in the body rather than guessed at, and flagged via quotedHistoryAmbiguous/quotedHistoryNote. Full mode returns raw MIME trees with decoded text bodies limited by maxBodyChars. Use maxMessages (latest N) or messageIds to fetch only the messages you need. Note: maxBodyChars caps each message body independently, not the total response size. maxResponseChars bounds the aggregate response and truncates (keeping the latest messages) with a truncationNote when the thread is too large.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -4564,7 +5104,11 @@
     },
     {
       "name": "listThreads",
-      "description": "List threads in the user's mailbox. Clean mode removes quoted reply history when it can be safely identified; an ambiguous Outlook-style quote (no \">\" prefixes to mark where it ends) is left in the body rather than guessed at, and flagged via quotedHistoryAmbiguous/quotedHistoryNote. Full mode limits decoded text bodies with maxBodyChars. Omit format to get bare thread stubs. maxResponseChars bounds the aggregate response size across all fetched threads combined and truncates (dropping the lowest-priority threads, then oldest messages within a thread) with a truncationNote when the call is too large.",
+      "description": "Search or page through Gmail conversations. Use listMessages for individual messages or batchGetThreads for known IDs. Clean mode removes quoted reply history when it can be safely identified; an ambiguous Outlook-style quote (no \">\" prefixes to mark where it ends) is left in the body rather than guessed at, and flagged via quotedHistoryAmbiguous/quotedHistoryNote. Full mode limits decoded text bodies with maxBodyChars. Omit format to get bare thread stubs. maxResponseChars bounds the aggregate response size across all fetched threads combined and truncates (dropping the lowest-priority threads, then oldest messages within a thread) with a truncationNote when the call is too large.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -4629,7 +5173,11 @@
     },
     {
       "name": "batchGetThreads",
-      "description": "Get multiple threads by ID in parallel. Clean mode removes quoted reply history when it can be safely identified; an ambiguous Outlook-style quote (no \">\" prefixes to mark where it ends) is left in the body rather than guessed at, and flagged via quotedHistoryAmbiguous/quotedHistoryNote. Full mode limits decoded text bodies with maxBodyChars. maxResponseChars bounds the aggregate response size across all requested threads combined: whole threads are dropped from the end of the ids list first, then each retained thread is capped individually, with truncation reported on the last returned thread (batchResponseTruncated/totalThreadsRequested/includedThreads/truncationNote).",
+      "description": "Fetch multiple Gmail conversations by known thread IDs. Use listThreads to discover IDs or batchGetMessages for individual messages. Clean mode removes quoted reply history when it can be safely identified; an ambiguous Outlook-style quote (no \">\" prefixes to mark where it ends) is left in the body rather than guessed at, and flagged via quotedHistoryAmbiguous/quotedHistoryNote. Full mode limits decoded text bodies with maxBodyChars. maxResponseChars bounds the aggregate response size across all requested threads combined: whole threads are dropped from the end of the ids list first, then each retained thread is capped individually, with truncation reported on the last returned thread (batchResponseTruncated/totalThreadsRequested/includedThreads/truncationNote).",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -4682,7 +5230,13 @@
     },
     {
       "name": "modifyThread",
-      "description": "Modify the labels applied to a thread",
+      "description": "Change labels on messages in a Gmail conversation. Use modifyMessage to select individual messages.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -4713,7 +5267,13 @@
     },
     {
       "name": "deleteThread",
-      "description": "Delete a thread",
+      "description": "Permanently delete Gmail conversations. Use trashThread for recoverable removal.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -4730,7 +5290,13 @@
     },
     {
       "name": "trashThread",
-      "description": "Move one or more threads to the trash or restore them. Pass a single id or an array of ids.",
+      "description": "Trash or restore entire Gmail conversations. Use trashMessage for individual messages. Pass a single id or an array of ids.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -4769,6 +5335,12 @@
     {
       "name": "manageLabel",
       "description": "Manage Gmail labels. action: create | patch | delete | get | list. create requires name. patch/delete/get require id.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -4838,6 +5410,12 @@
     {
       "name": "manageGmailSettings",
       "description": "Manage Gmail account settings via a resource/action dispatch. Provide `resource`, `action`, and (where the action needs a body or identifier) a `payload`.\n\nValid resource → actions:\n  - imap: get, update (payload: { enabled, expungeBehavior?, maxFolderSize? })\n  - pop: get, update (payload: { accessWindow, disposition })\n  - vacation: get, update (payload: { enableAutoReply, responseSubject?, responseBodyPlainText, restrictToContacts?, restrictToDomain?, startTime?, endTime? })\n  - language: get, update (payload: { displayLanguage })\n  - autoForwarding: get, update (payload: { enabled, emailAddress, disposition })\n  - forwardingAddress: list, get/delete (payload: { forwardingEmail }), create (payload: { forwardingEmail })\n  - delegate: list, get/create/delete (payload: { delegateEmail })\n  - sendAs: list, get/delete/verify (payload: { sendAsEmail }), create/patch/update (payload: { sendAsEmail, displayName?, replyToAddress?, signature?, isPrimary?, treatAsAlias? })",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -4887,6 +5465,12 @@
     {
       "name": "manageSmime",
       "description": "Manage S/MIME configurations for a send-as alias. action: list | get | insert | delete | setDefault. All actions require sendAsEmail. get/delete/setDefault require id. insert requires encryptedKeyPassword and pkcs12.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -4928,6 +5512,12 @@
     {
       "name": "manageFilter",
       "description": "Manage Gmail message filters. action: create | update | preview | delete | get | list. create requires criteria and filterAction. get/delete/update require id. Update preserves omitted fields and returns the replacement ID and diff. Preview counts matches and samples metadata without writing (maximum 20 pages). Filters apply only to new mail unless applyToExisting is true on create/update. Existing mail receives merged label actions only. Preview ignores id/filterAction and returns {matched, complete, sample}; incomplete counts are lower bounds. Backfill exceeding 20 pages applies no labels. Update returns {filter, diff}; backfill adds appliedToExisting. Set fields to null to clear them during update; supplied arrays replace old arrays. Preview and label backfill refuse excludeChats: true, require single non-keyword tokens for from, to and negatedQuery, and reject quotes or parentheses in subject and query.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -5117,6 +5707,10 @@
     {
       "name": "getProfile",
       "description": "Get the current user's Gmail profile",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -5126,6 +5720,12 @@
     {
       "name": "watchMailbox",
       "description": "Watch for changes to the user's mailbox via Cloud Pub/Sub",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -5158,6 +5758,12 @@
     {
       "name": "stopMailWatch",
       "description": "Stop receiving push notifications for the user's mailbox",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -5168,9 +5774,10 @@
   "contacts": [
     {
       "name": "listContacts",
-      "description": "List a page of saved contacts. Pass nextPageToken as pageToken with the same options to continue.",
+      "description": "Browse saved contacts by page. Use searchContacts for a name, email or phone prefix. Pass nextPageToken as pageToken with the same options to continue.",
       "annotations": {
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "openWorldHint": true
       },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -5203,9 +5810,10 @@
     },
     {
       "name": "searchContacts",
-      "description": "Find saved contacts by name, email or phone prefix. Returns up to 30 matches. Only the first search after warming the cache retries an empty result. The cache warms again after ten minutes or a credential change.",
+      "description": "Find saved contacts by name, email or phone prefix. Use getContact when you know the resource name. Returns up to 30 matches. Only the first search after warming the cache retries an empty result. The cache warms again after ten minutes or a credential change.",
       "annotations": {
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "openWorldHint": true
       },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -5241,9 +5849,10 @@
     },
     {
       "name": "getContact",
-      "description": "Get one saved contact by its people/... resource name.",
+      "description": "Read one saved contact by its resource name. Use searchContacts to find that name.",
       "annotations": {
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "openWorldHint": true
       },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -5277,6 +5886,10 @@
     {
       "name": "listCalendars",
       "description": "Lists all calendars accessible to the authenticated user. Returns calendar name, ID, access role, and whether it is the primary calendar.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -5286,6 +5899,10 @@
     {
       "name": "getEvents",
       "description": "Retrieves events from a Google Calendar. Can get a single event by ID, or list events in a time range with optional search. By default only returns future events (time_min defaults to now). To retrieve past events, set time_min to a past date (e.g. \"2025-01-01T00:00:00Z\"). Use calendar_id to query another user's calendar (requires sharing) or \"primary\" for the authenticated user.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -5327,6 +5944,12 @@
     {
       "name": "manageEvent",
       "description": "Create, update, or delete a calendar event. Supports attendees, Google Meet, reminders, attachments, visibility, and transparency settings. IMPORTANT: To modify an existing event, always use action \"update\" with the existing event_id. Never delete and recreate an event to make changes — this destroys the event ID, attendee RSVPs, and sent notifications.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -5456,7 +6079,11 @@
     },
     {
       "name": "getBusy",
-      "description": "Returns busy time blocks for one or more people in a given time range. Works across your Google Workspace org without needing calendar sharing — you see when people are busy but not event details. Pass email addresses as calendar_ids to check other people.",
+      "description": "List occupied calendar intervals. Use getFree to find available slots. Works across your Google Workspace org without needing calendar sharing — you see when people are busy but not event details. Pass email addresses as calendar_ids to check other people.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -5488,7 +6115,11 @@
     },
     {
       "name": "getFree",
-      "description": "Finds available time slots where all specified people are free. Takes a duration and working hours as boundaries, then returns open slots. Uses the freebusy API under the hood — works across your org without calendar sharing.",
+      "description": "Find available calendar time slots. Use getBusy for occupied intervals. Takes a duration and working hours as boundaries, then returns open slots. Uses the freebusy API under the hood — works across your org without calendar sharing.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -5546,6 +6177,12 @@
     {
       "name": "moveEvent",
       "description": "Moves an event from one calendar to another. The event is removed from the source calendar and added to the destination.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -5583,6 +6220,10 @@
     {
       "name": "listRecurringEventInstances",
       "description": "Lists individual occurrences of a recurring event. Use this to find specific instances you want to modify or cancel (e.g. \"cancel next Tuesday's standup\"). Each instance has its own event ID that you can pass to manageEvent. By default only returns future instances (time_min defaults to now). To retrieve past instances, set time_min to a past date. Note: all parameters use snake_case (event_id, time_min, time_max), not camelCase.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -5618,6 +6259,12 @@
     {
       "name": "manageCalendar",
       "description": "Create, update, or delete a calendar. Use this to create project-specific calendars, rename calendars, change timezone/description, or remove calendars you own.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -5658,6 +6305,12 @@
     {
       "name": "create_form",
       "description": "Creates a new Google Form with a title and optional description. Returns the form ID, edit URL, and responder URL.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -5683,6 +6336,10 @@
     {
       "name": "get_form",
       "description": "Retrieves a Google Form by ID. Returns the form title, description, URLs, and all items (questions, sections, images, etc.) with their types, options, and metadata.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -5699,7 +6356,11 @@
     },
     {
       "name": "list_form_responses",
-      "description": "Lists responses submitted to a Google Form. Returns a paginated list of responses with timestamps and answers.",
+      "description": "Lists responses submitted to a Google Form. Use get_form_response when you know the response ID. Returns a paginated list of responses with timestamps and answers.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -5726,7 +6387,11 @@
     },
     {
       "name": "get_form_response",
-      "description": "Retrieves a single response from a Google Form by response ID. Returns the response timestamps and all answers keyed by question ID.",
+      "description": "Retrieves a single response from a Google Form by response ID. Use list_form_responses to discover response IDs. Returns the response timestamps and all answers keyed by question ID.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -5749,6 +6414,12 @@
     {
       "name": "batch_update_form",
       "description": "Applies one or more updates to a Google Form. Supports creating, updating, deleting, and moving items, as well as updating form info and settings. Each request in the array should be an object with exactly one key: createItem, updateItem, deleteItem, moveItem, updateFormInfo, or updateSettings. See the Google Forms API batchUpdate documentation for the full request schema.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -5779,6 +6450,12 @@
     {
       "name": "set_publish_settings",
       "description": "Updates the publish settings of a Google Form. Controls whether the form is published as a template and whether respondents must be authenticated.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -5806,6 +6483,12 @@
     {
       "name": "createPresentation",
       "description": "Create a new Google Slides presentation with initial slides. Each slide has a title and content body using the TITLE_AND_BODY layout.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -5850,6 +6533,12 @@
     {
       "name": "updatePresentation",
       "description": "Replace all slides in an existing Google Slides presentation with new content. Deletes existing slides and creates new ones with the provided title/content pairs.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -5890,6 +6579,10 @@
     {
       "name": "getPresentation",
       "description": "Get the content of a Google Slides presentation with element IDs for formatting. Optionally retrieve a single slide by index.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -5911,7 +6604,13 @@
     },
     {
       "name": "formatSlidesText",
-      "description": "Apply text formatting (bold, italic, underline, font size, color, etc.) to a text element in Google Slides. Use getPresentation to find element objectIds first.",
+      "description": "Apply text formatting (bold, italic, underline, font size, color, etc.) to a text element in Google Slides. Use formatSlidesParagraph for alignment or paragraph spacing. Use getPresentation to find element objectIds first.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -5988,7 +6687,13 @@
     },
     {
       "name": "formatSlidesParagraph",
-      "description": "Apply paragraph formatting (alignment, line spacing, bullets) to a text element in Google Slides.",
+      "description": "Apply paragraph formatting (alignment, line spacing, bullets) to a text element in Google Slides. Use formatSlidesText for character styling.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -6038,6 +6743,12 @@
     {
       "name": "styleSlidesShape",
       "description": "Style a shape in Google Slides: set background color, outline color/weight/dash style.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -6123,6 +6834,12 @@
     {
       "name": "setSlidesBackground",
       "description": "Set the background color for one or more slides in a Google Slides presentation.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -6176,6 +6893,12 @@
     {
       "name": "createSlidesTextBox",
       "description": "Create a text box on a slide in Google Slides. Position and size are in EMU (English Metric Units: 914400 EMU = 1 inch).",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -6235,6 +6958,12 @@
     {
       "name": "createSlidesShape",
       "description": "Create a shape on a slide in Google Slides. Position and size are in EMU (914400 EMU = 1 inch).",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -6317,6 +7046,10 @@
     {
       "name": "getSpeakerNotes",
       "description": "Get the speaker notes from a specific slide in a Google Slides presentation.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -6340,6 +7073,12 @@
     {
       "name": "updateSpeakerNotes",
       "description": "Update the speaker notes for a specific slide in a Google Slides presentation.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -6368,6 +7107,12 @@
     {
       "name": "deleteSlide",
       "description": "Delete a slide from a Google Slides presentation.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -6390,6 +7135,12 @@
     {
       "name": "duplicateSlide",
       "description": "Duplicate a slide in a Google Slides presentation.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -6412,6 +7163,12 @@
     {
       "name": "reorderSlides",
       "description": "Reorder one or more slides in a Google Slides presentation by moving them to a target index.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -6445,6 +7202,12 @@
     {
       "name": "replaceAllTextInSlides",
       "description": "Find and replace all matching text across all slides in a Google Slides presentation.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -6477,6 +7240,10 @@
     {
       "name": "exportSlideThumbnail",
       "description": "Export a slide as a thumbnail image URL (PNG or JPEG) from a Google Slides presentation.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -6520,6 +7287,10 @@
     {
       "name": "listTaskLists",
       "description": "Lists all Google Task lists for the authenticated user. Returns the id and title of each list.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -6529,6 +7300,12 @@
     {
       "name": "createTaskList",
       "description": "Creates a new Google Tasks task list with the given title.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -6546,6 +7323,12 @@
     {
       "name": "deleteTaskList",
       "description": "Permanently deletes a task list and all tasks within it.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -6563,6 +7346,10 @@
     {
       "name": "listTasks",
       "description": "Lists tasks in a Google Tasks task list. Optionally filter by completion status or due date range.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -6592,6 +7379,12 @@
     {
       "name": "createTask",
       "description": "Creates a new task in a Google Tasks task list.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -6622,6 +7415,12 @@
     {
       "name": "updateTask",
       "description": "Updates fields on an existing task. Only provided fields are changed; omitted fields are left as-is.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -6664,6 +7463,12 @@
     {
       "name": "completeTask",
       "description": "Marks a task as completed.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -6686,6 +7491,12 @@
     {
       "name": "deleteTask",
       "description": "Permanently deletes a task.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -6709,7 +7520,11 @@
   "maps": [
     {
       "name": "mapsGeocode",
-      "description": "Convert an address to coordinates, a formatted address, and a Google place ID.",
+      "description": "Convert an address to coordinates, a formatted address, and a Google place ID. Use mapsReverseGeocode for coordinates you already have.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -6727,7 +7542,11 @@
     },
     {
       "name": "mapsReverseGeocode",
-      "description": "Convert coordinates to the nearest formatted street address.",
+      "description": "Convert coordinates to the nearest formatted street address. Use mapsGeocode when starting with an address.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -6753,7 +7572,11 @@
     },
     {
       "name": "mapsSearchNearby",
-      "description": "Find places near coordinates, optionally filtering by place types or a keyword.",
+      "description": "Find places near coordinates, optionally filtering by place types or a keyword. Use mapsSearchPlaces for a free-text query with an optional location bias.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -6806,7 +7629,11 @@
     },
     {
       "name": "mapsSearchPlaces",
-      "description": "Search Google Places with free text and an optional circular location bias.",
+      "description": "Search Google Places with free text and an optional circular location bias. Use mapsSearchNearby for a search centered on known coordinates.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -6861,6 +7688,10 @@
     {
       "name": "mapsPlaceDetails",
       "description": "Get contact, hours, rating, price, type, map link, and location details for a place ID.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -6879,6 +7710,10 @@
     {
       "name": "mapsDirections",
       "description": "Get a route summary and turn-by-turn instructions between addresses or coordinates.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",

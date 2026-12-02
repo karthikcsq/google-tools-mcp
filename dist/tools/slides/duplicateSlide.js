@@ -5,6 +5,7 @@ import { getSlidesClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'duplicateSlide',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         description: 'Duplicate a slide in a Google Slides presentation.',
         parameters: z.object({
             presentationId: z.string().describe('Presentation ID'),

@@ -26,6 +26,7 @@ function initialDataRange(values) {
 export function register(server) {
     server.addTool({
         name: 'createSpreadsheet',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         description: 'Creates a new spreadsheet. Optionally places it in a specific folder and populates it with initial data.',
         parameters: z.object({
             title: z.string().min(1).describe('Title for the new spreadsheet.'),

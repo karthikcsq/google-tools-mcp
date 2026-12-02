@@ -5,6 +5,7 @@ import { DocumentIdParameter } from '../../../types.js';
 export function register(server) {
     server.addTool({
         name: 'getComment',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description: 'Gets a specific comment and its full reply thread. Use listComments first to find the comment ID.',
         parameters: DocumentIdParameter.extend({
             commentId: z.string().describe('The ID of the comment to retrieve'),

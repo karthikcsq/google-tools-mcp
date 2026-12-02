@@ -180,6 +180,7 @@ function addPayloadIssues(resource, action, payload, ctx) {
 export function register(server) {
     server.addTool({
         name: 'manageGmailSettings',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
         description:
             'Manage Gmail account settings via a resource/action dispatch. ' +
             'Provide `resource`, `action`, and (where the action needs a body or identifier) a `payload`.\n\n' +
@@ -219,6 +220,7 @@ export function register(server) {
     // --- S/MIME ---
     server.addTool({
         name: 'manageSmime',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
         description:
             'Manage S/MIME configurations for a send-as alias. action: list | get | insert | delete | setDefault. ' +
             'All actions require sendAsEmail. get/delete/setDefault require id. insert requires encryptedKeyPassword and pkcs12.',
@@ -268,6 +270,7 @@ export function register(server) {
     // --- Filters ---
     server.addTool({
         name: 'manageFilter',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
         description:
             'Manage Gmail message filters. action: create | update | preview | delete | get | list. ' +
             'create requires criteria and filterAction. get/delete/update require id. Update preserves omitted fields and returns the replacement ID and diff. Preview counts matches and samples metadata without writing (maximum 20 pages). Filters apply only to new mail unless applyToExisting is true on create/update. Existing mail receives merged label actions only. Preview ignores id/filterAction and returns {matched, complete, sample}; incomplete counts are lower bounds. Backfill exceeding 20 pages applies no labels. Update returns {filter, diff}; backfill adds appliedToExisting. Set fields to null to clear them during update; supplied arrays replace old arrays. Preview and label backfill refuse excludeChats: true, require single non-keyword tokens for from, to and negatedQuery, and reject quotes or parentheses in subject and query.',
@@ -333,6 +336,7 @@ export function register(server) {
     // --- Profile & Watch (kept granular, renamed to camelCase) ---
     server.addTool({
         name: 'getProfile',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description: 'Get the current user\'s Gmail profile',
         parameters: z.object({}),
         execute: async () => {
@@ -344,6 +348,7 @@ export function register(server) {
 
     server.addTool({
         name: 'watchMailbox',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
         description: 'Watch for changes to the user\'s mailbox via Cloud Pub/Sub',
         parameters: z.object({
             topicName: z.string().describe("Cloud Pub/Sub topic to publish notifications to"),
@@ -359,6 +364,7 @@ export function register(server) {
 
     server.addTool({
         name: 'stopMailWatch',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
         description: 'Stop receiving push notifications for the user\'s mailbox',
         parameters: z.object({}),
         execute: async () => {

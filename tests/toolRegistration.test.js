@@ -324,12 +324,36 @@ describe('Total tool count', () => {
         } finally { info.mockRestore(); }
     });
 
+    it('rejects a category tool that omitted operation hints', async () => {
+        const { CATEGORIES, registerAllTools } = await import('../dist/tools/index.js');
+        const loader = jest.spyOn(CATEGORIES.files, 'loader').mockImplementation(async server => {
+            server.addTool({ name: 'unclassified' });
+        });
+        try {
+            await expect(registerAllTools(createMockServer())).rejects.toThrow('Missing tool annotations for unclassified');
+        } finally { loader.mockRestore(); }
+    });
+
     it('registerAllTools (real production path) registers exactly 236 tools with legacy aliases explicitly enabled', async () => {
         process.env.GOOGLE_MCP_ENABLE_LEGACY_ALIASES = 'true';
         const server = createMockServer();
         const { registerAllTools } = await import('../dist/tools/index.js');
         await registerAllTools(server);
         expect(server.getTools().size).toBe(236);
+        const firstSentences = new Map();
+        for (const { name, description, annotations } of server.getTools().values()) {
+            expect({ name, ...annotations }).toMatchObject({
+                name, readOnlyHint: expect.any(Boolean), openWorldHint: expect.any(Boolean),
+            });
+            if (!annotations.readOnlyHint) {
+                expect(annotations).toMatchObject({
+                    destructiveHint: expect.any(Boolean), idempotentHint: expect.any(Boolean),
+                });
+            }
+            const [first] = description.trim().split(/(?<=[.!?])(?:\s|$)/);
+            if (firstSentences.has(first)) throw new Error(`${name} and ${firstSentences.get(first)} share: ${first}`);
+            firstSentences.set(first, name);
+        }
     });
 });
 

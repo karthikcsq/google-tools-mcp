@@ -1,3 +1,4 @@
+import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getDriveClient, getSheetsClient } from '../../clients.js';
@@ -6,7 +7,10 @@ import { beginSheetsMutation, prepareSheetValueTargets, ResourceReadHandleParame
 export function register(server) {
     server.addTool({
         name: 'batchWrite',
-        description: 'Writes data to multiple ranges in a single API call. More efficient than multiple separate writeSpreadsheet calls when updating several ranges at once.',
+        annotations: sheetWriteAnnotations('batchWrite', true),
+        description: "Write values to several spreadsheet ranges in one call. " +
+            "Use writeSpreadsheet for a single range. " +
+            "More efficient than multiple separate writeSpreadsheet calls when updating several ranges at once.",
         parameters: z.object({
             spreadsheetId: z
                 .string()

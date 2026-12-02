@@ -5,8 +5,9 @@ import { getSlidesClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'formatSlidesText',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
         description:
-            'Apply text formatting (bold, italic, underline, font size, color, etc.) to a text element in Google Slides. Use getPresentation to find element objectIds first.',
+            'Apply text formatting (bold, italic, underline, font size, color, etc.) to a text element in Google Slides. Use formatSlidesParagraph for alignment or paragraph spacing. Use getPresentation to find element objectIds first.',
         parameters: z.object({
             presentationId: z.string().describe('Presentation ID'),
             objectId: z.string().describe('Object ID of the text element'),

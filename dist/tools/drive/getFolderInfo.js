@@ -4,7 +4,8 @@ import { getDriveClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'getFolderInfo',
-        description: 'Gets metadata about a Drive folder including its name, owner, sharing status, and parent folder.',
+        annotations: { readOnlyHint: true, openWorldHint: true },
+        description: 'Gets metadata about a Drive folder including its name, owner, sharing status, and parent folder. Use listFolderContents for the items inside or getFileInfo for general file metadata.',
         parameters: z.object({
             folderId: z.string().describe('ID of the folder to get information about.'),
         }),

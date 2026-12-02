@@ -1,3 +1,4 @@
+import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { beginSheetsStructureMutation, resolveStructureSheet, ResourceReadHandleParameter } from '../../resourceHandles.js';
@@ -7,6 +8,7 @@ import * as SheetsHelpers from '../../googleSheetsApiHelpers.js';
 export function register(server) {
     server.addTool({
         name: 'freezeRowsAndColumns',
+        annotations: sheetWriteAnnotations('freezeRowsAndColumns', true),
         description: 'Pins rows and/or columns so they stay visible when scrolling. Use frozenRows=1 to freeze a header row. Set a value to 0 to unfreeze.',
         parameters: z
             .object({

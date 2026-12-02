@@ -102,6 +102,12 @@ The shape every catch block in `dist/tools/` follows (`dist/tools/drive/copyFile
 
 Regenerate the discovery catalog with `node scripts/tool-catalog.mjs` after changing category tool names, descriptions or input schemas. The entrypoint tests check it against the handler definitions.
 
+## Tool metadata
+
+Lead overlapping tool descriptions with the use case that distinguishes them and name the sibling for the alternative. Declare MCP annotations on each tool definition. Reads set `readOnlyHint`. Writes declare whether they can overwrite or remove data and whether repeating the same call has additional effects. Multi-action tools cover the most consequential supported action. Set `openWorldHint` for external services. Sheets writes use the additive-exemption registry.
+
+Regenerate the lazy catalog with `node scripts/tool-catalog.mjs` after editing tool metadata.
+
 ## Running the tests
 
 ```bash

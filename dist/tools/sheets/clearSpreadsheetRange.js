@@ -1,3 +1,4 @@
+import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getDriveClient, getSheetsClient } from '../../clients.js';
@@ -7,6 +8,7 @@ import { beginSheetsMutation, prepareSheetValueTargets, ResourceReadHandleParame
 export function register(server) {
     server.addTool({
         name: 'clearRange',
+        annotations: sheetWriteAnnotations('clearRange', true),
         description: 'Clears all cell values in a range without deleting the cells themselves. Formatting is preserved.',
         parameters: z.object({
             spreadsheetId: z

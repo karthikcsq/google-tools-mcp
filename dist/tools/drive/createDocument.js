@@ -8,6 +8,7 @@ import { mintDocsReadHandle } from '../../docsHandles.js';
 export function register(server) {
     server.addTool({
         name: 'createDocument',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         description: 'Creates a new empty Google Document. Optionally places it in a specific folder and adds initial text content.',
         parameters: z.object({
             title: z.string().min(1).describe('Title for the new document.'),

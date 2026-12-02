@@ -4,7 +4,8 @@ import { dedupePlaces, formatPlace, placesRequest, SEARCH_FIELD_MASK, withinRadi
 export function register(server) {
     server.addTool({
         name: 'mapsSearchNearby',
-        description: 'Find places near coordinates, optionally filtering by place types or a keyword.',
+        annotations: { readOnlyHint: true, openWorldHint: true },
+        description: 'Find places near coordinates, optionally filtering by place types or a keyword. Use mapsSearchPlaces for a free-text query with an optional location bias.',
         parameters: z.object({
             latitude: z.number().min(-90).max(90).describe('Center latitude in degrees'),
             longitude: z.number().min(-180).max(180).describe('Center longitude in degrees'),

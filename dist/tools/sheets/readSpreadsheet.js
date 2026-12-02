@@ -8,7 +8,8 @@ import { setResultWarning } from '../../handleRuntime.js';
 export function register(server) {
     server.addTool({
         name: 'readSpreadsheet',
-        description: 'Reads data from a range in a spreadsheet. Returns rows as arrays. Use A1 notation for the range (e.g., "Sheet1!A1:C10").',
+        annotations: { readOnlyHint: true, openWorldHint: true },
+        description: 'Reads data from a range in a spreadsheet. Use getSpreadsheetInfo for tab names and dimensions or readCellFormat for styles. Returns rows as arrays. Use A1 notation for the range (e.g., "Sheet1!A1:C10").',
         parameters: z.object({
             spreadsheetId: z
                 .string()

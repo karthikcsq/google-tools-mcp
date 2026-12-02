@@ -6,7 +6,8 @@ import { mintSheetsReadHandle, readSheetsStructureBaseline } from '../../resourc
 export function register(server) {
     server.addTool({
         name: 'getSpreadsheetInfo',
-        description: 'Gets metadata about a spreadsheet including its title, URL, and a list of all sheets with their dimensions.',
+        annotations: { readOnlyHint: true, openWorldHint: true },
+        description: 'Gets metadata about a spreadsheet including its title, URL, and a list of all sheets with their dimensions. Use readSpreadsheet for cell values.',
         parameters: z.object({
             spreadsheetId: z
                 .string()

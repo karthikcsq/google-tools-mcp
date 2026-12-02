@@ -6,6 +6,7 @@ import { priorCommentProjection, refreshTrackedRevisionAfterComment } from './tr
 export function register(server) {
     server.addTool({
         name: 'deleteComment',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
         description: 'Permanently deletes a comment and all its replies from the document.',
         parameters: DocumentIdParameter.extend({
             commentId: z.string().describe('The ID of the comment to delete'),

@@ -7,6 +7,7 @@ import { mintDocsReadHandle } from '../../docsHandles.js';
 export function register(server) {
     server.addTool({
         name: 'createDocumentFromTemplate',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         description: 'Creates a new document by copying an existing template and optionally replacing placeholder text. Provide key-value pairs in the replacements parameter to substitute template variables.',
         parameters: z.object({
             templateId: z.string().describe('ID of the template document to copy from.'),

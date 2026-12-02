@@ -77,6 +77,7 @@ function serializeFormItem(item, index) {
 export function register(server) {
     server.addTool({
         name: 'get_form',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description:
             'Retrieves a Google Form by ID. Returns the form title, description, URLs, and all items (questions, sections, images, etc.) with their types, options, and metadata.',
         parameters: z.object({

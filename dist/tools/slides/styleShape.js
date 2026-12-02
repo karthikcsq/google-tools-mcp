@@ -5,6 +5,7 @@ import { getSlidesClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'styleSlidesShape',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
         description:
             'Style a shape in Google Slides: set background color, outline color/weight/dash style.',
         parameters: z.object({

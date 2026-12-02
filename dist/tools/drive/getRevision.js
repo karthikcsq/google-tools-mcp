@@ -4,6 +4,7 @@ import { getDriveClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'getRevision',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description: 'Gets details about a specific revision of a Drive file, including who made it, when, and an optional temporary download link to retrieve the content at that point in time.',
         parameters: z.object({
             fileId: z.string().describe('The ID of the Drive file.'),

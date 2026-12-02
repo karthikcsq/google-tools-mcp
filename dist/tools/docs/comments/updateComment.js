@@ -6,6 +6,7 @@ import { priorCommentProjection, refreshTrackedRevisionAfterComment } from './tr
 export function register(server) {
     server.addTool({
         name: 'updateComment',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
         description: 'Edits a top-level comment\'s text in place, preserving its ID and creation time (unlike delete + recreate). Note: comment.resolved is a read-only field and cannot be changed here — use resolveComment.',
         parameters: DocumentIdParameter.extend({
             commentId: z.string().describe('The ID of the comment to update'),

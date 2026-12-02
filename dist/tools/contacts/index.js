@@ -22,7 +22,7 @@ function compact(person, selected) {
 export function register(server, clientForCall = getContactsClient) {
     function add(name, description, parameters, read) {
         server.addTool({
-            name, description, annotations: { readOnlyHint: true },
+            name, description, annotations: { readOnlyHint: true, openWorldHint: true },
             parameters: z.object({ ...parameters, fields }),
             async execute(args) {
                 const api = await clientForCall();
@@ -47,7 +47,7 @@ export function register(server, clientForCall = getContactsClient) {
         });
     }
 
-    add('listContacts', 'List a page of saved contacts. Pass nextPageToken as pageToken with the same options to continue.', {
+    add('listContacts', 'Browse saved contacts by page. Use searchContacts for a name, email or phone prefix. Pass nextPageToken as pageToken with the same options to continue.', {
         pageSize: z.number().int().min(1).max(1000).optional(),
         pageToken: z.string().min(1).optional(),
     }, async (people, { pageSize = 100, pageToken }, selected, mask) => {
@@ -55,7 +55,7 @@ export function register(server, clientForCall = getContactsClient) {
         return { contacts: (data.connections ?? []).map(p => compact(p, selected)), nextPageToken: data.nextPageToken ?? null };
     });
 
-    add('searchContacts', 'Find saved contacts by name, email or phone prefix. Returns up to 30 matches. Only the first search after warming the cache retries an empty result. The cache warms again after ten minutes or a credential change.', {
+    add('searchContacts', 'Find saved contacts by name, email or phone prefix. Use getContact when you know the resource name. Returns up to 30 matches. Only the first search after warming the cache retries an empty result. The cache warms again after ten minutes or a credential change.', {
         query: z.string().trim().min(1),
         pageSize: z.number().int().min(1).max(30).optional(),
     }, async (people, { query, pageSize = 10 }, selected, readMask) => {
@@ -84,7 +84,7 @@ export function register(server, clientForCall = getContactsClient) {
         return { contacts: (data.results ?? []).map(({ person }) => compact(person, selected)) };
     });
 
-    add('getContact', 'Get one saved contact by its people/... resource name.', {
+    add('getContact', 'Read one saved contact by its resource name. Use searchContacts to find that name.', {
         resourceName: z.string().regex(/^people\/[A-Za-z0-9_-]+$/),
     }, async (people, { resourceName }, selected, personFields) => {
         const { data } = await people.get({ resourceName, personFields, sources: ['READ_SOURCE_TYPE_CONTACT'] });

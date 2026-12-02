@@ -101,9 +101,12 @@ function renderHeadingMap(headings) {
 export function register(server) {
     server.addTool({
         name: 'replaceDocumentWithMarkdown',
-        description: "Best for rewriting entire sections or full documents. Replaces the entire document body with content parsed from markdown. " +
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+        description: "Rewrite the entire document body from Markdown. " +
+            "Use replaceRangeWithMarkdown for one section or appendMarkdown to extend the document. " +
             "Supports headings, bold, italic, strikethrough, links, tables, bullet/numbered lists, and rich markdown HTML extensions for underline, color, highlight, font, alignment, and blockquotes. " +
-            "Does not support markdown images or raw HTML outside those listed extensions; unsupported content is omitted and reported as warnings in the result. Use insertImage for images. " +
+            "Does not support markdown images or raw HTML outside those listed extensions; unsupported content is omitted and reported as warnings in the result. " +
+            "Use insertImage for images. " +
             "Use readDocument with format='markdown' first to get the current content, edit it, then call this tool to apply changes. " +
             "PREFERRED WORKFLOW for large edits: readDocument saves the content to a local working-copy file and returns its path — edit that file, then pass it here as filePath instead of inline markdown, to avoid truncation and get a reviewable diff before pushing. " +
             "DESTRUCTIVE METADATA WARNING: this rebuilds the whole body, which Google Docs treats as new content, so unresolved comments anchored in the replaced text lose their anchors and every headingId is regenerated, breaking in-document links that pointed at headings. " +

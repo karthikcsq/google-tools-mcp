@@ -5,6 +5,7 @@ import { getCalendarClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'listRecurringEventInstances',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description:
             'Lists individual occurrences of a recurring event. Use this to find specific instances ' +
             'you want to modify or cancel (e.g. "cancel next Tuesday\'s standup"). ' +

@@ -384,6 +384,16 @@ export const CONSOLIDATED_ALIASES = {
 // name -> toolDef for the already-registered new tools (used to look up the
 // target's execute/parameters). No-op if aliases are disabled via env var.
 // ---------------------------------------------------------------------------
+function legacyActionAnnotations(action) {
+    if (action === 'get' || action === 'list') return { readOnlyHint: true, openWorldHint: true };
+    return {
+        readOnlyHint: false,
+        destructiveHint: !['create', 'insert', 'verify'].includes(action),
+        idempotentHint: ['setDefault', 'patch', 'update'].includes(action),
+        openWorldHint: true,
+    };
+}
+
 export function registerLegacyAliases(server, registeredTools) {
     if (!legacyAliasesEnabled()) {
         logger.info("Legacy snake_case tool aliases are opt-in — set", `${ENABLE_LEGACY_ALIASES_ENV}=true to register them.`);
@@ -400,6 +410,7 @@ export function registerLegacyAliases(server, registeredTools) {
         server.addTool({
             name: alias,
             description: `[Deprecated alias of ${targetName}] ${target.description}`,
+            annotations: target.annotations,
             parameters: target.parameters,
             execute: (args, ctx) => target.execute(args, ctx),
         });
@@ -415,6 +426,7 @@ export function registerLegacyAliases(server, registeredTools) {
         server.addTool({
             name: alias,
             description: `[Deprecated alias of ${spec.target}] ${spec.description}. Dispatches to ${spec.target}.`,
+            annotations: legacyActionAnnotations(spec.mapParams({}).action),
             parameters: spec.parameters,
             execute: (args, ctx) => target.execute(spec.mapParams(args), ctx),
         });

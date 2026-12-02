@@ -5,6 +5,7 @@ import { getSlidesClient, getDriveClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'createPresentation',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         description:
             'Create a new Google Slides presentation with initial slides. Each slide has a title and content body using the TITLE_AND_BODY layout.',
         parameters: z.object({

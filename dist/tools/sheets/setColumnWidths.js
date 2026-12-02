@@ -1,3 +1,4 @@
+import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getDriveClient, getSheetsClient } from '../../clients.js';
@@ -6,6 +7,7 @@ import { guardMutation } from '../../readTracker.js';
 export function register(server) {
     server.addTool({
         name: 'setColumnWidths',
+        annotations: sheetWriteAnnotations('setColumnWidths', true),
         description: 'Sets the width (in pixels) of one or more columns in a spreadsheet. First read the pixel widths of every target column with readCellFormat and pass its readHandle. Accepts multiple column specs in a single call, each targeting a single column or a contiguous range (e.g., "A", "B:D").',
         parameters: z.object({
             readHandle: ResourceReadHandleParameter,

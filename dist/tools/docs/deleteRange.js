@@ -9,6 +9,7 @@ import { ReadHandleParameter, beginDocsMutation, docsSnapshotFetchers } from '..
 export function register(server) {
     server.addTool({
         name: 'deleteRange',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
         description: "Deletes content within a character range [startIndex, endIndex) from a document. Use readDocument with format='index' to determine index positions — it returns a compact structural map with the exact start/end of every element. " +
             'If the document changed after you read it, this call is refused unless the change landed strictly after the end of the range: explicit indices carry no anchor to re-resolve, so an edit before them silently moves the content they addressed. The refusal names what changed and where.',
         parameters: DocumentIdParameter.extend({

@@ -1,3 +1,4 @@
+import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { guardMutation } from '../../readTracker.js';
@@ -17,6 +18,7 @@ const ColumnTypeSchema = z.enum([
 export function register(server) {
     server.addTool({
         name: 'createTable',
+        annotations: sheetWriteAnnotations('createTable'),
         description: 'Creates a new named table with specific column types. Tables provide structured data with typed columns, automatic formatting, and special features like dropdown validation.',
         parameters: z
             .object({

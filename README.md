@@ -366,7 +366,7 @@ Watch for source/runtime drift: editing a clone has no effect while the MCP clie
 ## Tool Categories
 
 ### `files` (27 tools)
-Google Drive file management and content reading.
+Use `readDriveFile` for content when the Drive file type is unknown, `readFile` for text from a known Word or PDF file, `getFileInfo` for metadata, and `downloadFile` to save a local copy.
 
 `listDriveFiles`, `searchDocuments`, `getFileInfo`, `getFilePath`, `createFolder`, `listFolderContents`, `getFolderInfo`, `moveFile`, `copyFile`, `renameFile`, `deleteFile`, `createDocument`, `createDocumentFromTemplate`, `listSharedDrives`, `listSharedWithMe`, `downloadFile`, `uploadFile`, `listPermissions`, `addPermission`, `removePermission`, `updatePermission`, `listRevisions`, `getRevision`, `updateRevision`, `readFile`, `searchFileContents`, `readDriveFile`
 
@@ -381,7 +381,7 @@ Google Sheets operations.
 `readSpreadsheet`, `writeSpreadsheet`, `batchWrite`, `appendRows`, `clearRange`, `createSpreadsheet`, `getSpreadsheetInfo`, `addSheet`, `deleteSheet`, `duplicateSheet`, `renameSheet`, `formatCells`, `readCellFormat`, `autoResizeColumns`, `freezeRowsAndColumns`, `setColumnWidths`, `addConditionalFormatting`, `copyFormatting`, `setDropdownValidation`, `createTable`, `deleteTable`, `getTable`, `listTables`, `appendTableRows`, `updateTableRange`, `insertChart`, `deleteChart`, `groupRows`, `ungroupAllRows`, `deleteColumns`
 
 ### `email` (16 tools)
-Gmail messages and drafts (hot-path tools stay granular).
+Use `listMessages` to discover matching messages and `batchGetMessages` to fetch known message IDs. For whole conversations, use `listThreads` and `batchGetThreads`.
 
 `sendMessage`, `replyMessage`, `forwardMessage`, `getMessage`, `listMessages`, `modifyMessage`, `deleteMessage`, `trashMessage`, `batchGetMessages`, `getAttachment`, `createDraft`, `updateDraft`, `deleteDraft`, `getDraft`, `listDrafts`, `sendDraft`
 

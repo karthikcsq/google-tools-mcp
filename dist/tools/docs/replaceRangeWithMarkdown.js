@@ -400,15 +400,19 @@ const ReplaceRangeParameters = DocumentIdParameter.extend({
 export function register(server) {
     server.addTool({
         name: 'replaceRangeWithMarkdown',
-        description: 'Best for rewriting ONE section of a document with real structure. Replaces a caller-chosen range with content parsed from markdown, ' +
-            'building true headings, nested bullet/numbered lists, tables, links, and the rich markdown HTML extensions — everything replaceDocumentWithMarkdown builds, scoped to a range. ' +
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+        description: "Rewrite one selected range or section from Markdown. " +
+            "Use replaceDocumentWithMarkdown for the entire body. " +
+            "Replaces a caller-chosen range with content parsed from markdown, building true headings, nested bullet/numbered lists, tables, links, and the rich markdown HTML extensions — everything replaceDocumentWithMarkdown builds, scoped to a range. " +
             "Address the range three ways: explicit {startIndex,endIndex} from readDocument with format='index'; {afterHeading} (or {headingId}) to replace everything under a heading, up to the next heading of the same or shallower level; or {textToFind}. " +
-            'Set startIndex == endIndex to INSERT markdown at an index without deleting anything. ' +
-            'Use this instead of modifyText whenever the replacement is multi-line or contains lists — modifyText is text-only and flattens list nesting. ' +
-            'Use replaceDocumentWithMarkdown when you are rewriting the whole body, and appendMarkdown to add to the end. ' +
-            'Content outside the range is left untouched, including images, horizontal rules, and other sections; only content inside the range is checked for markdown fidelity, and by default a range holding an image or footnote is refused rather than silently flattened (onFidelityLoss). ' +
-            'Pass dryRun to see the resolved range and what would be lost without writing. ' +
-            'The write is guarded by the revision the read saw. If the document changed since you read it, an afterHeading/headingId or textToFind target is re-resolved against the current document and proceeds when the change did not touch the section; an explicit startIndex/endIndex is refused unless the change landed strictly after the range, since explicit indices have no anchor to re-resolve. Refusals name what changed and where.',
+            "Set startIndex == endIndex to INSERT markdown at an index without deleting anything. " +
+            "Use this instead of modifyText whenever the replacement is multi-line or contains lists — modifyText is text-only and flattens list nesting. " +
+            "Use replaceDocumentWithMarkdown when you are rewriting the whole body, and appendMarkdown to add to the end. " +
+            "Content outside the range is left untouched, including images, horizontal rules, and other sections; only content inside the range is checked for markdown fidelity, and by default a range holding an image or footnote is refused rather than silently flattened (onFidelityLoss). " +
+            "Pass dryRun to see the resolved range and what would be lost without writing. " +
+            "The write is guarded by the revision the read saw. " +
+            "If the document changed since you read it, an afterHeading/headingId or textToFind target is re-resolved against the current document and proceeds when the change did not touch the section; an explicit startIndex/endIndex is refused unless the change landed strictly after the range, since explicit indices have no anchor to re-resolve. " +
+            "Refusals name what changed and where.",
         parameters: ReplaceRangeParameters,
         execute: async (args, { log }) => {
             const tabId = args.tabId ?? null;

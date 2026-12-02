@@ -4,6 +4,7 @@ import { getDriveClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'listPermissions',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description: 'Lists all sharing permissions on a Drive file or folder. Shows who the file is shared with (users, groups, domains, anyone) along with their roles (reader, commenter, writer, owner, etc.). Use addPermission/updatePermission/removePermission to change sharing.',
         parameters: z.object({
             fileId: z.string().describe('The ID of the file or folder whose permissions to list.'),

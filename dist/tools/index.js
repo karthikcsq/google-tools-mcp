@@ -323,6 +323,11 @@ export async function registerAllTools(destination, { lazy = false } = {}) {
     const registeredTools = new Map();
     const server = {
         addTool(definition) {
+            const hints = definition.annotations;
+            if (typeof hints?.readOnlyHint !== 'boolean' || typeof hints.openWorldHint !== 'boolean'
+                || (!hints.readOnlyHint && (typeof hints.destructiveHint !== 'boolean' || typeof hints.idempotentHint !== 'boolean'))) {
+                throw new Error(`Missing tool annotations for ${definition.name}`);
+            }
             registeredTools.set(definition.name, definition);
             return destination.addTool({
                 ...definition,
@@ -355,6 +360,7 @@ export async function registerAllTools(destination, { lazy = false } = {}) {
     // --- Help tool (always available) ---
     server.addTool({
         name: 'help',
+        annotations: { readOnlyHint: true, openWorldHint: false },
         description:
             'Show documentation for google-tools-mcp: setup instructions, available tool categories, environment variables, and troubleshooting. ' +
             'Call this when you need guidance on how to use the Google Workspace tools. ' +
@@ -432,6 +438,7 @@ export async function registerAllTools(destination, { lazy = false } = {}) {
     // --- Logout tool (always available) ---
     server.addTool({
         name: 'logout',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
         description:
             'Log out of the current Google account by deleting the saved OAuth token. Run npx google-tools-mcp auth in a terminal before calling Google tools again.',
         parameters: z.object({}),
@@ -455,6 +462,7 @@ export async function registerAllTools(destination, { lazy = false } = {}) {
     // --- Troubleshoot tool (always available) ---
     server.addTool({
         name: 'troubleshoot',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description:
             'Run a health check on google-tools-mcp: verify OAuth token, test API connectivity, show config and recent logs. Call this when tools are failing or behaving unexpectedly.',
         parameters: z.object({}),
@@ -600,6 +608,7 @@ export async function registerAllTools(destination, { lazy = false } = {}) {
     // --- Feedback tool (always available) ---
     server.addTool({
         name: 'feedback',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         description:
             'Draft feedback or a bug report for google-tools-mcp. Review the generated draft, then call again with confirmPublicPost: true and the returned draftId to publish exactly that reviewed draft. Recent activity requires explicit includeDiagnostics opt-in.',
         parameters: z.object({

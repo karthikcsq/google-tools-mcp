@@ -4,7 +4,8 @@ import { getDriveClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'listSharedWithMe',
-        description: 'Lists files and folders that have been shared with the user ("Shared with me"). Returns items shared by others that are not in the user\'s own Drive. Use folder IDs with listFolderContents to navigate into shared folders.',
+        annotations: { readOnlyHint: true, openWorldHint: true },
+        description: 'Lists files and folders that have been shared with the user ("Shared with me"). Use listSharedDrives for shared drives themselves. Returns items shared by others that are not in the user\'s own Drive. Use folder IDs with listFolderContents to navigate into shared folders.',
         parameters: z.object({
             mimeType: z
                 .string()

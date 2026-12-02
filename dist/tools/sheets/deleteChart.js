@@ -1,3 +1,4 @@
+import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getDriveClient, getSheetsClient } from '../../clients.js';
@@ -6,6 +7,7 @@ import { beginSheetsStructureMutation, ResourceReadHandleParameter } from '../..
 export function register(server) {
     server.addTool({
         name: 'deleteChart',
+        annotations: sheetWriteAnnotations('deleteChart'),
         description: 'Deletes a chart from a Google Spreadsheet by chart ID. ' +
             'The chart ID is returned when a chart is created with insertChart.',
         parameters: z.object({

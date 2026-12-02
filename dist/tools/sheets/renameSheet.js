@@ -1,3 +1,4 @@
+import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { beginSheetsStructureMutation, resolveStructureSheet, ResourceReadHandleParameter } from '../../resourceHandles.js';
@@ -6,6 +7,7 @@ import { getDriveClient, getSheetsClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'renameSheet',
+        annotations: sheetWriteAnnotations('renameSheet', true),
         description: 'Renames a sheet (tab) in a spreadsheet. Use getSpreadsheetInfo to find the numeric sheet ID.',
         parameters: z.object({
             readHandle: ResourceReadHandleParameter,

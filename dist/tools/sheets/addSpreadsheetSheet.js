@@ -1,3 +1,4 @@
+import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getSheetsClient } from '../../clients.js';
@@ -5,6 +6,7 @@ import * as SheetsHelpers from '../../googleSheetsApiHelpers.js';
 export function register(server) {
     server.addTool({
         name: 'addSheet',
+        annotations: sheetWriteAnnotations('addSheet'),
         description: "Adds a new sheet (tab) to an existing spreadsheet. Returns the new sheet's title and ID.",
         parameters: z.object({
             spreadsheetId: z

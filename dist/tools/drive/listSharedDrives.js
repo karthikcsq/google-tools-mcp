@@ -4,7 +4,8 @@ import { getDriveClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'listSharedDrives',
-        description: 'Lists all Shared Drives (Team Drives) the user has access to. Use the returned drive ID with listFolderContents to browse its contents.',
+        annotations: { readOnlyHint: true, openWorldHint: true },
+        description: 'Lists all Shared Drives (Team Drives) the user has access to. Use listSharedWithMe for individually shared items. Use the returned drive ID with listFolderContents to browse its contents.',
         parameters: z.object({
             maxResults: z
                 .number()

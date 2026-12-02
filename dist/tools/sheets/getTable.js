@@ -5,6 +5,7 @@ import * as SheetsHelpers from '../../googleSheetsApiHelpers.js';
 export function register(server) {
     server.addTool({
         name: 'getTable',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description: 'Gets detailed information about a specific table including its columns, range, and properties. Use the table name or ID returned by listTables.',
         parameters: z.object({
             spreadsheetId: z

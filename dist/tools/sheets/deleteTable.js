@@ -1,3 +1,4 @@
+import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getDriveClient, getSheetsClient } from '../../clients.js';
@@ -12,6 +13,7 @@ import {
 export function register(server) {
     server.addTool({
         name: 'deleteTable',
+        annotations: sheetWriteAnnotations('deleteTable'),
         description: 'Deletes a table from a spreadsheet. By default, only removes the table object and formatting while keeping the cell data. Optionally clears the data as well. Modern deleteData calls require a readSpreadsheet handle that contains the table data range; data-preserving deletes use getSpreadsheetInfo.',
         parameters: z.object({
             spreadsheetId: z

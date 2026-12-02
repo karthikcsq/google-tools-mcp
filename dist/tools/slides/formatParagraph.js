@@ -5,8 +5,9 @@ import { getSlidesClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'formatSlidesParagraph',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
         description:
-            'Apply paragraph formatting (alignment, line spacing, bullets) to a text element in Google Slides.',
+            'Apply paragraph formatting (alignment, line spacing, bullets) to a text element in Google Slides. Use formatSlidesText for character styling.',
         parameters: z.object({
             presentationId: z.string().describe('Presentation ID'),
             objectId: z.string().describe('Object ID of the text element'),

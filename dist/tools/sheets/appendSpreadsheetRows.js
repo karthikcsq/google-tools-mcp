@@ -1,3 +1,4 @@
+import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getSheetsClient } from '../../clients.js';
@@ -5,7 +6,10 @@ import * as SheetsHelpers from '../../googleSheetsApiHelpers.js';
 export function register(server) {
     server.addTool({
         name: 'appendRows',
-        description: 'Appends rows to the end of a sheet. Data is added after the last row with content in the specified range.',
+        annotations: sheetWriteAnnotations('appendRows'),
+        description: "Append rows to a sheet by range. " +
+            "Use appendTableRows for a named or identified table. " +
+            "Data is added after the last row with content in the specified range.",
         parameters: z.object({
             spreadsheetId: z
                 .string()
