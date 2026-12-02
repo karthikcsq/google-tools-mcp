@@ -195,6 +195,15 @@ function stdioMessages(output) {
     return () => (messages.length ? Promise.resolve(messages.shift()) : new Promise((resolve) => pending.push(resolve)));
 }
 
+async function listWorkspaceEntries() {
+    try {
+        return (await fs.readdir(WORKSPACE_ROOT, { recursive: true })).sort();
+    } catch (error) {
+        if (error.code === 'ENOENT') return [];
+        throw error;
+    }
+}
+
 async function listBaselines() {
     try {
         return (await fs.readdir(BASELINE_DIR)).sort();
@@ -1399,6 +1408,26 @@ describe('v2 stdio: implicit state is pinned to one connection', () => {
         return { runtime, send };
     }
 
+    it('keeps full and diff reads in memory when editable files are disabled', async () => {
+        const client = await stdioClient(await buildFactory(), 'no-editable-file');
+        const args = { documentId: DOC_ID, format: 'markdown', writeLocalFile: false };
+        try {
+            const before = await listWorkspaceEntries();
+            const full = await client.send('readDocument', args);
+            documentsGet.mockResolvedValue(docPayload('Changed text\n'));
+            const diff = await client.send('readDocument', { ...args, diffFromLastRead: true });
+            expect(textOf(full)).toContain('Hello world');
+            expect(textOf(diff)).toContain('+Changed text');
+            for (const result of [full, diff]) {
+                expect(result.structuredContent.readHandle).toEqual(expect.any(String));
+                expect(textOf(result)).not.toMatch(/Local file:|Edit this file|filePath=/);
+            }
+            expect(await listWorkspaceEntries()).toEqual(before);
+            const write = await client.send('probeWrite', { documentId: DOC_ID, readHandle: diff.readHandle });
+            expect(textOf(write)).toContain('probe-ok');
+        } finally { await client.runtime.close(); }
+    });
+
     it('chains three findAndReplace successors and explains a lost handle after restart', async () => {
         const factory = await buildFactory();
         const client = await stdioClient(factory, 'first-epoch');
@@ -1560,6 +1589,20 @@ describe('workspace ownership: unique editable copies over shared immutable base
             expect(first.content[0].text).toContain('sourceUri');
             expect(first.content[0].text).not.toContain('contentUri');
             expect(await listBaselines()).toEqual(ids);
+        } finally { await handler.close(); }
+    });
+
+    it('returns a usable HTTP handle without writing a local file', async () => {
+        const handler = createV2HttpHandler(await buildFactory(), { auth: { token: TOKEN } });
+        try {
+            const before = await listWorkspaceEntries();
+            const read = await call(handler, 'readDocument', {
+                documentId: DOC_ID, format: 'markdown', writeLocalFile: false,
+            });
+            expect(textOf(read)).not.toMatch(/Local file:|Edit this file|filePath=/);
+            expect(await listWorkspaceEntries()).toEqual(before);
+            const write = await call(handler, 'probeWrite', { documentId: DOC_ID, readHandle: read.readHandle });
+            expect(textOf(write)).toContain('probe-ok');
         } finally { await handler.close(); }
     });
 

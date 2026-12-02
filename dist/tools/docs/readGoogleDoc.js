@@ -133,9 +133,8 @@ export function register(server) {
                 .boolean()
                 .optional()
                 .default(true)
-                .describe("For Google Docs markdown output only (format='markdown'). If false, this read does not touch the on-disk local mirror file at all — no overwrite, no backup, response text is unaffected. " +
-                    'Use this to run a diffFromLastRead staleness check (or any read you do not intend to edit locally) without risking the mirror. ' +
-                    "When true (the default) and the SDK v2 runtime's per-handle capability system is not in play, this read overwrites the shared mirror at the path from a previous read of this document/tab; if that file's on-disk content is newer than this process's own last write to it (a local edit readDocument told you to make, still unpushed), it is backed up to '<path>.bak' first and the result says so — the overwrite still proceeds, so recover from the .bak file, not from a re-read."),
+                .describe("For Google Docs markdown reads, including diffs. If false, skip the editable file and local editing instructions. Read handles remain available on SDK v2. " +
+                    "By default, SDK v2 creates a separate editable file for each read. The legacy runtime refreshes the shared document/tab file and backs up newer local edits to '<path>.bak' before overwriting it."),
         }),
         execute: async (args, { log }) => {
             const docs = await getDocsClient();
@@ -210,6 +209,7 @@ export function register(server) {
                             modifiedTime,
                             revisionProjectionSource: allowWholeDocumentRearm ? res.data : null,
                             content,
+                            writeEditableFile: args.format !== 'markdown' || args.writeLocalFile !== false,
                         });
                     }
                     catch (handleError) {
