@@ -166,7 +166,7 @@ function makeServer(definitions, { logger = defaultLogger, serverInfo = DEFAULT_
 }
 
 /** Preload the legacy addTool registry once, then create side-effect-free SDK instances on demand. */
-export async function prepareMcpServerFactory({ registerTools = registerAllTools, logger = defaultLogger, serverInfo } = {}) {
+export async function prepareMcpServerFactory({ registerTools = (server) => registerAllTools(server, { lazy: true }), logger = defaultLogger, serverInfo } = {}) {
     const definitions = [];
     const names = new Set();
     await registerTools({ addTool(definition) {

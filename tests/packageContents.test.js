@@ -89,10 +89,10 @@ describe('npm package tarball contents', () => {
         expect(files).toContain('dist/index.js');
     });
 
-    it('contains only package metadata and runtime JavaScript', () => {
-        expect(files).toEqual(expect.arrayContaining(['package.json', 'README.md', 'LICENSE']));
+    it('contains only package metadata, the discovery catalog and runtime JavaScript', () => {
+        expect(files).toEqual(expect.arrayContaining(['package.json', 'README.md', 'LICENSE', 'dist/tools/catalog.json']));
         for (const packedPath of files) {
-            expect(packedPath).toMatch(/^(?:package\.json|README\.md|LICENSE|dist\/.+\.js)$/);
+            expect(packedPath).toMatch(/^(?:package\.json|README\.md|LICENSE|dist\/tools\/catalog\.json|dist\/.+\.js)$/);
             expect(packedPath).not.toMatch(/^dist\/.*\.test\.js$/);
         }
     });

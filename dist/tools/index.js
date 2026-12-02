@@ -1,7 +1,4 @@
-import { getMissingScope, SERVICE_SCOPES } from '../authScopes.js';
-// Tool registration — all categories loaded eagerly at startup.
-// (Claude Code doesn't support notifications/tools/list_changed,
-//  so lazy-loading doesn't work.)
+import { getMissingScope, SERVICE_SCOPES, SCOPES } from '../authScopes.js';
 import { z } from 'zod';
 import * as fs from 'fs/promises';
 import * as path from 'path';
@@ -9,14 +6,9 @@ import { fileURLToPath } from 'url';
 import * as os from 'os';
 import { randomUUID } from 'crypto';
 import { openBrowser, runArgv } from '../shellSafe.js';
-import { getTokenPath, SCOPES } from '../auth.js';
 import { getConfigDir, getLoadedConfigFiles, getConfigWarnings } from '../config.js';
-import { resetClients, withAuthRetry, getAuthClientIfReady } from '../clients.js';
 import { getLogFilePath, getStructuredLogFilePath, logger, readRecentToolCalls } from '../logger.js';
 import { classifyUpstreamError, describeGoogleFailure, findErrorCause, getPublicErrorMessage, publicError } from '../errors.js';
-import { drive as driveApi } from '@googleapis/drive';
-import { gmail as gmailApi } from '@googleapis/gmail';
-import { calendar as calendarApi } from '@googleapis/calendar';
 import { registerLegacyAliases } from './legacyAliases.js';
 
 function publicActivity(record) {
@@ -180,6 +172,7 @@ export async function executeRetrySafeTool(toolName, args, execute, {
     random = Math.random,
     now = () => Date.now(),
 } = {}) {
+    const { withAuthRetry } = await import('../clients.js');
     try {
         return await withAuthRetry(execute);
     } catch (error) {
@@ -228,7 +221,7 @@ function appendHintToError(error, toolName) {
 }
 
 // --- Category registry ---
-const CATEGORIES = {
+export const CATEGORIES = {
     files: {
         async loader(server) {
             const { registerDriveTools } = await import('./drive/index.js');
@@ -312,7 +305,7 @@ const CATEGORIES = {
 // ---------------------------------------------------------------------------
 // Public: register all tools eagerly, plus the logout utility.
 // ---------------------------------------------------------------------------
-export async function registerAllTools(destination) {
+export async function registerAllTools(destination, { lazy = false } = {}) {
     // Aliases forward to the original handler. Only the definition handed to
     // the transport gets retry and error handling, exactly once per call.
     const registeredTools = new Map();
@@ -332,11 +325,16 @@ export async function registerAllTools(destination) {
         },
     };
 
-    const started = performance.now();
-    for (const { loader } of Object.values(CATEGORIES)) {
-        await loader(server);
+    if (lazy) {
+        const { registerCatalog } = await import('./catalog.js');
+        registerCatalog(server, CATEGORIES);
+    } else {
+        const started = performance.now();
+        for (const { loader } of Object.values(CATEGORIES)) {
+            await loader(server);
+        }
+        logger.info("Loaded all", `${Object.keys(CATEGORIES).length} categories in ${Math.round(performance.now() - started)}ms.`);
     }
-    logger.info("Loaded all", `${Object.keys(CATEGORIES).length} categories in ${Math.round(performance.now() - started)}ms.`);
 
     // Register backward-compatible snake_case aliases for the renamed/consolidated
     // tools. Opt-in: set GOOGLE_MCP_ENABLE_LEGACY_ALIASES=true to register them.
@@ -390,7 +388,7 @@ export async function registerAllTools(destination) {
                     // one, claimed all seven of its optional fields were
                     // mandatory while tools/list said only documentId was.
                     schema = found.parameters
-                        ? z.toJSONSchema(found.parameters, { io: 'input', target: 'draft-2020-12' })
+                        ? found.parameters['~standard'].jsonSchema.input({ target: 'draft-2020-12' })
                         : null;
                 } catch {
                     // A schema that cannot be serialized must not take help down;
@@ -426,12 +424,14 @@ export async function registerAllTools(destination) {
             'Log out of the current Google account by deleting the saved OAuth token. Run npx google-tools-mcp auth in a terminal before calling Google tools again.',
         parameters: z.object({}),
         execute: async () => {
+            const { getTokenPath } = await import('../auth.js');
             const tokenPath = getTokenPath();
             try {
                 await fs.unlink(tokenPath);
             } catch (err) {
                 if (err.code !== 'ENOENT') throw err;
             }
+            const { resetClients } = await import('../clients.js');
             resetClients();
             return JSON.stringify({
                 success: true,
@@ -450,6 +450,7 @@ export async function registerAllTools(destination) {
             const report = { auth: {}, services: {}, config: {}, recentLogs: null, environment: {} };
 
             // --- Auth status ---
+            const { getTokenPath } = await import('../auth.js');
             const tokenPath = getTokenPath();
             try {
                 const tokenContent = await fs.readFile(tokenPath, 'utf8');
@@ -464,6 +465,7 @@ export async function registerAllTools(destination) {
             }
 
             // Try refreshing token
+            const { getAuthClientIfReady } = await import('../clients.js');
             const client = getAuthClientIfReady();
             if (client) {
                 try {
@@ -485,6 +487,7 @@ export async function registerAllTools(destination) {
             if (client && report.auth.status === 'valid') {
                 // Drive
                 try {
+                    const { drive: driveApi } = await import('@googleapis/drive');
                     const drive = driveApi({ version: 'v3', auth: client });
                     const res = await drive.about.get({ fields: 'user' });
                     report.services.drive = { status: 'ok', account: res.data.user?.emailAddress || 'unknown' };
@@ -494,6 +497,7 @@ export async function registerAllTools(destination) {
 
                 // Gmail
                 try {
+                    const { gmail: gmailApi } = await import('@googleapis/gmail');
                     const gmail = gmailApi({ version: 'v1', auth: client });
                     const res = await gmail.users.getProfile({ userId: 'me' });
                     report.services.gmail = { status: 'ok', email: res.data.emailAddress || 'unknown' };
@@ -503,6 +507,7 @@ export async function registerAllTools(destination) {
 
                 // Calendar
                 try {
+                    const { calendar: calendarApi } = await import('@googleapis/calendar');
                     const calendar = calendarApi({ version: 'v3', auth: client });
                     await calendar.calendarList.list({ maxResults: 1 });
                     report.services.calendar = { status: 'ok' };
@@ -648,9 +653,11 @@ export async function registerAllTools(destination) {
             } catch {}
 
             let authStatus = 'unknown';
+            const { getTokenPath } = await import('../auth.js');
             const tokenPath = getTokenPath();
             try {
                 await fs.access(tokenPath);
+                const { getAuthClientIfReady } = await import('../clients.js');
                 const client = getAuthClientIfReady();
                 if (client) {
                     try {

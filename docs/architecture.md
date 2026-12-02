@@ -28,7 +28,7 @@ email_threads  email_labels   email_settings calendar
 forms          slides         tasks          maps
 ```
 
-Startup awaits every category loader before advertising the catalog. Several categories share modules under `dist/tools/gmail/`, and some load tools from multiple directories.
+Discovery reads the bundled category descriptions and input schemas from `dist/tools/catalog.json`. The first call into each category loads its original validators and handlers. Concurrent calls share the same load. Several categories share modules under `dist/tools/gmail/`, and some load tools from multiple directories.
 
 Category loaders, aliases, and utilities all register through the same local adapter. It records original definitions for help and aliases, then passes a copy to the transport with auth retry and caller-facing error hints. Selected read-only calls can also retry transient upstream failures twice with bounded backoff. An alias invokes its target's original handler so a call gets one retry. The transport establishes request scope in `dist/mcpServer.js`.
 
@@ -61,7 +61,7 @@ Text inserted by this server carries the document's `NORMAL_TEXT` foreground col
 ## Adding a tool
 
 1. Create the module under the right `dist/tools/<category>/` directory, exporting a `register(server)` (or a named `registerXTools(server)` matching the directory's convention).
-2. Wire it into that category's `index.js`, or into the category loader in `dist/tools/index.js` if the directory has no index.
+2. Wire it into that category's `index.js`, or into the category loader in `dist/tools/index.js` if the directory has no index. Regenerate the catalog with `node scripts/tool-catalog.mjs`.
 3. Add a test under `tests/`.
 4. Update the tool counts in the README. They have drifted before, see [issue #72](https://github.com/karthikcsq/google-tools-mcp/issues/72).
 

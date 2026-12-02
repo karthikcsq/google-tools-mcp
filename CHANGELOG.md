@@ -18,6 +18,10 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
+## [4.0.0-rc.13] - 2026-12-01
+
+- Serve the complete tool catalog before loading Google clients and category handlers so concurrent stdio launches can connect promptly (#160).
+
 ## [4.0.0-rc.12] - 2026-12-01
 
 PR [#171](https://github.com/karthikcsq/google-tools-mcp/pull/171) by
