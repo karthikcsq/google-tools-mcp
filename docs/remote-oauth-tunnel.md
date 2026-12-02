@@ -10,6 +10,8 @@ For example, on a Mac with the redirect on the clipboard, pipe it directly over 
 pbpaste | ssh YOUR_REMOTE_SSH_HOST google-tools-mcp auth complete FLOW_ID
 ```
 
+On Linux with Wayland, use `wl-paste --no-newline` in place of `pbpaste`; on Windows PowerShell use `Get-Clipboard -Raw`. SSH needs the binary on the remote non-interactive PATH, or use `npx -y google-tools-mcp` there. Desktop OAuth clients accept the random loopback port. For a Web client, set `GOOGLE_MCP_OAUTH_PORT` and register the exact `http://127.0.0.1:PORT` redirect URI.
+
 Replace `FLOW_ID` with the value from start. Alternatively, supply a privately transferred file on the MCP host with `google-tools-mcp auth complete FLOW_ID --file PATH`. Restrict the file to your account (mode `0600` on Unix), then remove it after completion. Clear the clipboard. Run both commands under the same account and `GOOGLE_MCP_PROFILE`. Each flow expires after ten minutes and allows one exchange attempt. Start a fresh flow if it expires or the exchange fails.
 
 Google's seven-day refresh-token expiry for external apps in Testing still applies. See [production OAuth setup](production-oauth.md).

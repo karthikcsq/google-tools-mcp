@@ -20,7 +20,7 @@ into one release.
 
 ## [4.0.0-rc.8] - 2026-12-01
 
-- Add split OAuth consent for remote hosts with profile-scoped PKCE and private redirect input (#181).
+- Add split OAuth consent for remote hosts with atomic single-use PKCE records, expired-flow cleanup and bounded private redirect input (#181).
 
 ## [4.0.0-rc.7] - 2026-12-01
 

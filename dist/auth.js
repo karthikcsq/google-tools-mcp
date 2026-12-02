@@ -402,6 +402,33 @@ export async function runAuthFlow(service) {
     return authenticate(await consentScopes(service), service);
 }
 
+const FLOW_TTL = 600_000;
+const flowName = /^oauth-[a-f0-9]{48}\.json$/;
+
+function parseFlow(data) {
+    const record = JSON.parse(data);
+    if (typeof record?.redirectUri !== 'string' || !/^http:\/\/127\.0\.0\.1:\d+$/.test(record.redirectUri)
+        || !URL.canParse(record.redirectUri) || !Number.isSafeInteger(record.expiresAt)
+        || ![record.state, record.verifier].every(value => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value))
+        || typeof record.clientId !== 'string' || !Array.isArray(record.scopes)
+        || !record.scopes.every(scope => typeof scope === 'string')) throw new Error('Invalid pending authorization.');
+    return record;
+}
+
+async function sweepFlows(dir) {
+    for (const name of await fs.readdir(dir)) {
+        const file = path.join(dir, name);
+        try {
+            if (flowName.test(name)) {
+                const data = await fs.readFile(file, 'utf8');
+                try { if (parseFlow(data).expiresAt > Date.now()) continue; } catch {}
+            } else if (!name.endsWith('.tmp') || !flowName.test(name.slice(0, -4))
+                || Date.now() - (await fs.stat(file)).mtimeMs < FLOW_TTL) continue;
+            await fs.unlink(file);
+        } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    }
+}
+
 export async function startRemoteAuth(service) {
     const scopes = await consentScopes(service);
     const { client_id, client_secret } = await loadClientSecrets();
@@ -411,11 +438,22 @@ export async function startRemoteAuth(service) {
     const { verifier, challenge } = createPkcePair();
     const flowId = randomBytes(24).toString('hex');
     const url = authorizationUrl(client, scopes, state, challenge);
-    const record = { clientId: client_id, state, verifier, redirectUri, scopes, service, expiresAt: Date.now() + 600_000 };
+    const record = { clientId: client_id, state, verifier, redirectUri, scopes, service, expiresAt: Date.now() + FLOW_TTL };
     const dir = getConfigDir();
     await fs.mkdir(dir, { recursive: true, mode: 0o700 });
     await fs.chmod(dir, 0o700);
-    await fs.writeFile(path.join(dir, 'oauth-' + flowId + '.json'), JSON.stringify(record), { flag: 'wx', mode: 0o600 });
+    await sweepFlows(dir);
+    const file = path.join(dir, 'oauth-' + flowId + '.json');
+    const temporary = file + '.tmp';
+    const handle = await fs.open(temporary, 'wx', 0o600);
+    try {
+        try {
+            await handle.writeFile(JSON.stringify(record));
+            await handle.sync();
+        } finally { await handle.close(); }
+        // link publishes atomically with no replacement; rename could overwrite an existing flow.
+        await fs.link(temporary, file);
+    } finally { await fs.unlink(temporary); }
     return { authorizationUrl: url, flowId };
 }
 
@@ -425,7 +463,11 @@ export async function completeRemoteAuth(flowId, callback) {
     const unavailable = new Error('Flow already used or unknown in this profile. Run auth start again.');
     let record;
     try {
-        record = JSON.parse(await fs.readFile(file, 'utf8'));
+        const data = await fs.readFile(file, 'utf8');
+        try { record = parseFlow(data); } catch {
+            await fs.rm(file, { force: true });
+            throw new Error('Invalid pending record.');
+        }
     } catch (error) {
         if (error.code === 'ENOENT') throw unavailable;
         throw new Error('Cannot read pending authorization. Run auth start again.');
@@ -458,8 +500,10 @@ export async function completeRemoteAuth(flowId, callback) {
     let tokens;
     try {
         ({ tokens } = await client.getToken({ code: params.get('code'), codeVerifier: record.verifier }));
-    } catch {
-        throw new Error('Google token exchange failed. Run auth start again.');
+    } catch (error) {
+        const reason = error?.response?.data?.error;
+        const detail = typeof reason === 'string' && /^[a-z_]{1,40}$/.test(reason) ? ' (' + reason + ')' : '';
+        throw new Error('Google token exchange failed' + detail + '. Run auth start again.');
     }
     await finishConsent(client, tokens, record.scopes, record.service);
 }

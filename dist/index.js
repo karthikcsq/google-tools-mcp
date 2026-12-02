@@ -186,8 +186,17 @@ if (process.argv[2] === 'auth') {
                 } finally { await handle.close(); }
             } else {
                 if (process.stdin.isTTY) throw new Error('Pipe the redirect URL on stdin or use --file PATH.');
-                const { text } = await import('node:stream/consumers');
-                callback = await text(process.stdin);
+                const timer = setTimeout(() => process.stdin.destroy(new Error('Redirect input timed out.')), 30_000);
+                const chunks = [];
+                let bytes = 0;
+                try {
+                    for await (const chunk of process.stdin) {
+                        bytes += chunk.length;
+                        if (bytes > 8192) throw new Error('Redirect input exceeds 8192 bytes.');
+                        chunks.push(chunk);
+                    }
+                    callback = Buffer.concat(chunks).toString('utf8');
+                } finally { clearTimeout(timer); }
             }
             await completeRemoteAuth(args[1], callback);
         } else {

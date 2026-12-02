@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from '@jest/globals';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -16,10 +16,16 @@ const access = 'synthetic-access-token';
 beforeAll(async () => {
     const library = createRequire(import.meta.url).resolve('google-auth-library');
     await writeFile(preload, `
+        import fs from 'node:fs/promises';
+        import { syncBuiltinESMExports } from 'node:module';
+        if (process.env.FAIL_PUBLISH) {
+            fs.link = async () => { throw new Error('simulated publication failure'); };
+            syncBuiltinESMExports();
+        }
         import google from ${JSON.stringify(pathToFileURL(library).href)};
         google.OAuth2Client.prototype.getToken = async function ({ code, codeVerifier }) {
-            if (process.env.FAIL_EXCHANGE) throw new Error([code, codeVerifier, '${access}'].join(' '));
-            if (code !== '${code}' || codeVerifier !== process.env.EXPECT_VERIFIER) throw new Error('bad exchange');
+            if (process.env.FAIL_EXCHANGE) throw Object.assign(new Error(codeVerifier), { response: { data: { error: 'invalid_grant', error_description: code } } });
+            if (this.redirectUri !== process.env.EXPECT_REDIRECT || code !== '${code}' || codeVerifier !== process.env.EXPECT_VERIFIER) throw new Error('bad exchange');
             return { tokens: { refresh_token: '${refresh}', access_token: '${access}' } };
         };
     `);
@@ -48,6 +54,7 @@ async function start() {
 test('separate processes persist PKCE, validate the callback and allow one private exchange', async () => {
     const { flowId, file, record, callback, result, authorizationUrl } = await start();
     const url = new URL(authorizationUrl);
+    expect(url.searchParams.get('code_challenge_method')).toBe('S256');
     expect(url.searchParams.get('state')).toBe(record.state);
     expect(url.searchParams.get('redirect_uri')).toBe(record.redirectUri);
     expect(url.searchParams.get('code_challenge')).toBe(createHash('sha256').update(record.verifier).digest('base64url'));
@@ -56,7 +63,7 @@ test('separate processes persist PKCE, validate the callback and allow one priva
     const bare = cli(args, code);
     const mismatch = cli(args, callback.replace(record.state, 'wrong'));
     const argv = cli([...args, callback]);
-    const success = cli(args, callback, { EXPECT_VERIFIER: record.verifier });
+    const success = cli(args, callback, { EXPECT_VERIFIER: record.verifier, EXPECT_REDIRECT: record.redirectUri });
     const reuse = cli(args, callback);
     expect(bare.stderr).toMatch(/full redirect/);
     expect(mismatch.stderr).toMatch(/state mismatch/);
@@ -77,8 +84,69 @@ test('expired records are removed and exchange diagnostics cannot expose credent
     const next = await start();
     const input = path.join(root, 'private-input');
     await writeFile(input, next.callback, { mode: 0o600 });
+    const token = path.join(profile, 'token.json');
+    await writeFile(token, 'existing token');
     const failed = cli(['complete', next.flowId, '--file', input], '', { FAIL_EXCHANGE: '1' });
-    expect(failed.stderr).toMatch(/exchange failed/);
+    expect(failed.stderr).toMatch(/exchange failed \(invalid_grant\)/);
+    expect(await readFile(token, 'utf8')).toBe('existing token');
+    expect(await readdir(profile)).not.toContain(path.basename(next.file));
+    expect(cli(['complete', next.flowId], next.callback).stderr).toMatch(/already used/);
     const output = failed.stdout + failed.stderr + await readFile(path.join(root, 'test.log'), 'utf8');
     for (const secret of [code, next.callback, next.record.verifier, access]) expect(output).not.toContain(secret);
 }, 90000);
+
+test.each([
+    ['missing state', url => url.searchParams.delete('state')],
+    ['access denied', url => url.searchParams.set('error', 'access_denied')],
+    ['duplicate code', url => url.searchParams.append('code', code)],
+    ['duplicate state', url => url.searchParams.append('state', 'another')],
+    ['wrong host', url => { url.hostname = 'localhost'; }],
+    ['wrong port', url => { url.port = '42'; }],
+    ['wrong path', url => { url.pathname = '/other'; }],
+])('rejects %s before consuming the flow', async (_, change) => {
+    const flow = await start();
+    const url = new URL(flow.callback);
+    change(url);
+    expect(cli(['complete', flow.flowId], url.href).status).toBe(1);
+    expect(await readFile(flow.file, 'utf8')).toContain(flow.record.verifier);
+}, 30000);
+
+test.each(['../outside', 'a'.repeat(47)])('rejects invalid identifier %s', id => {
+    expect(cli(['complete', id], code).stderr).toMatch(/Usage/);
+});
+
+(process.platform === 'win32' ? test.skip : test)('rejects world-readable callback file', async () => {
+    const flow = await start();
+    const file = path.join(root, 'public-input');
+    await writeFile(file, flow.callback);
+    await chmod(file, 0o644);
+    expect(cli(['complete', flow.flowId, '--file', file]).stderr).toMatch(/private callback file/);
+});
+
+test('isolates profiles, sweeps corrupt records and removes failed publications', async () => {
+    const first = await start();
+    await writeFile(first.file, '{');
+    const second = await start();
+    expect(second.flowId).not.toBe(first.flowId);
+    expect(await readdir(profile)).not.toContain(path.basename(first.file));
+    expect(cli(['complete', second.flowId], second.callback, { GOOGLE_MCP_PROFILE: 'other' }).stderr).toMatch(/unknown/);
+    await writeFile(second.file, JSON.stringify({ ...second.record, redirectUri: false }));
+    expect(cli(['complete', second.flowId], second.callback).stderr).toMatch(/Run auth start again/);
+    expect(await readdir(profile)).not.toContain(path.basename(second.file));
+    const before = await readdir(profile);
+    expect(cli(['start'], '', { FAIL_PUBLISH: '1' }).status).toBe(1);
+    expect(await readdir(profile)).toEqual(before);
+}, 60000);
+
+test('concurrent completion permits one successful exchange', async () => {
+    const flow = await start();
+    function complete() {
+        const child = spawn(process.execPath, ['--import', pathToFileURL(preload).href, 'dist/index.js', 'auth', 'complete', flow.flowId], {
+            env: { ...process.env, XDG_CONFIG_HOME: root, GOOGLE_MCP_PROFILE: 'example', GOOGLE_CLIENT_ID: 'test-client',
+                GOOGLE_CLIENT_SECRET: 'test-secret', EXPECT_VERIFIER: flow.record.verifier, EXPECT_REDIRECT: flow.record.redirectUri },
+        });
+        child.stdin.end(flow.callback);
+        return new Promise((resolve, reject) => child.once('error', reject).once('close', resolve));
+    }
+    expect((await Promise.all([complete(), complete()])).sort()).toEqual([0, 1]);
+}, 30000);
