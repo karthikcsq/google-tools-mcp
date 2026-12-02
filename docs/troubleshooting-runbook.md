@@ -51,8 +51,4 @@ explicitly enabled, the draft includes recent redacted JSONL records.
 
 ## Startup timing
 
-The pre-handshake line `Loaded all N categories in Nms.` is emitted after tool
-registration but before `server.start()` completes, so Claude Code captures it.
-The later `MCP Server running ... in Nms.` ready line is normally visible only
-when the server is run directly. `LOG_LEVEL=warn`, `error`, or `silent` hides
-both info lines by operator choice.
+The `MCP Server running ... in Nms.` info line measures process startup through transport readiness. The catalog is available at that point. Category imports happen on first use. Check the server log when a client stops capturing stderr at the handshake. A startup exit or handled termination before readiness logs `Server exited before transport readiness.` at warn level. A forced OS kill can leave no exit record.

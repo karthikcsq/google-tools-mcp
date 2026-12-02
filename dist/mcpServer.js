@@ -154,7 +154,7 @@ function makeServer(definitions, { logger = defaultLogger, serverInfo = DEFAULT_
                 const result = await (requestContext ? runWithRequestContext(requestContext, execute) : execute());
                 logToolCall({ ts: new Date().toISOString(), event: 'tool_call', tool: definition.name, reqId,
                     durationMs: Date.now() - startedAt, outcome: 'ok', errCode: null, errMsg: null, argShape: getArgumentShape(args) });
-                const notice = takeUpdateNotice?.();
+                const notice = result.isError ? undefined : takeUpdateNotice?.();
                 return notice ? { ...result, content: [...result.content, { type: 'text', text: notice }] } : result;
             } catch (error) {
                 logToolCall({ ts: new Date().toISOString(), event: 'tool_call', tool: definition.name, reqId,
@@ -167,7 +167,7 @@ function makeServer(definitions, { logger = defaultLogger, serverInfo = DEFAULT_
 }
 
 /** Preload the legacy addTool registry once, then create side-effect-free SDK instances on demand. */
-export async function prepareMcpServerFactory({ registerTools = registerAllTools, logger = defaultLogger, serverInfo, takeUpdateNotice } = {}) {
+export async function prepareMcpServerFactory({ registerTools = (server) => registerAllTools(server, { lazy: true }), logger = defaultLogger, serverInfo, takeUpdateNotice } = {}) {
     const definitions = [];
     const names = new Set();
     await registerTools({ addTool(definition) {

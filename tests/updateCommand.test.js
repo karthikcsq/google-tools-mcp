@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { jest, expect, test } from '@jest/globals';
 import { runUpdate } from '../dist/updateCommand.js';
-import { fetchLatestVersion, versionReport, isNewerVersion } from '../dist/updateCheck.js';
+import { fetchLatestVersion, versionMessage, versionReport, isNewerVersion } from '../dist/updateCheck.js';
 import { applyDoctorVersion, formatDoctorReport } from '../dist/doctor.js';
 
 const entrypointPath = path.resolve('global/google-tools-mcp/dist/index.js');
@@ -74,4 +74,32 @@ test('normalizes versions, rejects shell text, and handles an unpublished next t
     expect(await fetchLatestVersion({ fetchImpl: response({ version: ' v3.4.6 ' }) })).toBe('3.4.6');
     expect(await fetchLatestVersion({ fetchImpl: response({ version: '3.4.6 & command' }) })).toBeNull();
     expect(await fetchLatestVersion({ currentVersion: '4.0.0-rc.10', fetchImpl: response({ latest: '3.4.6' }) })).toBe('3.4.6');
+});
+
+test('uses the configured registry for prerelease tags and explains an ahead prerelease', async () => {
+    const fetchImpl = jest.fn(async () => ({ ok: true, json: async () => ({ latest: '3.4.6' }) }));
+    await fetchLatestVersion({ currentVersion: '4.0.0-rc.14', url: 'https://mirror.example/npm/google-tools-mcp/latest', fetchImpl });
+    expect(fetchImpl.mock.calls[0][0]).toBe('https://mirror.example/npm/-/package/google-tools-mcp/dist-tags');
+    expect(versionMessage(versionReport('4.0.0-rc.14', '3.4.6'))).toContain("You're on a prerelease newer than the latest stable (3.4.6)");
+});
+
+test('accepts a real directory junction in the global prefix', async () => {
+    const fs = await import('node:fs/promises');
+    const os = await import('node:os');
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'update-prefix-'));
+    try {
+        const root = path.join(dir, 'global');
+        const alias = path.join(dir, 'alias');
+        const entry = path.join(root, 'google-tools-mcp', 'dist', 'index.js');
+        await fs.mkdir(path.dirname(entry), { recursive: true });
+        await fs.writeFile(entry, '');
+        try { await fs.symlink(root, alias, 'junction'); }
+        catch (error) { if (['EPERM', 'ENOTSUP', 'EACCES'].includes(error.code)) return; throw error; }
+        expect(await runUpdate({ ...options(), resolvePath: fs.realpath, entrypointPath: entry, run: async () => alias })).toMatch(/Updated/);
+    } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});
+
+test('gives fixed messages for missing npm and unreadable manifests', async () => {
+    await expect(runUpdate({ ...options(), run: async () => { throw Object.assign(new Error(), { code: 'ENOENT' }); } })).rejects.toThrow('npm not found');
+    await expect(runUpdate({ ...options(), read: async () => { throw new Error('/private'); } })).rejects.toThrow('Could not read the installed package manifest.');
 });
