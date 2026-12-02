@@ -23,7 +23,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const tasks = await getTasksClient();
-            log.info(`Updating task ${args.taskId} in list: ${args.taskListId}`);
+            log.info("Updating task", `${args.taskId} in list: ${args.taskListId}`);
 
             try {
                 const body = {};
@@ -52,7 +52,7 @@ export function register(server) {
                 }, null, 2);
             } catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error updating task: ${error.message || error}`);
+                log.error("Error updating task:", error.message || error);
                 if (error.code === 404)
                     throw publicError(`Task not found (taskId: ${args.taskId}, listId: ${args.taskListId}).`, error);
                 if (error.code === 403)

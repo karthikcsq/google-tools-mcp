@@ -17,7 +17,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const docs = await getDocsClient();
-            log.info(`Renaming tab ${args.tabId} to "${args.newTitle}" in doc ${args.documentId}`);
+            log.info("Renaming tab", `${args.tabId} to "${args.newTitle}" in doc ${args.documentId}`);
             try {
                 // Verify the tab exists
                 const docInfo = await docs.documents.get({
@@ -55,7 +55,7 @@ export function register(server) {
                 return `${docUrl}\nSuccessfully renamed tab from "${oldTitle}" to "${args.newTitle}".`;
             }
             catch (error) {
-                log.error(`Error renaming tab ${args.tabId} in doc ${args.documentId}: ${error.message || error}`);
+                log.error("Error renaming tab", `${args.tabId} in doc ${args.documentId}: ${error.message || error}`);
                 if (isPublicError(error))
                     throw error;
                 if (error.code === 404)

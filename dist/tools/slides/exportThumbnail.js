@@ -34,7 +34,7 @@ export function register(server) {
                 });
             } catch (error) {
                 if (error instanceof UserError) throw error;
-                log.error(`Error exporting thumbnail: ${error.message || error}`);
+                log.error("Error exporting thumbnail:", error.message || error);
                 throw wrapOperationError('export thumbnail', error, { status: error?.code });
             }
         },

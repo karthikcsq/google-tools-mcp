@@ -321,7 +321,7 @@ export async function registerAllTools(destination) {
     for (const { loader } of Object.values(CATEGORIES)) {
         await loader(server);
     }
-    logger.info(`Loaded all ${Object.keys(CATEGORIES).length} categories in ${Math.round(performance.now() - started)}ms.`);
+    logger.info("Loaded all", `${Object.keys(CATEGORIES).length} categories in ${Math.round(performance.now() - started)}ms.`);
 
     // Register backward-compatible snake_case aliases for the renamed/consolidated
     // tools. Opt-in: set GOOGLE_MCP_ENABLE_LEGACY_ALIASES=true to register them.

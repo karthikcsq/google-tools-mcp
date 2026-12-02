@@ -22,7 +22,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
-            log.info(`Creating document from template ${args.templateId} with title "${args.newTitle}"`);
+            log.info("Creating document from template", `${args.templateId} with title "${args.newTitle}"`);
             try {
                 // First copy the template
                 const copyMetadata = {
@@ -81,7 +81,7 @@ export function register(server) {
                     }
                     catch (replacementError) {
                         contentKnown = false;
-                        log.warn(`Document created but failed to apply replacements: ${replacementError.message}`);
+                        log.warn("Document created but failed to apply replacements:", replacementError.message);
                         result += `\n\nDocument created but failed to apply text replacements. You can make changes manually. ` +
                             `This document was NOT seeded as read — call readDocument for it before making any edits.`;
                     }
@@ -123,14 +123,14 @@ export function register(server) {
                         // The document itself was created successfully; failing to
                         // seed read state only means the next mutation must call
                         // readDocument first (fail closed), not that this call failed.
-                        log.warn(`Document ${document.id} created but read state could not be seeded: ${seedError.message}`);
+                        log.warn("Document", `${document.id} created but read state could not be seeded: ${seedError.message}`);
                     }
                 }
                 return result;
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error creating document from template: ${error.message || error}`);
+                log.error("Error creating document from template:", error.message || error);
                 if (error.code === 404)
                     throw publicError('Template document or parent folder not found. Check the IDs.', error);
                 if (error.code === 403)

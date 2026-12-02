@@ -707,7 +707,7 @@ export async function createTableHelper(sheets, spreadsheetId, tableDefinition) 
         if (error.code === 400) {
             const description = apiErrorDescription(error);
             if (!description) throw wrapOperationError('create spreadsheet table', error, { status: error?.code });
-            throw new UserError(`Invalid table definition: ${description}`, error);
+            throw new UserError('Invalid table definition.', error);
         }
         if (error.code === 403) {
             throwPermissionOrNormalize(error, 'create spreadsheet table', 'Permission denied. Ensure you have write access to this spreadsheet.');
@@ -776,7 +776,7 @@ export async function updateTableRangeHelper(sheets, spreadsheetId, tableId, new
         if (error.code === 400) {
             const description = apiErrorDescription(error);
             if (!description) throw wrapOperationError('update spreadsheet table range', error, { status: error?.code });
-            throw new UserError(`Invalid range: ${description}`, error);
+            throw new UserError('Invalid range.', error);
         }
         if (error.code === 403) {
             throwPermissionOrNormalize(error, 'update spreadsheet table range', 'Permission denied. Ensure you have write access to this spreadsheet.');
@@ -822,7 +822,7 @@ export async function appendToTableHelper(sheets, spreadsheetId, tableId, values
         if (error.code === 400) {
             const description = apiErrorDescription(error);
             if (!description) throw wrapOperationError('append spreadsheet table rows', error, { status: error?.code });
-            throw new UserError(`Invalid data: ${description}`, error);
+            throw new UserError('Invalid data.', error);
         }
         if (error.code === 403) {
             throwPermissionOrNormalize(error, 'append spreadsheet table rows', 'Permission denied. Ensure you have write access to this spreadsheet.');

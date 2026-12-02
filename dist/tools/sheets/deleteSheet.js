@@ -35,7 +35,7 @@ export function register(server) {
             const sheets = await getSheetsClient();
             const drive = await getDriveClient();
             log.info(
-                `Deleting sheet ID ${args.sheetId} from spreadsheet ${args.spreadsheetId}`,
+                "Deleting sheet ID", `${args.sheetId} from spreadsheet ${args.spreadsheetId}`,
             );
             try {
                 const lease = await beginSheetsStructureMutation({
@@ -75,7 +75,7 @@ export function register(server) {
                 return `${sheetUrl}\nSuccessfully deleted sheet (ID: ${args.sheetId}) from spreadsheet.`;
             } catch (error) {
                 log.error(
-                    `Error deleting sheet in spreadsheet ${args.spreadsheetId}: ${error.message || error}`,
+                    "Error deleting sheet in spreadsheet", `${args.spreadsheetId}: ${error.message || error}`,
                 );
                 if (error instanceof UserError) throw error;
                 throw wrapOperationError('delete sheet', error, {

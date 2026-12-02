@@ -103,7 +103,7 @@ export function register(server) {
                 });
                 return JSON.stringify({ success: true, message: `Applied styling to shape ${args.objectId}` });
             } catch (error) {
-                log.error(`Error styling shape: ${error.message || error}`);
+                log.error("Error styling shape:", error.message || error);
                 throw wrapOperationError('style shape', error, { status: error?.code });
             }
         },

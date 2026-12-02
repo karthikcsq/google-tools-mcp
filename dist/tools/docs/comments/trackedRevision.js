@@ -27,7 +27,7 @@ export async function refreshTrackedRevisionAfterComment(documentId, log) {
         const res = await docs.documents.get({ documentId, fields: 'revisionId' });
         refreshRevision(documentId, res?.data?.revisionId);
     } catch (error) {
-        log?.warn?.(`Could not refresh the tracked revision of ${documentId} after the comment change: `
+        log?.warn?.("trackedRevision diagnostic:", `Could not refresh the tracked revision of ${documentId} after the comment change: `
             + `${error?.message || error}. The next edit may report a revision conflict; read the document again if it does.`);
     }
 }

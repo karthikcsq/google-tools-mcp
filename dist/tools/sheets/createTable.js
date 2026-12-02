@@ -67,7 +67,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
-            log.info(`Creating table "${args.name}" in spreadsheet: ${args.spreadsheetId}`);
+            log.info("Creating table \"", `${args.name}" in spreadsheet: ${args.spreadsheetId}`);
             try {
                 // Parse the range to get sheet name and grid range
                 const { sheetName, a1Range } = SheetsHelpers.parseRange(args.range);
@@ -111,7 +111,7 @@ export function register(server) {
                 }, null, 2);
             }
             catch (error) {
-                log.error(`Error creating table: ${error.message || error}`);
+                log.error("Error creating table:", error.message || error);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('create table', error, { status: error?.code });

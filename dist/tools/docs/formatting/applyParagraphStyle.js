@@ -211,20 +211,20 @@ export function register(server) {
             const docs = await getDocsClient();
             let startIndex;
             let endIndex;
-            log.info(`Applying paragraph style to document ${args.documentId}${args.tabId ? ` (tab: ${args.tabId})` : ''}`);
-            log.info(`Style options: ${JSON.stringify(args.style)}`);
-            log.info(`Target specification: ${JSON.stringify(args.target)}`);
+            log.info("Applying paragraph style to document", `${args.documentId}${args.tabId ? ` (tab: ${args.tabId})` : ''}`);
+            log.info("Style options:", JSON.stringify(args.style));
+            log.info("Target specification:", JSON.stringify(args.target));
             try {
                 // STEP 1: Determine the target paragraph's range based on the targeting method
                 if ('textToFind' in args.target) {
                     // Find the text first
-                    log.info(`Finding text "${args.target.textToFind}" (instance ${args.target.matchInstance ?? 'auto'})${args.tabId ? ` in tab ${args.tabId}` : ''}`);
+                    log.info("Finding text \"", `${args.target.textToFind}" (instance ${args.target.matchInstance ?? 'auto'})${args.tabId ? ` in tab ${args.tabId}` : ''}`);
                     const textRange = await GDocsHelpers.findTextRange(docs, args.documentId, args.target.textToFind, args.target.matchInstance, args.tabId);
                     if (!textRange || textRange.found === false) {
                         throw publicError(textRange?.message
                             ?? `Could not find "${args.target.textToFind}" in the document${args.tabId ? ` (tab: ${args.tabId})` : ''}.`);
                     }
-                    log.info(`Found text at range ${textRange.startIndex}-${textRange.endIndex}, now locating containing paragraph`);
+                    log.info("Found text at range", `${textRange.startIndex}-${textRange.endIndex}, now locating containing paragraph`);
                     // Then find the paragraph containing this text
                     const paragraphRange = await GDocsHelpers.getParagraphRange(docs, args.documentId, textRange.startIndex, args.tabId);
                     if (!paragraphRange) {
@@ -232,24 +232,24 @@ export function register(server) {
                     }
                     startIndex = paragraphRange.startIndex;
                     endIndex = paragraphRange.endIndex;
-                    log.info(`Text is contained within paragraph at range ${startIndex}-${endIndex}`);
+                    log.info("Text is contained within paragraph at range", `${startIndex}-${endIndex}`);
                 }
                 else if ('indexWithinParagraph' in args.target) {
                     // Find paragraph containing the specified index
-                    log.info(`Finding paragraph containing index ${args.target.indexWithinParagraph}${args.tabId ? ` in tab ${args.tabId}` : ''}`);
+                    log.info("Finding paragraph containing index", `${args.target.indexWithinParagraph}${args.tabId ? ` in tab ${args.tabId}` : ''}`);
                     const paragraphRange = await GDocsHelpers.getParagraphRange(docs, args.documentId, args.target.indexWithinParagraph, args.tabId);
                     if (!paragraphRange) {
                         throw publicError(`Could not find paragraph containing index ${args.target.indexWithinParagraph}${args.tabId ? ` in tab ${args.tabId}` : ''}.`);
                     }
                     startIndex = paragraphRange.startIndex;
                     endIndex = paragraphRange.endIndex;
-                    log.info(`Located paragraph at range ${startIndex}-${endIndex}`);
+                    log.info("Located paragraph at range", `${startIndex}-${endIndex}`);
                 }
                 else if ('startIndex' in args.target && 'endIndex' in args.target) {
                     // Use directly provided range
                     startIndex = args.target.startIndex;
                     endIndex = args.target.endIndex;
-                    log.info(`Using provided paragraph range ${startIndex}-${endIndex}`);
+                    log.info("Using provided paragraph range", `${startIndex}-${endIndex}`);
                 }
                 // Verify that we have a valid range
                 if (startIndex === undefined || endIndex === undefined) {
@@ -267,9 +267,9 @@ export function register(server) {
                 }
                 let requestInfo = null;
                 if (hasStyleOptions) {
-                    log.info(`Building paragraph style request for range ${startIndex}-${endIndex}`);
+                    log.info("Building paragraph style request for range", `${startIndex}-${endIndex}`);
                     requestInfo = GDocsHelpers.buildUpdateParagraphStyleRequest(startIndex, endIndex, style, args.tabId);
-                    if (requestInfo) log.info(`Applying styles: ${requestInfo.fields.join(', ')}`);
+                    if (requestInfo) log.info("Applying styles:", requestInfo.fields.join(', '));
                 }
                 const lease = await beginDocsMutation(args.documentId, {
                     tabId: args.tabId ?? null,
@@ -297,7 +297,7 @@ export function register(server) {
                         await lease.abort();
                         throw error;
                     }
-                    log.info(`Setting bulletNestingLevel=${bulletNestingLevel} on the paragraph(s) in ${startIndex}-${endIndex} (${bulletRequests.length} requests).`);
+                    log.info("Setting bulletNestingLevel=", `${bulletNestingLevel} on the paragraph(s) in ${startIndex}-${endIndex} (${bulletRequests.length} requests).`);
                 }
                 // The bulletNestingLevel sequence's own zero-indent request
                 // (deleteParagraphBullets's preservation cleanup) must not be
@@ -317,8 +317,8 @@ export function register(server) {
             }
             catch (error) {
                 // Detailed error logging
-                log.error(`Error applying paragraph style in doc ${args.documentId}:`);
-                log.error(error.stack || error.message || error);
+                log.error("Error applying paragraph style in doc", `${args.documentId}:`);
+                log.error("Paragraph style operation failed:", error.stack || error.message || error);
                 if (isPublicError(error))
                     throw error;
                 if (error instanceof NotImplementedError)

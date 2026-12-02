@@ -14,7 +14,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
-            log.info(`Creating folder "${args.name}" ${args.parentFolderId ? `in parent ${args.parentFolderId}` : 'in root'}`);
+            log.info("Creating folder \"", `${args.name}" ${args.parentFolderId ? `in parent ${args.parentFolderId}` : 'in root'}`);
             try {
                 const folderMetadata = {
                     name: args.name,
@@ -37,7 +37,7 @@ export function register(server) {
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error creating folder: ${error.message || error}`);
+                log.error("Error creating folder:", error.message || error);
                 if (error.code === 404)
                     throw publicError('Parent folder not found. Check the parent folder ID.', error);
                 if (error.code === 403)

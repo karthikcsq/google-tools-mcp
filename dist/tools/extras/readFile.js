@@ -49,7 +49,7 @@ export function register(server) {
         }),
         execute: async ({ fileId }, { log }) => {
             const drive = await getDriveClient();
-            log.info(`Reading file ${fileId}`);
+            log.info("Reading file", fileId);
 
             try {
                 const meta = await drive.files.get({
@@ -72,7 +72,7 @@ export function register(server) {
                 return `# ${name}\n\n${text}`;
             } catch (error) {
                 if (error instanceof UserError) throw error;
-                log.error(`Error reading file: ${error.message}`);
+                log.error("Error reading file:", error.message);
                 if (error.code === 404)
                     throw new UserError(`File not found: ${fileId}`, error);
                 if (error.code === 403)

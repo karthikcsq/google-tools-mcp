@@ -11,14 +11,14 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const tasks = await getTasksClient();
-            log.info(`Creating task list: ${args.title}`);
+            log.info("Creating task list:", args.title);
 
             try {
                 const response = await tasks.tasklists.insert({ requestBody: { title: args.title } });
                 return JSON.stringify({ id: response.data.id, title: response.data.title }, null, 2);
             } catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error creating task list: ${error.message || error}`);
+                log.error("Error creating task list:", error.message || error);
 throw wrapOperationError('create task list', error, { status: error?.code });
             }
         },

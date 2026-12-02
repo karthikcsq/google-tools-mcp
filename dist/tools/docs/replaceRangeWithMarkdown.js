@@ -423,7 +423,7 @@ export function register(server) {
             if (args.filePath) {
                 try {
                     markdown = await fs.readFile(args.filePath, 'utf-8');
-                    log.info(`Read ${markdown.length} chars from file: ${args.filePath}`);
+                    log.info("Read", `${markdown.length} chars from file: ${args.filePath}`);
                 } catch (err) {
                     // A local fs error message carries server-side absolute paths,
                     // so it stays an internal cause (matching appendMarkdown).
@@ -542,7 +542,7 @@ export function register(server) {
                 const start = guarded.targets[0].startIndex;
                 const end = guarded.targets[0].endIndex;
                 if (guarded.changed && guarded.classified) {
-                    log.info(`replaceRangeWithMarkdown: document changed since the read; ${mode} target re-resolved ` +
+                    log.info("replaceRangeWithMarkdown diagnostic:", `replaceRangeWithMarkdown: document changed since the read; ${mode} target re-resolved ` +
                         `to ${start}-${end} against revision ${guarded.revisionId}`);
                 }
                 const { startAligned } = validateRange({ start, end, mode, elements, maxIndex, tabId });
@@ -585,7 +585,7 @@ export function register(server) {
                     return plan.join('\n');
                 }
 
-                log.info(`replaceRangeWithMarkdown on doc ${args.documentId}: range ${start}-${end} (${mode})` +
+                log.info("replaceRangeWithMarkdown diagnostic:", `replaceRangeWithMarkdown on doc ${args.documentId}: range ${start}-${end} (${mode})` +
                     `${tabId ? ` in tab ${tabId}` : ''}, ${markdown.length} chars of markdown`);
 
                 // The guard's authorized revision: the validated read handle's on
@@ -625,7 +625,7 @@ export function register(server) {
                         docs, args.documentId, preRequests, writeControlChain.current,
                     );
                     writeControlChain.advance(preResult);
-                    log.info(`Prepared insertion seam at ${start}${seam ? ' (new empty paragraph)' : ''}.`);
+                    log.info("Prepared insertion seam at", `${start}${seam ? ' (new empty paragraph)' : ''}.`);
                 }
 
                 // 2. Insert the markdown at the range start.
@@ -637,7 +637,7 @@ export function register(server) {
                 });
                 writeControlChain.advance({ writeControl: result.batchUpdate?.finalWriteControl });
                 const debugSummary = formatInsertResult(result);
-                log.info(debugSummary);
+                log.info("Markdown conversion summary:", debugSummary);
 
                 // 3. Delete the old content from its shifted position. The net
                 //    body growth is measured, not summed from the insert
@@ -673,7 +673,7 @@ export function register(server) {
                         throw deleteError;
                     }
                     writeControlChain.advance(deleteResult);
-                    log.info(`Deleted replaced content at ${pendingOldRange.start}-${pendingOldRange.end}.`);
+                    log.info("Deleted replaced content at", `${pendingOldRange.start}-${pendingOldRange.end}.`);
                     pendingOldRange = null;
                 }
 
@@ -697,7 +697,7 @@ export function register(server) {
                         if (survivorWriteControl && isPublicError(e) && /changed since you last read/i.test(e.message)) {
                             throw e;
                         }
-                        log.info(`Trailing-paragraph cleanup skipped: ${e.message}`);
+                        log.info("Trailing-paragraph cleanup skipped:", e.message);
                     }
                 }
 
@@ -726,7 +726,7 @@ export function register(server) {
                     // with a corrected range.
                     await lease.abort();
                 }
-                log.error(`Error in replaceRangeWithMarkdown for doc ${args.documentId}: ${error.message || error}`);
+                log.error("Error in replaceRangeWithMarkdown for doc", `${args.documentId}: ${error.message || error}`);
                 if (pendingOldRange) {
                     // The insert landed and the delete did not: the document now
                     // holds BOTH copies. No content was lost, but the caller needs

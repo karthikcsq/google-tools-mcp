@@ -165,7 +165,7 @@ export async function guardMutation(fileId, opts) {
                 // read" it was compared against. Keep the newer baseline so a
                 // genuine later bump still trips, and let the write proceed: it
                 // is still guarded by the WriteControl revision downstream.
-                logger.warn(`Drive reported an older modifiedTime for ${fileId} ` +
+                logger.warn("readTracker diagnostic:", `Drive reported an older modifiedTime for ${fileId} ` +
                     `(${currentModifiedTime} is before the recorded ${entry.modifiedTime}); not treating it as an external edit.`);
                 return;
             }
@@ -193,7 +193,7 @@ export async function guardMutation(fileId, opts) {
                             currentRevisionId = null;
                         }
                     } catch (fetchError) {
-                        logger.warn(`contentFetcher failed for ${fileId}: ${fetchError.message}`);
+                        logger.warn("contentFetcher failed for", `${fileId}: ${fetchError.message}`);
                     }
                     if (typeof currentContent === 'string' && currentContent === entry.content) {
                         // The timestamp moved but the content did not: an
@@ -217,7 +217,7 @@ export async function guardMutation(fileId, opts) {
                         // guaranteed to conflict).
                         entry.modifiedTime = currentModifiedTime;
                         entry.revisionId = currentRevisionId;
-                        logger.warn(`modifiedTime for ${fileId} changed but the content is byte-identical; ` +
+                        logger.warn("readTracker diagnostic:", `modifiedTime for ${fileId} changed but the content is byte-identical; ` +
                             'refreshing the baseline instead of reporting an external modification.');
                         return;
                     }
@@ -264,7 +264,7 @@ export async function guardMutation(fileId, opts) {
         } catch (error) {
             if (error instanceof UserError) throw error;
             // If we can't check, log warning but allow the mutation
-            logger.warn(`Could not verify modifiedTime for ${fileId}: ${error.message}`);
+            logger.warn("Could not verify modifiedTime for", `${fileId}: ${error.message}`);
         }
     }
 }

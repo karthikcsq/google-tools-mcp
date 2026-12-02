@@ -84,7 +84,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const forms = await getFormsClient();
-            log.info(`Getting form: ${args.formId}`);
+            log.info("Getting form:", args.formId);
 
             try {
                 const response = await forms.forms.get({ formId: args.formId });
@@ -108,7 +108,7 @@ export function register(server) {
                 );
             } catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error getting form: ${error.message || error}`);
+                log.error("Error getting form:", error.message || error);
                 if (error.code === 401)
                     throw publicError('Authentication failed. Try logging out and re-authenticating.', error);
                 if (error.code === 404) throw publicError(`Form not found: ${args.formId}`, error);

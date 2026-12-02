@@ -18,7 +18,7 @@ export function register(server) {
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
             const drive = await getDriveClient();
-            log.info(`Deleting chart ${args.chartId} from spreadsheet ${args.spreadsheetId}`);
+            log.info("Deleting chart", `${args.chartId} from spreadsheet ${args.spreadsheetId}`);
             try {
                 const lease = await beginSheetsStructureMutation({
                     spreadsheetId: args.spreadsheetId, readHandle: args.readHandle, drive, sheets,
@@ -44,7 +44,7 @@ export function register(server) {
                 return `${sheetUrl}\nChart ${args.chartId} deleted successfully.`;
             }
             catch (error) {
-                log.error(`Error deleting chart: ${error.message || error}`);
+                log.error("Error deleting chart:", error.message || error);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('delete chart', error, { status: error?.code });

@@ -25,7 +25,7 @@ export function register(server) {
         execute: async (args, { log }) => {
             const tasks = await getTasksClient();
             const showCompleted = args.showCompleted ?? true;
-            log.info(`Listing tasks in list: ${args.taskListId}`);
+            log.info("Listing tasks in list:", args.taskListId);
 
             try {
                 const params = {
@@ -41,7 +41,7 @@ export function register(server) {
                 return JSON.stringify(items.map((t) => formatTask(t, args.taskListId)), null, 2);
             } catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error listing tasks: ${error.message || error}`);
+                log.error("Error listing tasks:", error.message || error);
                 if (error.code === 404)
                     throw publicError(`Task list not found (ID: ${args.taskListId}).`, error);
                 if (error.code === 403)

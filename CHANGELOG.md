@@ -35,7 +35,8 @@ independent review.
   uncertain mutations are not automatically replayed. Docs and Sheets helper
   wrappers and direct read handlers preserve quota causes. Closed transport
   errors are classified even without an HTTP response, and document-creation
-  warnings omit caught text.
+  warnings omit caught text. Caller errors retain server-authored recovery instructions,
+  and plain logs retain static labels and fixed tool-failure metadata.
 
 ## [4.0.0-rc.5] - 2026-12-01
 

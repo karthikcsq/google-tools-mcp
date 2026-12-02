@@ -500,7 +500,7 @@ export async function shutdownReadHandleRuntime({ logger = defaultLogger } = {})
     const { removed, retained } = await cleanupHandleWorkspaces({ all: true });
     if (retained.length > 0) {
         logger?.warn?.(
-            `Retained ${retained.length} dirty MCP workspace file(s) for recovery: ` +
+            "handleRuntime diagnostic:", `Retained ${retained.length} dirty MCP workspace file(s) for recovery: ` +
             retained.map((entry) => entry.editablePath).join(', '),
         );
     }

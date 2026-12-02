@@ -38,7 +38,7 @@ export function register(server) {
                     message: `Replaced ${count} occurrence(s) of "${args.containsText}"`,
                 });
             } catch (error) {
-                log.error(`Error replacing text: ${error.message || error}`);
+                log.error("Error replacing text:", error.message || error);
                 throw wrapOperationError('replace text', error, { status: error?.code });
             }
         },

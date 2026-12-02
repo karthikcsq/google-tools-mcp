@@ -12,7 +12,7 @@ export function register(server) {
             content: z.string().min(1).describe('The new text content of the comment.'),
         }),
         execute: async (args, { log }) => {
-            log.info(`Updating comment ${args.commentId} in doc ${args.documentId}`);
+            log.info("Updating comment", `${args.commentId} in doc ${args.documentId}`);
             try {
                 const drive = await getDriveClient();
                 const response = await drive.comments.update({
@@ -29,7 +29,7 @@ export function register(server) {
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error updating comment: ${error.message || error}`);
+                log.error("Error updating comment:", error.message || error);
                 throw wrapOperationError('update document comment', error, { status: error?.code });
             }
         },

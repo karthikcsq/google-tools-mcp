@@ -323,7 +323,7 @@ process.on('unhandledRejection', (reason, _promise) => {
     logger.error('Unhandled Promise Rejection:', reason);
 });
 process.on('exit', (code) => {
-    logger.info(`Process exiting with code ${code}.`);
+    logger.info("Process exiting with code", `${code}.`);
 });
 
 // --- Server startup ---
@@ -387,24 +387,24 @@ try {
             },
         });
         readyMs = Math.round(process.uptime() * 1000);
-        logger.info(`MCP Server running over HTTP at ${published.url} in ${readyMs}ms.`);
+        logger.info("MCP Server running over HTTP at", `${published.url} in ${readyMs}ms.`);
         // "bearer-token", hyphenated: the log redactor treats `Bearer <word>`
         // as a credential and would rewrite the unhyphenated phrase to
         // "Bearer [REDACTED] required".
-        logger.info(`Auth: ${httpConfig.noAuth ? 'DISABLED (GOOGLE_MCP_HTTP_NO_AUTH) — do not use on a shared machine' : `bearer-token required (${httpTokenInfo.source})`}; bound to ${httpConfig.host}.`);
+        logger.info("Auth:", `${httpConfig.noAuth ? 'DISABLED (GOOGLE_MCP_HTTP_NO_AUTH) — do not use on a shared machine' : `bearer-token required (${httpTokenInfo.source})`}; bound to ${httpConfig.host}.`);
         logger.info('Shared mode: point every client at this URL instead of spawning one stdio server per client.');
-        logger.info('HTTP is stateless (MCP 2026-07-28): no Mcp-Session-Id, no /sse, and read state is never carried ' +
+        logger.info("index diagnostic:", 'HTTP is stateless (MCP 2026-07-28): no Mcp-Session-Id, no /sse, and read state is never carried ' +
             'between requests. Docs edits over HTTP need the readHandle returned by readDocument; guarded Sheets and ' +
             'Drive edits are stdio-only in this release.');
-        logger.info('One process serves one configured Google profile and one effective service principal. ' +
+        logger.info("index diagnostic:", 'One process serves one configured Google profile and one effective service principal. ' +
             'Multiple profiles or horizontal scale are out of scope for this release.');
     } else {
         runtime = startV2Stdio(factory, { profile, logger });
         readyMs = Math.round(process.uptime() * 1000);
-        logger.info(`MCP Server running using stdio in ${readyMs}ms. Awaiting client connection...`);
+        logger.info("MCP Server running using stdio in", `${readyMs}ms. Awaiting client connection...`);
     }
     if (readyMs > 5000) {
-        logger.warn(`Startup took ${readyMs}ms. If the MCP client also reports a long connection time, ` +
+        logger.warn("index diagnostic:", `Startup took ${readyMs}ms. If the MCP client also reports a long connection time, ` +
             'this process itself is slow — check for antivirus/disk contention. If this number is small ' +
             'but the client-reported connect time is much larger (e.g. near 30000ms), the delay is happening ' +
             'before this process starts (commonly npx re-resolving the dependency tree on every launch); ' +
@@ -427,7 +427,7 @@ try {
         .then((result) => {
             if (result?.updateAvailable) {
                 logger.warn(
-                    `A newer version of google-tools-mcp is available: ${result.latestVersion} ` +
+                    "index diagnostic:", `A newer version of google-tools-mcp is available: ${result.latestVersion} ` +
                     `(currently running ${packageVersion}). Update with: npm install -g google-tools-mcp@latest`
                 );
             }

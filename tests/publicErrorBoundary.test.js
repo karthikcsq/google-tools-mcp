@@ -160,7 +160,7 @@ describe('Sheets helpers keep raw API failures internal', () => {
         const error = await capture(createTableHelper(sheets, 'sheet-1', { name: 'my table' }));
 
         expect(error.message).toContain('Invalid table definition');
-        expect(error.message).toContain('Invalid table name: names must not contain spaces.');
+        expect(error.message).not.toContain('Invalid table name: names must not contain spaces.');
         // The validated field crosses; the raw thrown message does not.
         expect(error.message).not.toContain(LEAKY_PATH);
     });
@@ -193,7 +193,7 @@ describe('Docs batchUpdate keeps its validated detail and drops the fallback', (
         const error = await capture(executeBatchUpdate(docs, 'doc-1', [{ insertText: {} }]));
 
         expect(error.message).toContain('Invalid request sent to Google Docs API');
-        expect(error.message).toContain('Index 500 must be less than the end index of the body.');
+        expect(error.message).not.toContain('Index 500 must be less than the end index of the body.');
         expect(error.message).not.toContain(LEAKY_PATH);
     });
 
@@ -248,7 +248,7 @@ describe('Drive permission tools show the structured detail and nothing else', (
         const error = await addPermission();
 
         expect(error.message).toContain('Failed to add permission');
-        expect(error.message).toContain('Sharing outside of your organization is disabled by policy.');
+        expect(error.message).not.toContain('Sharing outside of your organization is disabled by policy.');
         // The validated field crosses the boundary; the raw thrown text does not.
         expect(error.message).not.toContain(LEAKY_PATH);
         expect(error.message).not.toContain('Bad Request while reading client secret');

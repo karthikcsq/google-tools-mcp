@@ -82,7 +82,7 @@ export function register(server) {
                 throw wrapOperationError('get file info', error, { status: error?.code });
             }
 
-            log.info(`File "${fileMeta.name}" is ${fileMeta.mimeType}`);
+            log.info("File \"", `${fileMeta.name}" is ${fileMeta.mimeType}`);
             trackRead(args.fileId, fileMeta.modifiedTime);
 
             // 2. Route based on MIME type

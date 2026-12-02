@@ -106,7 +106,7 @@ export function register(server) {
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
             const drive = await getDriveClient();
-            log.info(`Reading cell format for range "${args.range}" in spreadsheet ${args.spreadsheetId}`);
+            log.info("Reading cell format for range \"", `${args.range}" in spreadsheet ${args.spreadsheetId}`);
             try {
                 try {
                     const baseline = await readSheetsCellStateBaseline({
@@ -164,7 +164,7 @@ export function register(server) {
                 return JSON.stringify({ range: args.range, cells, warnings: [warning] }, null, 2);
             }
             catch (error) {
-                log.error(`Error reading cell format for spreadsheet ${args.spreadsheetId}: ${error.message || error}`);
+                log.error("Error reading cell format for spreadsheet", `${args.spreadsheetId}: ${error.message || error}`);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('read cell format', error, { status: error?.code });

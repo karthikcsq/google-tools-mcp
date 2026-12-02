@@ -23,7 +23,7 @@ export function register(server) {
         execute: async (args, { log }) => {
             const slides = await getSlidesClient();
             const drive = await getDriveClient();
-            log.info(`Creating presentation: ${args.name}`);
+            log.info("Creating presentation:", args.name);
 
             try {
                 // Create the presentation
@@ -95,7 +95,7 @@ export function register(server) {
                     2,
                 );
             } catch (error) {
-                log.error(`Error creating presentation: ${error.message || error}`);
+                log.error("Error creating presentation:", error.message || error);
                 if (error.code === 401) throw new UserError('Authentication failed. Try logging out and re-authenticating.', error);
                 throw wrapOperationError('create presentation', error, { status: error?.code });
             }

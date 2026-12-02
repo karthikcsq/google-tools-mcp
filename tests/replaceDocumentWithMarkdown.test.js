@@ -93,7 +93,7 @@ describe('replaceDocumentWithMarkdown workspace mirror ordering', () => {
 
         documentsGet.mockReset().mockResolvedValue(genericBody);
         documentsBatchUpdate.mockReset().mockResolvedValue({ data: {} });
-        insertMarkdownMock.mockReset().mockRejectedValue(new Error('simulated insert failure'));
+        insertMarkdownMock.mockReset().mockRejectedValue(Object.assign(new Error('simulated insert failure'), { response: { status: 400 } }));
 
         const server = createServer();
         register(server);
@@ -113,7 +113,11 @@ describe('replaceDocumentWithMarkdown workspace mirror ordering', () => {
             thrown = error;
         }
         expect(thrown).toBeDefined();
-        expect(thrown.message).toContain('PARTIAL');
+        const { toolFailure } = await import('../dist/mcpServer.js');
+        const result = toolFailure(thrown, 'replaceDocumentWithMarkdown', log, { documentId });
+        expect(result.content[0].text).toContain('HTTP 400');
+        expect(result.content[0].text).toContain('PARTIAL');
+        expect(result.content[0].text).not.toContain('simulated insert failure');
         // The exact markdown that never landed is recoverable from a NEW file,
         // named in the message — never from the shared mirror, which must keep
         // holding the last content that actually landed.

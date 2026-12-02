@@ -11,7 +11,7 @@ export function register(server) {
             commentId: z.string().describe('The ID of the comment to delete'),
         }),
         execute: async (args, { log }) => {
-            log.info(`Deleting comment ${args.commentId} from doc ${args.documentId}`);
+            log.info("Deleting comment", `${args.commentId} from doc ${args.documentId}`);
             try {
                 const drive = await getDriveClient();
                 await drive.comments.delete({
@@ -24,7 +24,7 @@ export function register(server) {
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error deleting comment: ${error.message || error}`);
+                log.error("Error deleting comment:", error.message || error);
 throw wrapOperationError('delete document comment', error, { status: error?.code });
             }
         },

@@ -39,7 +39,7 @@ export function register(server) {
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
             const requestedName = args.name ?? args.newName;
-            log.info(`Copying file ${args.fileId} ${requestedName ? `as "${requestedName}"` : ''}`);
+            log.info("Copying file", `${args.fileId} ${requestedName ? `as "${requestedName}"` : ''}`);
             try {
                 // Get original file info
                 const originalFile = await drive.files.get({
@@ -89,7 +89,7 @@ export function register(server) {
                         // The Drive copy already succeeded. Do not turn a
                         // failed post-copy read into an orphaned file; leave
                         // it unseeded so the next mutation fails closed.
-                        log.warn(`Copied Google Doc ${copiedFile.id} but read state could not be seeded: ${seedError.message}`);
+                        log.warn("Copied Google Doc", `${copiedFile.id} but read state could not be seeded: ${seedError.message}`);
                         readStateWarning = 'The Google Doc copy was created, but its read state could not be seeded. Call readDocument before the next mutation.';
                     }
                 }
@@ -109,7 +109,7 @@ export function register(server) {
                         setResultResourceState({ kind: 'sheets-values-v1', ranges: observedRanges });
                     }
                     catch (seedError) {
-                        log.warn(`Copied Google Sheet ${copiedFile.id} but a verified read baseline could not be captured.`, seedError);
+                        log.warn("Copied Google Sheet", `${copiedFile.id} but a verified read baseline could not be captured.`, seedError);
                         readStateWarning = 'The Google Sheet copy was created, but its read baseline could not be captured. Call readSpreadsheet before the next mutation.';
                     }
                 }
@@ -132,7 +132,7 @@ export function register(server) {
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error copying file: ${error.message || error}`);
+                log.error("Error copying file:", error.message || error);
                 if (error.code === 404)
                     throw publicError('Original file or destination folder not found. Check the IDs.', error);
                 if (error.code === 403)

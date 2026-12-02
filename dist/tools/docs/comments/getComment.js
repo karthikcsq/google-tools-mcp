@@ -10,7 +10,7 @@ export function register(server) {
             commentId: z.string().describe('The ID of the comment to retrieve'),
         }),
         execute: async (args, { log }) => {
-            log.info(`Getting comment ${args.commentId} from document ${args.documentId}`);
+            log.info("Getting comment", `${args.commentId} from document ${args.documentId}`);
             try {
                 const drive = await getDriveClient();
                 const response = await drive.comments.get({
@@ -36,7 +36,7 @@ export function register(server) {
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error getting comment: ${error.message || error}`);
+                log.error("Error getting comment:", error.message || error);
 throw wrapOperationError('get document comment', error, { status: error?.code });
             }
         },

@@ -46,10 +46,10 @@ async function writeLegacyMirrorGuarded(documentId, tabId, content, log) {
     const targetPath = getWorkspacePath(documentId, tabId);
     const { backedUp, backupPath, backupError } = await backupIfLocallyModified(targetPath);
     if (backedUp) {
-        log.info(`Local mirror at ${targetPath} had edits newer than this tool's last write to it; backed up to ${backupPath} before overwriting.`);
+        log.info("Local mirror at", `${targetPath} had edits newer than this tool's last write to it; backed up to ${backupPath} before overwriting.`);
     }
     else if (backupError) {
-        log.info(`Could not back up local mirror at ${targetPath} before overwriting: ${backupError}`);
+        log.info("Could not back up local mirror at", `${targetPath} before overwriting: ${backupError}`);
     }
     const written = await writeWorkspaceFile(documentId, content, tabId);
     return { written, backedUp, backupPath };
@@ -134,7 +134,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const docs = await getDocsClient();
-            log.info(`Reading Google Doc: ${args.documentId}, Format: ${args.format}${args.tabId ? `, Tab: ${args.tabId}` : ''}`);
+            log.info("Reading Google Doc:", `${args.documentId}, Format: ${args.format}${args.tabId ? `, Tab: ${args.tabId}` : ''}`);
             try {
                 // Determine if we need tabs content
                 const needsTabsContent = !!args.tabId;
@@ -156,7 +156,7 @@ export function register(server) {
                     includeTabsContent: needsTabsContent,
                     fields,
                 });
-                log.info(`Fetched doc: ${args.documentId}${args.tabId ? ` (tab: ${args.tabId})` : ''}`);
+                log.info("Fetched doc:", `${args.documentId}${args.tabId ? ` (tab: ${args.tabId})` : ''}`);
                 const modifiedTime = await fetchModifiedTime(args.documentId);
                 // If tabId is specified, find the specific tab
                 let contentSource;
@@ -174,7 +174,7 @@ export function register(server) {
                         body: targetTab.documentTab.body,
                         lists: targetTab.documentTab.lists,
                     };
-                    log.info(`Using content from tab: ${targetTab.tabProperties?.title || 'Untitled'}`);
+                    log.info("Using content from tab:", targetTab.tabProperties?.title || 'Untitled');
                 }
                 else {
                     // Use the document body (backward compatible)
@@ -202,7 +202,7 @@ export function register(server) {
                         // A read that cannot mint a capability still returns its
                         // content; the follow-up mutation then fails closed with
                         // "a read handle is required" rather than writing blind.
-                        log.error(`Could not mint a read handle for ${args.documentId}: ${handleError.message}`);
+                        log.error("Could not mint a read handle for", `${args.documentId}: ${handleError.message}`);
                         return null;
                     }
                 };
@@ -218,7 +218,7 @@ export function register(server) {
                         fromIndex: args.fromIndex ?? 0,
                         maxResponseChars: args.maxResponseChars ?? DEFAULT_INDEX_MAX_RESPONSE_CHARS,
                     });
-                    log.info(`Index: ${payload.elementCount} of ${payload.totalElementCount} elements` +
+                    log.info("readGoogleDoc diagnostic:", `Index: ${payload.elementCount} of ${payload.totalElementCount} elements` +
                         `${payload.truncated ? ` (truncated, nextFromIndex=${payload.nextFromIndex ?? 'none'})` : ''}`);
                     // An index read is still a read: it authorizes the mutation
                     // that follows. The fingerprint comes from the same document
@@ -273,7 +273,7 @@ export function register(server) {
                         ? docsJsonToMarkdown(contentSource, { plainMarkdown: true })
                         : markdownContent;
                     const totalLength = responseMarkdown.length;
-                    log.info(`Generated markdown: ${totalLength} characters`);
+                    log.info("Generated markdown:", `${totalLength} characters`);
                     // Derive fidelity warnings from EXACTLY the body that will be replaced
                     // (contentSource.body is the active tab's body in tab mode, the document
                     // body otherwise). This scopes image/footnote detection to the content
@@ -338,7 +338,7 @@ export function register(server) {
                                             'overwritten with the current document content — recover any unpushed edits from that file.\n---';
                                     }
                                 } catch (e) {
-                                    log.info(`Could not update workspace on diff read: ${e.message}`);
+                                    log.info("Could not update workspace on diff read:", e.message);
                                 }
                             }
                             else if (!diffHandle) {
@@ -383,14 +383,14 @@ export function register(server) {
                                     'overwritten with the current document content — recover any unpushed edits from that file.\n---';
                             }
                         } catch (e) {
-                            log.info(`Could not save to workspace: ${e.message}`);
+                            log.info("Could not save to workspace:", e.message);
                             localPath = null;
                         }
                     }
                     else if (!localPath) {
                         log.info('writeLocalFile=false: skipped writing the local mirror file for this read.');
                     }
-                    if (localPath) log.info(`Saved to ${localPath}`);
+                    if (localPath) log.info("Saved to", localPath);
                     // Apply length limit to markdown if specified. Computed against
                     // responseMarkdown (the variant actually returned below), not the
                     // rich canonical markdownContent, so a plainMarkdown response is
@@ -466,23 +466,23 @@ export function register(server) {
                 if (!textContent.trim())
                     return 'Document found, but appears empty.';
                 const totalLength = textContent.length;
-                log.info(`Document contains ${totalLength} characters across ${elementCount} elements`);
-                log.info(`maxLength parameter: ${args.maxLength || 'not specified'}`);
+                log.info("Document contains", `${totalLength} characters across ${elementCount} elements`);
+                log.info("maxLength parameter:", args.maxLength || 'not specified');
                 // Apply length limit only if specified
                 if (args.maxLength && totalLength > args.maxLength) {
                     const truncatedContent = textContent.substring(0, args.maxLength);
-                    log.info(`Truncating content from ${totalLength} to ${args.maxLength} characters`);
+                    log.info("Truncating content from", `${totalLength} to ${args.maxLength} characters`);
                     return `Content (truncated to ${args.maxLength} chars of ${totalLength} total):\n---\n${truncatedContent}\n\n... [Document continues for ${totalLength - args.maxLength} more characters. Use maxLength parameter to adjust limit or remove it to get full content.]`;
                 }
                 // Return full content
                 const fullResponse = `Content (${totalLength} characters):\n---\n${textContent}`;
                 const responseLength = fullResponse.length;
-                log.info(`Returning full content: ${responseLength} characters in response (${totalLength} content + ${responseLength - totalLength} metadata)`);
+                log.info("Returning full content:", `${responseLength} characters in response (${totalLength} content + ${responseLength - totalLength} metadata)`);
                 return fullResponse;
             }
             catch (error) {
-                log.error(`Error reading doc ${args.documentId}: ${error.message || error}`);
-                log.error(`Error details: ${JSON.stringify(error.response?.data || error)}`);
+                log.error("Error reading doc", `${args.documentId}: ${error.message || error}`);
+                log.error("Error details:", JSON.stringify(error.response?.data || error));
                 // Handle errors thrown by helpers or API directly
                 if (isPublicError(error))
                     throw error;
@@ -497,7 +497,7 @@ export function register(server) {
                     // the Drive API and respects supportsAllDrives for Shared Drive documents.
                     if (!args.format || args.format === 'text') {
                         try {
-                            log.info(`Docs API returned 403, falling back to Drive export for ${args.documentId}`);
+                            log.info("Docs API returned 403, falling back to Drive export for", args.documentId);
                             const drive = await getDriveClient();
                             const exportRes = await drive.files.export({ fileId: args.documentId, mimeType: 'text/plain' }, { responseType: 'text' });
                             const textContent = exportRes.data;
@@ -509,7 +509,7 @@ export function register(server) {
                             return `Content (${textContent.length} characters):\n---\n${textContent}`;
                         }
                         catch (exportError) {
-                            log.error(`Drive export fallback also failed: ${exportError.message}`);
+                            log.error("Drive export fallback also failed:", exportError.message);
                         }
                     }
                     throw publicError(`Permission denied for doc (ID: ${args.documentId}). The Google Docs API may be restricted by your Workspace admin.`, error);
@@ -520,7 +520,7 @@ export function register(server) {
                 const detail = getApiErrorDetail(error);
                 if (!detail) throw wrapOperationError('read Google document', error, { status: error?.code });
                 throw publicError(
-                    `Failed to read doc: ${detail.description}${detail.code ? ` (Code: ${detail.code})` : ''}`, error
+                    'Failed to read doc.', error
                 );
             }
         },

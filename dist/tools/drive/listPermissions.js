@@ -10,7 +10,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
-            log.info(`Listing permissions for file: ${args.fileId}`);
+            log.info("Listing permissions for file:", args.fileId);
             try {
                 const response = await drive.permissions.list({
                     fileId: args.fileId,
@@ -32,7 +32,7 @@ export function register(server) {
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error listing permissions: ${error.message || error}`);
+                log.error("Error listing permissions:", error.message || error);
                 if (error.code === 404)
                     throw publicError(`File not found (ID: ${args.fileId}).`, error);
                 if (error.code === 403)

@@ -18,7 +18,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
-            log.info(`Moving file ${args.fileId} to folder ${args.newParentId}`);
+            log.info("Moving file", `${args.fileId} to folder ${args.newParentId}`);
             try {
                 // First get the current parents
                 const fileInfo = await drive.files.get({
@@ -44,7 +44,7 @@ export function register(server) {
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error moving file: ${error.message || error}`);
+                log.error("Error moving file:", error.message || error);
                 if (error.code === 404)
                     throw publicError('File or destination folder not found. Check the IDs.', error);
                 if (error.code === 403)

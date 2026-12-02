@@ -42,7 +42,7 @@ export function register(server) {
                 return JSON.stringify({ slideIndex: args.slideIndex, notes: notesText.trim() });
             } catch (error) {
                 if (error instanceof UserError) throw error;
-                log.error(`Error getting speaker notes: ${error.message || error}`);
+                log.error("Error getting speaker notes:", error.message || error);
                 throw wrapOperationError('get speaker notes', error, { status: error?.code });
             }
         },
@@ -94,7 +94,7 @@ export function register(server) {
                 return JSON.stringify({ success: true, message: `Updated speaker notes for slide ${args.slideIndex}` });
             } catch (error) {
                 if (error instanceof UserError) throw error;
-                log.error(`Error updating speaker notes: ${error.message || error}`);
+                log.error("Error updating speaker notes:", error.message || error);
                 throw wrapOperationError('update speaker notes', error, { status: error?.code });
             }
         },

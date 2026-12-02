@@ -89,7 +89,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
-            log.info(`Adding conditional format rule to spreadsheet ${args.spreadsheetId}`);
+            log.info("Adding conditional format rule to spreadsheet", args.spreadsheetId);
             try {
                 const sheetId = await SheetsHelpers.resolveSheetId(sheets, args.spreadsheetId, args.sheetName);
                 const gridRanges = args.ranges.map((r) => SheetsHelpers.parseA1ToGridRange(r, sheetId));
@@ -134,7 +134,7 @@ export function register(server) {
                 return `${sheetUrl}\nSuccessfully added conditional formatting rule to ${args.ranges.join(', ')}.`;
             }
             catch (error) {
-                log.error(`Error adding conditional format rule: ${error.message || error}`);
+                log.error("Error adding conditional format rule:", error.message || error);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('add conditional formatting', error, { status: error?.code });

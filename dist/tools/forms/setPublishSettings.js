@@ -20,7 +20,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const forms = await getFormsClient();
-            log.info(`Setting publish settings for form: ${args.formId}`);
+            log.info("Setting publish settings for form:", args.formId);
 
             const body = {};
             if (args.publishAsTemplate !== undefined) {
@@ -49,7 +49,7 @@ export function register(server) {
                 }, null, 2);
             } catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error setting publish settings: ${error.message || error}`);
+                log.error("Error setting publish settings:", error.message || error);
                 if (error.code === 401)
                     throw publicError('Authentication failed. Try logging out and re-authenticating.', error);
                 if (error.code === 404) throw publicError(`Form not found: ${args.formId}`, error);

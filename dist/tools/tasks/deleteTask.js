@@ -12,14 +12,14 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const tasks = await getTasksClient();
-            log.info(`Deleting task ${args.taskId} from list: ${args.taskListId}`);
+            log.info("Deleting task", `${args.taskId} from list: ${args.taskListId}`);
 
             try {
                 await tasks.tasks.delete({ tasklist: args.taskListId, task: args.taskId });
                 return JSON.stringify({ deleted: true, taskId: args.taskId, taskListId: args.taskListId }, null, 2);
             } catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error deleting task: ${error.message || error}`);
+                log.error("Error deleting task:", error.message || error);
                 if (error.code === 404)
                     throw publicError(`Task not found (taskId: ${args.taskId}, listId: ${args.taskListId}).`, error);
                 if (error.code === 403)

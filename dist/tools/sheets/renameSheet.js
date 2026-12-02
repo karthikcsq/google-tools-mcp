@@ -17,7 +17,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
-            log.info(`Renaming sheet ID ${args.sheetId} to "${args.newName}" in spreadsheet ${args.spreadsheetId}`);
+            log.info("Renaming sheet ID", `${args.sheetId} to "${args.newName}" in spreadsheet ${args.spreadsheetId}`);
             try {
                 await sheets.spreadsheets.batchUpdate({
                     spreadsheetId: args.spreadsheetId,
@@ -39,7 +39,7 @@ export function register(server) {
                 return `${sheetUrl}\nSuccessfully renamed sheet (ID: ${args.sheetId}) to "${args.newName}".`;
             }
             catch (error) {
-                log.error(`Error renaming sheet in spreadsheet ${args.spreadsheetId}: ${error.message || error}`);
+                log.error("Error renaming sheet in spreadsheet", `${args.spreadsheetId}: ${error.message || error}`);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('rename sheet', error, { status: error?.code });

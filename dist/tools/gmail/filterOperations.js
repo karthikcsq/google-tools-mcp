@@ -79,7 +79,7 @@ export async function previewFilter(messages, criteria) {
 
 function failureReason(error, operation, log) {
     const status = error?.response?.status ?? error?.code;
-    log.error(operation + ': ' + redactDiagnostic(error?.message ?? 'Unknown failure'));
+    log.error("filterOperations diagnostic:", operation + ': ' + redactDiagnostic(error?.message ?? 'Unknown failure'));
     return getPublicErrorMessage(error) ?? ({
         400: 'Gmail rejected the request.',
         401: 'Gmail authentication is required.',

@@ -20,7 +20,7 @@ export function register(server) {
             path: ['endIndex'],
         }),
         execute: async (args, { log }) => {
-            log.info(`Adding comment to range ${args.startIndex}-${args.endIndex} in doc ${args.documentId}`);
+            log.info("Adding comment to range", `${args.startIndex}-${args.endIndex} in doc ${args.documentId}`);
             try {
                 // First, get the text content that will be quoted
                 const docsClient = await getDocsClient();
@@ -83,7 +83,7 @@ export function register(server) {
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error adding comment: ${error.message || error}`);
+                log.error("Error adding comment:", error.message || error);
 throw wrapOperationError('add document comment', error, { status: error?.code });
             }
         },

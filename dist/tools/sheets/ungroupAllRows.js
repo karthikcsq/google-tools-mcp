@@ -23,7 +23,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
-            log.info(`Removing all row groups from spreadsheet ${args.spreadsheetId}`);
+            log.info("Removing all row groups from spreadsheet", args.spreadsheetId);
             try {
                 const sheetId = await SheetsHelpers.resolveSheetId(sheets, args.spreadsheetId, args.sheetName);
                 const totalRows = args.totalRows ?? 500;
@@ -55,13 +55,13 @@ export function register(server) {
                     }
                 }
                 if (iteration >= MAX_UNGROUP_ITERATIONS) {
-                    logger.warn(`ungroupAllRows: hit safety cap of ${MAX_UNGROUP_ITERATIONS} iterations — some groups may remain.`);
+                    logger.warn("ungroupAllRows: hit safety cap of", `${MAX_UNGROUP_ITERATIONS} iterations — some groups may remain.`);
                 }
                 const sheetUrl = `https://docs.google.com/spreadsheets/d/${args.spreadsheetId}/edit`;
                 return `${sheetUrl}\nSuccessfully removed all row groups (${removed} level(s) cleared).`;
             }
             catch (error) {
-                log.error(`Error removing row groups: ${error.message || error}`);
+                log.error("Error removing row groups:", error.message || error);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('remove row groups', error, { status: error?.code });

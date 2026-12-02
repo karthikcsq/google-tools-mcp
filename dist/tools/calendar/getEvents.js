@@ -48,7 +48,7 @@ export function register(server) {
             try {
                 // Single event fetch
                 if (args.event_id) {
-                    log.info(`Getting event ${args.event_id} from calendar ${args.calendar_id}`);
+                    log.info("Getting event", `${args.event_id} from calendar ${args.calendar_id}`);
                     const response = await calendar.events.get({
                         calendarId: args.calendar_id,
                         eventId: args.event_id,
@@ -57,7 +57,7 @@ export function register(server) {
                 }
 
                 // List events
-                log.info(`Listing events from calendar ${args.calendar_id}`);
+                log.info("Listing events from calendar", args.calendar_id);
                 const params = {
                     calendarId: args.calendar_id,
                     maxResults: Math.min(args.max_results, 2500),
@@ -81,7 +81,7 @@ export function register(server) {
                 );
             } catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error getting events: ${error.message || error}`);
+                log.error("Error getting events:", error.message || error);
                 if (error.code === 404)
                     throw publicError('Calendar or event not found. Check the calendar_id or event_id.', error);
                 if (error.code === 403)

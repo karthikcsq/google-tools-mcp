@@ -266,16 +266,16 @@ export function classifyUpstreamError(error) {
 
     const hasReason = (known) => [...reasons].some((reason) => known.has(reason));
     const hasTransportCode = [...transportCodes].some((code) => TRANSIENT_TRANSPORT_CODES.has(code));
-    if (hasReason(RATE_LIMIT_REASONS) || status === 429) {
-        return classifySafeUpstreamFailure({
-            code: 'RATE_LIMITED', status: status ?? 429, retryable: true, reason: 'rate-limit',
-            message: 'Google API rate limit reached. Retry after a delay using exponential backoff.',
-        });
-    }
     if (hasReason(QUOTA_EXHAUSTED_REASONS)) {
         return classifySafeUpstreamFailure({
             code: 'QUOTA_EXHAUSTED', status: status ?? 403, retryable: false, reason: 'quota-exhausted',
             message: 'Google API quota is exhausted. Retry after a delay once the quota resets.',
+        });
+    }
+    if (hasReason(RATE_LIMIT_REASONS) || status === 429) {
+        return classifySafeUpstreamFailure({
+            code: 'RATE_LIMITED', status: status ?? 429, retryable: true, reason: 'rate-limit',
+            message: 'Google API rate limit reached. Retry after a delay using exponential backoff.',
         });
     }
     if (hasReason(AUTH_REASONS) || status === 401) {
@@ -339,16 +339,24 @@ export function sanitizeGoogleDetail(text) {
 
 const PUBLIC_GOOGLE_REASONS = new Set([...RATE_LIMIT_REASONS, ...QUOTA_EXHAUSTED_REASONS, ...AUTH_REASONS,
     ...PERMISSION_REASONS, ...NOT_FOUND_REASONS, ...CONFLICT_REASONS, ...PRECONDITION_REASONS,
-    ...UNAVAILABLE_REASONS, 'INVALID_ARGUMENT', 'badRequest', 'invalidArgument']);
+    ...UNAVAILABLE_REASONS, 'INVALID_ARGUMENT', 'badRequest', 'invalidArgument', 'insufficientPermissions', 'ACCESS_TOKEN_SCOPE_INSUFFICIENT', 'accessNotConfigured',
+    'SERVICE_DISABLED', 'invalid', 'required', 'parseError']);
 
 /** Format only structured response fields for the caller and recent failures. */
 export function formatGoogleFailure(error, failure) {
     const upstream = findErrorCause(error, candidate => candidate.response && upstreamStatus(candidate) !== undefined);
     if (!upstream) return upstreamStatus(error) === undefined ? failure.message : `HTTP ${failure.status}. ${failure.message}`;
     const reasons = [...upstreamReasons(upstream)].filter(value => PUBLIC_GOOGLE_REASONS.has(value)).slice(0, 4);
+    const fields = new Set();
+    const details = upstream.response?.data?.error?.details;
+    for (const entry of Array.isArray(details) ? details : []) {
+        for (const violation of Array.isArray(entry?.fieldViolations) ? entry.fieldViolations : []) {
+            if (fields.size < 8 && typeof violation?.field === 'string' && /^[A-Za-z0-9_.\[\]]{1,120}$/.test(violation.field)) fields.add(violation.field);
+        }
+    }
     const detail = getApiErrorDetail(upstream);
     const description = detail && sanitizeGoogleDetail(detail.description);
-    return [`HTTP ${upstreamStatus(upstream)} (${failure.code}).`, failure.message, ...reasons, description?.slice(0, 1024)].filter(Boolean).join(' ');
+    return [`HTTP ${upstreamStatus(upstream)} (${failure.code}).`, failure.message, ...reasons, ...fields, description?.slice(0, 1024)].filter(Boolean).join(' ');
 }
 
 export function describeGoogleFailure(error, fallback) {

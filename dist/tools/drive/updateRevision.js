@@ -14,7 +14,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
-            log.info(`Updating revision ${args.revisionId} for file: ${args.fileId}`);
+            log.info("Updating revision", `${args.revisionId} for file: ${args.fileId}`);
             const body = {};
             if (args.keepForever !== undefined) body.keepForever = args.keepForever;
             if (args.published !== undefined) body.published = args.published;
@@ -40,7 +40,7 @@ export function register(server) {
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error updating revision: ${error.message || error}`);
+                log.error("Error updating revision:", error.message || error);
                 if (error.code === 404)
                     throw publicError(`File or revision not found (fileId: ${args.fileId}, revisionId: ${args.revisionId}).`, error);
                 if (error.code === 403)

@@ -19,7 +19,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
-            log.info(`Updating table range for "${args.tableIdentifier}": ${args.range}`);
+            log.info("Updating table range for \"", `${args.tableIdentifier}": ${args.range}`);
             try {
                 // Resolve the table to get its current info
                 const { table, sheetName } = await SheetsHelpers.resolveTableIdentifier(sheets, args.spreadsheetId, args.tableIdentifier);
@@ -42,7 +42,7 @@ export function register(server) {
                 }, null, 2);
             }
             catch (error) {
-                log.error(`Error updating table range: ${error.message || error}`);
+                log.error("Error updating table range:", error.message || error);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('update table range', error, { status: error?.code });

@@ -13,7 +13,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
-            log.info(`Removing permission ${args.permissionId} from file ${args.fileId}`);
+            log.info("Removing permission", `${args.permissionId} from file ${args.fileId}`);
             try {
                 await drive.permissions.delete({
                     fileId: args.fileId,
@@ -28,7 +28,7 @@ export function register(server) {
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error removing permission: ${error.message || error}`);
+                log.error("Error removing permission:", error.message || error);
                 if (error.code === 404)
                     throw publicError(`Permission or file not found (fileId: ${args.fileId}, permissionId: ${args.permissionId}).`, error);
                 if (error.code === 403)
@@ -37,7 +37,7 @@ export function register(server) {
                 // organizer") stays caller-visible; the raw thrown text does not.
                 const detail = getApiErrorDetail(error);
                 if (!detail) throw wrapOperationError('remove Drive permission', error, { status: error?.code });
-                throw publicError(`Failed to remove permission: ${detail.description}`, error);
+                throw publicError('Failed to remove permission.', error);
             }
         },
     });

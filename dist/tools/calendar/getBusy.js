@@ -24,7 +24,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const calendar = await getCalendarClient();
-            log.info(`Checking busy times for ${args.calendar_ids.join(', ')}`);
+            log.info("Checking busy times for", args.calendar_ids.join(', '));
 
             try {
                 const response = await calendar.freebusy.query({
@@ -57,7 +57,7 @@ export function register(server) {
                 return JSON.stringify(results, null, 2);
             } catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error querying freebusy: ${error.message || error}`);
+                log.error("Error querying freebusy:", error.message || error);
 throw wrapOperationError('query busy calendar times', error, { status: error?.code });
             }
         },

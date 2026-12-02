@@ -112,7 +112,7 @@ export function register(server) {
             const docs = await getDocsClient();
             const numRows = args.data.length;
             const numCols = args.data.reduce((max, row) => Math.max(max, row.length), 0);
-            log.info(`Inserting ${numRows}x${numCols} table with data in doc ${args.documentId} at index ${args.index}${args.tabId ? ` (tab: ${args.tabId})` : ''}`);
+            log.info("Inserting", `${numRows}x${numCols} table with data in doc ${args.documentId} at index ${args.index}${args.tabId ? ` (tab: ${args.tabId})` : ''}`);
             try {
                 // Validate tab if specified (same pattern as insertTable.ts)
                 if (args.tabId) {
@@ -134,7 +134,7 @@ export function register(server) {
                 // it undefined (issue #14).
                 const { color: defaultColor, error: defaultColorError } = await GDocsHelpers.getDefaultTextColor(docs, args.documentId);
                 if (defaultColorError) {
-                    log.warn(`insertTableWithData: could not fetch document default text color for ${args.documentId}: ${defaultColorError.message}`);
+                    log.warn("insertTableWithData: could not fetch document default text color for", `${args.documentId}: ${defaultColorError.message}`);
                 }
                 const requests = buildInsertTableWithDataRequests(args.data, args.index, args.hasHeaderRow ?? false, args.tabId, defaultColor);
                 const lease = await beginDocsMutation(args.documentId, {
@@ -152,7 +152,7 @@ export function register(server) {
                     `(${metadata.totalRequests} requests in ${metadata.totalApiCalls} API calls, ${metadata.totalElapsedMs}ms)`);
             }
             catch (error) {
-                log.error(`Error inserting table with data in doc ${args.documentId}: ${error.message || error}`);
+                log.error("Error inserting table with data in doc", `${args.documentId}: ${error.message || error}`);
                 if (isPublicError(error))
                     throw error;
 throw wrapOperationError('insert document table with data', error, { status: error?.code });

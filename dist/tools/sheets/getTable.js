@@ -16,7 +16,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
-            log.info(`Getting table details for: ${args.tableIdentifier}`);
+            log.info("Getting table details for:", args.tableIdentifier);
             try {
                 const { table, sheetName, sheetId } = await SheetsHelpers.resolveTableIdentifier(sheets, args.spreadsheetId, args.tableIdentifier);
                 // Build detailed table information
@@ -38,7 +38,7 @@ export function register(server) {
                 }, null, 2);
             }
             catch (error) {
-                log.error(`Error getting table details: ${error.message || error}`);
+                log.error("Error getting table details:", error.message || error);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('get table details', error, { status: error?.code });

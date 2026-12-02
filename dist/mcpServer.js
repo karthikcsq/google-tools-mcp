@@ -8,7 +8,7 @@ import { toNodeHandler } from '@modelcontextprotocol/node';
 import { retryAfterDelayMs, hasUncertainLocalOutput, isRetrySafeReadTool, registerAllTools } from './tools/index.js';
 import { getArgumentShape, logger as defaultLogger, logToolCall } from './logger.js';
 import { checkHttpAuth, extractBearerToken, isOriginAllowed } from './httpAuth.js';
-import { classifyUpstreamError, formatGoogleFailure, sanitizeGoogleDetail, getRecoveryMessage, getPublicErrorMessage, isPublicError, registerSecret, redactDiagnostic } from './errors.js';
+import { classifyUpstreamError, formatGoogleFailure, getRecoveryMessage, getPublicErrorMessage, isPublicError, registerSecret, redactDiagnostic } from './errors.js';
 import { createHttpRequestContext, createStdioConnectionContext, fingerprintCredential, runWithRequestContext, closeStdioConnection } from './requestContext.js';
 import { applyResultAnnotations, runWithResultAnnotations, shutdownReadHandleRuntime } from './handleRuntime.js';
 import { randomBytes } from 'node:crypto';
@@ -86,7 +86,7 @@ function failureForTool(error, toolName, args) {
     return failure;
 }
 
-function toolFailure(error, toolName, logger, args) {
+export function toolFailure(error, toolName, logger, args) {
     const publicMessage = getPublicErrorMessage(error);
     const classifiedFailure = classifyUpstreamError(error);
     if (publicMessage !== undefined && !classifiedFailure) {
@@ -99,9 +99,9 @@ function toolFailure(error, toolName, logger, args) {
     // that can act on retryability.  Every field is fixed by errors.js; caught
     // upstream messages, paths, request URLs, and stacks stay server-side.
     const delay = retryAfterDelayMs(error);
-    const toolDetail = getRecoveryMessage(error) ?? publicMessage?.split('\n\n')[0] ?? '';
+    const toolDetail = getRecoveryMessage(error) ?? publicMessage ?? '';
     return {
-        content: [{ type: 'text', text: [formatGoogleFailure(error, failure), sanitizeGoogleDetail(toolDetail), delay !== null && `Retry-After: ${Math.ceil(delay / 1000)} seconds.`].filter(Boolean).join('\n') }],
+        content: [{ type: 'text', text: [formatGoogleFailure(error, failure), redactDiagnostic(toolDetail), delay !== null && `Retry-After: ${Math.ceil(delay / 1000)} seconds.`].filter(Boolean).join('\n') }],
         structuredContent: { error: {
             code: failure.code,
             status: failure.status,
@@ -388,7 +388,7 @@ export function createV2HttpHandler(factory, {
         const respond = (res) => withCors(res, corsHeaders);
         const result = checkHttpAuth(Object.fromEntries(request.headers), auth);
         if (!result.ok) {
-            logger?.warn?.(result.reason);
+            logger?.warn?.("Runtime shutdown warning:", result.reason);
             return respond(json(result.status, { error: result.message }));
         }
         if (path === '/healthz' && request.method === 'GET') {

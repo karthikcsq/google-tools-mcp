@@ -41,7 +41,7 @@ export function register(server) {
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
             const sheets = await getSheetsClient();
-            log.info(`Creating new spreadsheet "${args.title}"`);
+            log.info("Creating new spreadsheet \"", `${args.title}"`);
             try {
                 // Create the spreadsheet file in Drive
                 const spreadsheetMetadata = {
@@ -68,7 +68,7 @@ export function register(server) {
                         initialDataStatus = 'added';
                     }
                     catch (contentError) {
-                        log.warn(`Spreadsheet created but failed to add initial data: ${contentError.message}`);
+                        log.warn("Spreadsheet created but failed to add initial data:", contentError.message);
                         initialDataStatus = 'failed';
                     }
                 }
@@ -93,7 +93,7 @@ export function register(server) {
                         setResultResourceState({ kind: 'sheets-values-v1', ranges: observedRanges });
                     }
                     catch (seedError) {
-                        log.warn(`Spreadsheet ${spreadsheetId} created but a verified read baseline could not be captured.`, seedError);
+                        log.warn("Spreadsheet", `${spreadsheetId} created but a verified read baseline could not be captured.`, seedError);
                         readStateWarning = 'Spreadsheet was created, but its read baseline could not be captured. Call readSpreadsheet before the next mutation.';
                     }
                 }
@@ -108,7 +108,7 @@ export function register(server) {
                 }, null, 2);
             }
             catch (error) {
-                log.error(`Error creating spreadsheet: ${error.message || error}`);
+                log.error("Error creating spreadsheet:", error.message || error);
                 if (error.code === 404)
                     throw new UserError('Parent folder not found. Check the folder ID.', error);
                 if (error.code === 403)

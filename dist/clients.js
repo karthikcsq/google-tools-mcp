@@ -346,7 +346,7 @@ export async function withAuthRetry(fn) {
                 const apiLabel = info.api || 'a required Google API';
                 if (!openedApiEnableUrls.has(info.enableUrl)) {
                     openedApiEnableUrls.add(info.enableUrl);
-                    logger.warn(`Auto-opening enable URL for ${apiLabel}: ${info.enableUrl}`);
+                    logger.warn("Auto-opening enable URL for", `${apiLabel}: ${info.enableUrl}`);
                     openBrowser(info.enableUrl);
                 }
                 throw publicError(

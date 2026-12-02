@@ -19,7 +19,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const forms = await getFormsClient();
-            log.info(`Listing responses for form: ${args.formId}`);
+            log.info("Listing responses for form:", args.formId);
 
             const params = { formId: args.formId };
             if (args.pageSize) params.pageSize = args.pageSize;
@@ -46,7 +46,7 @@ export function register(server) {
                 );
             } catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error listing form responses: ${error.message || error}`);
+                log.error("Error listing form responses:", error.message || error);
                 if (error.code === 401)
                     throw publicError('Authentication failed. Try logging out and re-authenticating.', error);
                 if (error.code === 404) throw publicError(`Form not found: ${args.formId}`, error);

@@ -126,6 +126,7 @@ describe('production registered tool diagnostics', () => {
                 expect(JSON.stringify(result)).not.toContain(detail);
             }
             const plain = await fs.readFile(getLogFilePath(), 'utf8');
+            expect(plain).toMatch(/"tool":"getFileInfo","reqId":\d+,"code":"NOT_FOUND","status":404/);
             const jsonl = await fs.readFile(getStructuredLogFilePath(), 'utf8');
             process.env.GOOGLE_MCP_JSONL_FILE = '0';
             await fs.appendFile(getLogFilePath(), samples.join('\n')); // Historical unsafe plain log.
@@ -150,6 +151,7 @@ describe('production registered tool diagnostics', () => {
             const result = await (await handler.fetch(toolRequest('getFileInfo', { fileId: 'missing' }))).json();
             const message = result.result.content[0].text;
             expect(message).toContain('HTTP 404 (NOT_FOUND)');
+            expect(message).toContain('File not found (ID: missing).');
             expect(message).not.toContain('Requested file no longer exists.');
             expect(message).not.toMatch(/123456|user@example|Private Files|private\/item/);
             expect(message).not.toContain(error.message);

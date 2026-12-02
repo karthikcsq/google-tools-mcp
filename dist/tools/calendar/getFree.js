@@ -48,7 +48,7 @@ export function register(server) {
         execute: async (args, { log }) => {
             const calendar = await getCalendarClient();
             log.info(
-                `Finding ${args.duration_minutes}min free slots for ${args.calendar_ids.join(', ')} ` +
+                "getFree diagnostic:", `Finding ${args.duration_minutes}min free slots for ${args.calendar_ids.join(', ')} ` +
                 `between ${args.working_hours_start}-${args.working_hours_end} ${args.timezone}`
             );
 
@@ -168,7 +168,7 @@ export function register(server) {
                 );
             } catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error finding free slots: ${error.message || error}`);
+                log.error("Error finding free slots:", error.message || error);
 throw wrapOperationError('find available calendar slots', error, { status: error?.code });
             }
         },

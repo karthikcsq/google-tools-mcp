@@ -115,14 +115,14 @@ async function authorizeWithServiceAccount() {
         });
         await auth.authorize();
         if (impersonateUser) {
-            logger.info(`Service Account authentication successful, impersonating: ${impersonateUser}`);
+            logger.info("Service Account authentication successful, impersonating:", impersonateUser);
         } else {
             logger.info('Service Account authentication successful!');
         }
         return auth;
     } catch (error) {
         if (error.code === 'ENOENT') {
-            logger.error(`FATAL: Service account key file not found at path: ${serviceAccountPath}`);
+            logger.error("FATAL: Service account key file not found at path:", serviceAccountPath);
             throw new Error('Service account key file not found. Please check the path in SERVICE_ACCOUNT_PATH.');
         }
         logger.error('FATAL: Error loading or authorizing the service account key:', error.message);
@@ -150,7 +150,7 @@ async function loadSavedCredentialsIfExist() {
         const saved = new Set(credentials.scopes);
         const missing = SCOPES.filter(s => !saved.has(s));
         if (missing.length > 0) {
-            logger.info(`Saved token is missing scope(s): ${missing.join(', ')}. Re-authentication required.`);
+            logger.info("Saved token is missing scope(s):", `${missing.join(', ')}. Re-authentication required.`);
             try { await fs.unlink(tokenPath); } catch {}
             return null;
         }
@@ -401,7 +401,7 @@ export async function authorize() {
             const expiryDate = credentials.expiry_date
                 ? new Date(credentials.expiry_date).toISOString()
                 : 'unknown';
-            logger.info(`Token refreshed successfully. Expires: ${expiryDate}`);
+            logger.info("Token refreshed successfully. Expires:", expiryDate);
             return client;
         } catch (err) {
             const isInvalidGrant = err.message?.includes('invalid_grant') ||

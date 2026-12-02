@@ -60,7 +60,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
-            log.info(`Listing contents of folder: ${args.folderId}`);
+            log.info("Listing contents of folder:", args.folderId);
             try {
                 const depth = args.depth ?? 1;
                 const includeSubfolders = args.includeSubfolders ?? true;

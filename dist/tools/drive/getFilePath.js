@@ -11,7 +11,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
-            log.info(`Getting full path for file: ${args.fileId}`);
+            log.info("Getting full path for file:", args.fileId);
             try {
                 const pathParts = [];
                 let currentId = args.fileId;
@@ -39,7 +39,7 @@ export function register(server) {
                 return JSON.stringify({ fileId: args.fileId, path: fullPath }, null, 2);
             } catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error getting file path: ${error.message || error}`);
+                log.error("Error getting file path:", error.message || error);
                 if (error.code === 404)
                     throw publicError(`File not found (ID: ${args.fileId}).`, error);
                 if (error.code === 403)

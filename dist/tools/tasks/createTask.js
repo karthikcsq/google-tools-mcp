@@ -17,7 +17,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const tasks = await getTasksClient();
-            log.info(`Creating task "${args.title}" in list: ${args.taskListId}`);
+            log.info("Creating task \"", `${args.title}" in list: ${args.taskListId}`);
 
             try {
                 const body = { title: args.title };
@@ -37,7 +37,7 @@ export function register(server) {
                 }, null, 2);
             } catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error creating task: ${error.message || error}`);
+                log.error("Error creating task:", error.message || error);
                 if (error.code === 404)
                     throw publicError(`Task list not found (ID: ${args.taskListId}).`, error);
                 if (error.code === 403)

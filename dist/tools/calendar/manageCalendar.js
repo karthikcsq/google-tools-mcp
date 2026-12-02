@@ -33,7 +33,7 @@ export function register(server) {
             try {
                 if (args.action === 'create') {
                     if (!args.summary) throw publicError('summary is required for create.');
-                    log.info(`Creating calendar "${args.summary}"`);
+                    log.info("Creating calendar \"", `${args.summary}"`);
 
                     const body = { summary: args.summary };
                     if (args.description) body.description = args.description;
@@ -55,7 +55,7 @@ export function register(server) {
 
                 if (args.action === 'update') {
                     if (!args.calendar_id) throw publicError('calendar_id is required for update.');
-                    log.info(`Updating calendar ${args.calendar_id}`);
+                    log.info("Updating calendar", args.calendar_id);
 
                     // Fetch existing to preserve fields
                     const existing = await calendar.calendars.get({
@@ -93,7 +93,7 @@ export function register(server) {
                     if (!args.calendar_id) throw publicError('calendar_id is required for delete.');
                     if (args.calendar_id === 'primary')
                         throw publicError('Cannot delete the primary calendar.');
-                    log.info(`Deleting calendar ${args.calendar_id}`);
+                    log.info("Deleting calendar", args.calendar_id);
 
                     await calendar.calendars.delete({ calendarId: args.calendar_id });
                     return JSON.stringify({
@@ -107,7 +107,7 @@ export function register(server) {
                 throw publicError(`Unknown action: ${args.action}`);
             } catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error in manageCalendar (${args.action}): ${error.message || error}`);
+                log.error("Error in manageCalendar (", `${args.action}): ${error.message || error}`);
                 if (error.code === 404)
                     throw publicError('Calendar not found. Check the calendar_id.', error);
                 if (error.code === 403)

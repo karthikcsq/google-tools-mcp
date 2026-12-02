@@ -64,7 +64,7 @@ export function register(server) {
                 });
                 return JSON.stringify({ success: true, message: `Applied paragraph formatting to ${args.objectId}` });
             } catch (error) {
-                log.error(`Error formatting paragraph: ${error.message || error}`);
+                log.error("Error formatting paragraph:", error.message || error);
                 throw wrapOperationError('format paragraph', error, { status: error?.code });
             }
         },

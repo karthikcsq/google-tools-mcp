@@ -30,7 +30,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
-            log.info(`Grouping rows in spreadsheet ${args.spreadsheetId}`);
+            log.info("Grouping rows in spreadsheet", args.spreadsheetId);
             try {
                 const sheetId = await SheetsHelpers.resolveSheetId(sheets, args.spreadsheetId, args.sheetName);
                 // Convert 1-based inclusive row numbers to 0-based exclusive indices
@@ -53,7 +53,7 @@ export function register(server) {
                 return `${sheetUrl}\nSuccessfully created ${args.groups.length} row group(s).`;
             }
             catch (error) {
-                log.error(`Error grouping rows: ${error.message || error}`);
+                log.error("Error grouping rows:", error.message || error);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('group rows', error, { status: error?.code });

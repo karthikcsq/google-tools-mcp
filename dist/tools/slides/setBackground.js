@@ -50,7 +50,7 @@ export function register(server) {
                 });
                 return JSON.stringify({ success: true, message: `Set background for ${args.pageObjectIds.length} slide(s)` });
             } catch (error) {
-                log.error(`Error setting background: ${error.message || error}`);
+                log.error("Error setting background:", error.message || error);
                 throw wrapOperationError('set background', error, { status: error?.code });
             }
         },

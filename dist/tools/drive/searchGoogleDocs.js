@@ -32,7 +32,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
-            log.info(`Searching Google Docs for: "${args.query}" in ${args.searchIn}`);
+            log.info("Searching Google Docs for: \"", `${args.query}" in ${args.searchIn}`);
             try {
                 const mimeTypes = {
                     'google-doc': ["mimeType='application/vnd.google-apps.document'"],
@@ -89,7 +89,7 @@ export function register(server) {
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error searching Google Docs: ${error.message || error}`);
+                log.error("Error searching Google Docs:", error.message || error);
                 if (error.code === 403)
                     throw publicError('Permission denied. Make sure you have granted Google Drive access to the application.', error);
 throw wrapOperationError('search Google documents', error, { status: error?.code });

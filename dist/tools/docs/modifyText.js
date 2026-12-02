@@ -229,7 +229,7 @@ export function register(server) {
                     },
                 }),
             });
-            log.info(`modifyText on doc ${args.documentId}: target=${JSON.stringify(args.target)}` +
+            log.info("modifyText diagnostic:", `modifyText on doc ${args.documentId}: target=${JSON.stringify(args.target)}` +
                 `${args.text !== undefined ? `, text="${args.text.substring(0, 50)}"` : ''}` +
                 `${args.style ? `, style=${JSON.stringify(args.style)}` : ''}` +
                 `${args.paragraphStyle ? `, paragraphStyle=${JSON.stringify(args.paragraphStyle)}` : ''}` +
@@ -268,7 +268,7 @@ export function register(server) {
                     }
                     startIndex = range.startIndex;
                     endIndex = range.endIndex;
-                    log.info(`Found text "${args.target.textToFind}" at range ${startIndex}-${endIndex}`);
+                    log.info("Found text \"", `${args.target.textToFind}" at range ${startIndex}-${endIndex}`);
                 }
                 else {
                     startIndex = args.target.startIndex;
@@ -309,7 +309,7 @@ export function register(server) {
                     startIndex = guarded.targets[0].startIndex;
                     endIndex = guarded.targets[0].endIndex;
                     if (startIndex < 1) startIndex = 1;
-                    log.info(`modifyText: document changed since the read; target re-resolved to ` +
+                    log.info("modifyText diagnostic:", `modifyText: document changed since the read; target re-resolved to ` +
                         `${startIndex}-${endIndex ?? startIndex} against revision ${guarded.revisionId}`);
                 }
                 // Normalize escape sequences so literal \n / \t in the input
@@ -325,7 +325,7 @@ export function register(server) {
                     const { color, error: defaultColorError } = await GDocsHelpers.getDefaultTextColor(docs, args.documentId);
                     defaultColor = color;
                     if (defaultColorError) {
-                        log.warn(`modifyText: could not fetch document default text color for ${args.documentId}: ${defaultColorError.message}`);
+                        log.warn("modifyText: could not fetch document default text color for", `${args.documentId}: ${defaultColorError.message}`);
                     }
                 }
                 // What formatting the new text will inherit (issue #121). Docs
@@ -404,7 +404,7 @@ export function register(server) {
                 // already settled the lease with `fail()`, so this is a no-op
                 // there and never downgrades a failed write to an abort.
                 await lease.abort();
-                log.error(`Error in modifyText for doc ${args.documentId}: ${error.message || error}`);
+                log.error("Error in modifyText for doc", `${args.documentId}: ${error.message || error}`);
                 if (isPublicError(error))
                     throw error;
 throw wrapOperationError('modify document text', error, { status: error?.code });

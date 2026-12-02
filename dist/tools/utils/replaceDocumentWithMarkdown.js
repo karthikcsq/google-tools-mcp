@@ -171,7 +171,7 @@ export function register(server) {
             if (args.filePath) {
                 try {
                     markdown = await fs.readFile(args.filePath, 'utf-8');
-                    log.info(`Read ${markdown.length} chars from file: ${args.filePath}`);
+                    log.info("Read", `${markdown.length} chars from file: ${args.filePath}`);
                 } catch (err) {
                     // A local fs error message carries server-side absolute paths,
                     // so it stays an internal cause (matching appendToGoogleDoc).
@@ -184,7 +184,7 @@ export function register(server) {
                 await lease.abort();
                 throw new UserError('Either markdown or filePath must be provided with non-empty content.');
             }
-            log.info(`Replacing doc ${args.documentId} with markdown (${markdown.length} chars)${tabId ? ` in tab ${tabId}` : ''}`);
+            log.info("Replacing doc", `${args.documentId} with markdown (${markdown.length} chars)${tabId ? ` in tab ${tabId}` : ''}`);
             // Set once the delete has landed: from that point a failure leaves a
             // partially rebuilt document, and the caller needs their content back.
             let deleteLanded = false;
@@ -255,7 +255,7 @@ export function register(server) {
                         commentsTruncated: false,
                         structureScanError: null,
                     };
-                    log.warn(`Collateral scan unavailable for ${args.documentId}: ${error?.message ?? error}`);
+                    log.warn("Collateral scan unavailable for", `${args.documentId}: ${error?.message ?? error}`);
                 }
                 const formatted = formatCollateral({ ...collateral, wholeBody });
                 if (collateral.structureScanError) {
@@ -293,7 +293,7 @@ export function register(server) {
                     currentMarkdown = source ? docsJsonToMarkdown(source) : null;
                 } catch (error) {
                     diffNote = 'The current content could not be re-read, so no diff is available for this call.';
-                    log.warn(`Diff snapshot unavailable for ${args.documentId}: ${error?.message ?? error}`);
+                    log.warn("Diff snapshot unavailable for", `${args.documentId}: ${error?.message ?? error}`);
                 }
                 const patch = currentMarkdown === null
                     ? null
@@ -336,7 +336,7 @@ export function register(server) {
                     if (tabId) {
                         deleteRange.tabId = tabId;
                     }
-                    log.info(`Deleting content from index ${startIndex} to ${endIndex}`);
+                    log.info("Deleting content from index", `${startIndex} to ${endIndex}`);
                     wroteSomething = true;
                     const deleteResult = await GDocsHelpers.executeBatchUpdate(docs, args.documentId, [
                         {
@@ -405,7 +405,7 @@ export function register(server) {
                         // Advance only after success, so the insert requires the revision
                         // the cleanup produced.
                         writeControlChain.advance(cleanupResult);
-                        log.info(`Cleaned surviving paragraph (bullets + text style) at range ${startIndex}-${survivorEnd}`);
+                        log.info("Cleaned surviving paragraph (bullets + text style) at range", `${startIndex}-${survivorEnd}`);
                     }
                     catch (e) {
                         // A revision conflict is a genuine concurrent edit — surface it
@@ -416,11 +416,11 @@ export function register(server) {
                         // Non-conflict failure: the cleanup did not modify the document,
                         // so the revision is unchanged and writeControlChain.current still
                         // guards the insert below (we deliberately did NOT advance it).
-                        log.info(`Survivor cleanup skipped: ${e.message}`);
+                        log.info("Survivor cleanup skipped:", e.message);
                     }
                 }
                 // 6. Convert markdown and insert (indices calculated for empty document)
-                log.info(`Inserting markdown starting at index ${startIndex} (after delete, document should be empty)`);
+                log.info("Inserting markdown starting at index", `${startIndex} (after delete, document should be empty)`);
                 wroteSomething = true;
                 const result = await insertMarkdown(docs, args.documentId, markdown, {
                     startIndex,
@@ -434,7 +434,7 @@ export function register(server) {
                 // failure is no longer a partial-document situation.
                 deleteLanded = false;
                 const debugSummary = formatInsertResult(result);
-                log.info(debugSummary);
+                log.info("Markdown conversion summary:", debugSummary);
                 // insertMarkdown chains the guard across its own internal split batches
                 // and returns the final revision as batchUpdate.finalWriteControl; fold
                 // that into our chain so trackMutation re-arms the guard against the
@@ -451,7 +451,7 @@ export function register(server) {
                 } catch (error) {
                     successorWarning = 'The document was replaced successfully, but a follow-on read handle could not be ' +
                         'issued for the new revision. Do NOT retry this call. Call readDocument again to get a fresh handle.';
-                    log.error(`replaceDocumentWithMarkdown: lease.complete failed after a successful write on ` +
+                    log.error("replaceDocumentWithMarkdown diagnostic:", `replaceDocumentWithMarkdown: lease.complete failed after a successful write on ` +
                         `${args.documentId}: ${error?.message ?? error}`);
                 }
                 // Mirror the pushed markdown to the local workspace only now that the
@@ -470,9 +470,9 @@ export function register(server) {
                 if (!args.filePath && !lease.active) {
                     try {
                         const workspacePath = await writeWorkspaceFile(args.documentId, markdown, args.tabId);
-                        log.info(`Saved working copy to ${workspacePath}`);
+                        log.info("Saved working copy to", workspacePath);
                     } catch (e) {
-                        log.info(`Could not save working copy: ${e.message}`);
+                        log.info("Could not save working copy:", e.message);
                     }
                 }
                 // 7. Post-write heading map (issue #95). Narrow mask, so this is a
@@ -486,7 +486,7 @@ export function register(server) {
                 } catch (error) {
                     headingMapText = 'Post-write heading map unavailable: the heading read after the write did not ' +
                         'complete. Call listHeadings to get the new heading ids.';
-                    log.warn(`Post-write heading map failed for ${args.documentId}: ${error?.message ?? error}`);
+                    log.warn("Post-write heading map failed for", `${args.documentId}: ${error?.message ?? error}`);
                 }
                 const warningNote = result.warnings?.length
                     ? ` with ${result.warnings.length} warning${result.warnings.length === 1 ? '' : 's'} (content dropped — see below)`
@@ -508,7 +508,7 @@ export function register(server) {
                 ].join('\n');
             }
             catch (error) {
-                log.error(`Error replacing document with markdown: ${error.message}`);
+                log.error("Error replacing document with markdown:", error.message);
                 if (wroteSomething) {
                     // Settle as a failed write so a dirty per-handle workspace is
                     // retained for recovery rather than silently reclaimed.
@@ -527,7 +527,7 @@ export function register(server) {
                         try {
                             recovery = await writeRecoveryCopy(args.documentId, tabId, markdown);
                         } catch (recoveryError) {
-                            log.warn(`Could not write recovery copy for ${args.documentId}: ${recoveryError?.message ?? recoveryError}`);
+                            log.warn("Could not write recovery copy for", `${args.documentId}: ${recoveryError?.message ?? recoveryError}`);
                         }
                     }
                     throw recoveryError('The old content was deleted but the new content did not land, so this document is ' +
