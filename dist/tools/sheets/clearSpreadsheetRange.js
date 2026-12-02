@@ -9,7 +9,7 @@ export function register(server) {
     server.addTool({
         name: 'clearRange',
         annotations: sheetWriteAnnotations('clearRange', true),
-        description: 'Clears all cell values in a range without deleting the cells themselves. Formatting is preserved.',
+        description: 'Clears all cell values in a range without deleting the cells themselves. All destination cells must be covered by a read handle whose captured values and formulas still match. Formatting is preserved.',
         parameters: z.object({
             spreadsheetId: z
                 .string()
@@ -24,10 +24,11 @@ export function register(server) {
             try {
                 const targets = await prepareSheetValueTargets(sheets, args.spreadsheetId, [{ range: args.range }], { clear: true });
                 const lease = await beginSheetsMutation({
+                    operation: 'clearRange',
                     spreadsheetId: args.spreadsheetId, readHandle: args.readHandle, drive, sheets, targets,
                     legacyGuard: () => guardMutation(args.spreadsheetId),
                 });
-                const response = await lease.write(() => SheetsHelpers.clearRange(sheets, args.spreadsheetId, args.range));
+                const response = await lease.write(() => SheetsHelpers.clearRange(sheets, args.spreadsheetId, targets[0].canonical));
                 const clearedRange = response.clearedRange || args.range;
                 const sheetUrl = `https://docs.google.com/spreadsheets/d/${args.spreadsheetId}/edit`;
                 return `${sheetUrl}\nSuccessfully cleared range ${clearedRange}.`;

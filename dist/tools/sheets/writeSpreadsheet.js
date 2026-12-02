@@ -9,7 +9,7 @@ export function register(server) {
     server.addTool({
         name: 'writeSpreadsheet',
         annotations: sheetWriteAnnotations('writeSpreadsheet', true),
-        description: "Write values to one spreadsheet range. " +
+        description: "Write values to one spreadsheet range. All destination cells must be covered by a read handle whose captured values and formulas still match. " +
             "Use batchWrite for several ranges. " +
             "Use appendRows to add data without overwriting.",
         parameters: z.object({
@@ -36,11 +36,12 @@ export function register(server) {
             try {
                 const targets = await prepareSheetValueTargets(sheets, args.spreadsheetId, [{ range: args.range, values: args.values }]);
                 const lease = await beginSheetsMutation({
+                    operation: 'writeSpreadsheet',
                     spreadsheetId: args.spreadsheetId, readHandle: args.readHandle, drive, sheets, targets,
                     legacyGuard: () => guardMutation(args.spreadsheetId),
                 });
                 const response = await lease.write(() => SheetsHelpers.writeRange(
-                    sheets, args.spreadsheetId, args.range, args.values, args.valueInputOption,
+                    sheets, args.spreadsheetId, targets[0].canonical, args.values, args.valueInputOption,
                 ));
                 const updatedCells = response.updatedCells || 0;
                 const updatedRows = response.updatedRows || 0;

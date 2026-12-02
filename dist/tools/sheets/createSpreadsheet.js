@@ -1,5 +1,5 @@
 import { sheetWriteAnnotations } from './writeAnnotations.js';
-import { UserError, wrapOperationError } from '../../errors.js';
+import { UserError, getPublicErrorMessage, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getDriveClient, getSheetsClient } from '../../clients.js';
 import * as SheetsHelpers from '../../googleSheetsApiHelpers.js';
@@ -96,7 +96,7 @@ export function register(server) {
                     }
                     catch (seedError) {
                         log.warn("Spreadsheet", `${spreadsheetId} created but a verified read baseline could not be captured.`, seedError);
-                        readStateWarning = 'Spreadsheet was created, but its read baseline could not be captured. Call readSpreadsheet before the next mutation.';
+                        readStateWarning = getPublicErrorMessage(seedError) ?? 'Spreadsheet was created, but its read baseline could not be captured. Call readSpreadsheet before the next mutation.';
                     }
                 }
                 return JSON.stringify({

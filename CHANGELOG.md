@@ -18,6 +18,12 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
+## [4.0.0-rc.20] - 2026-12-01
+
+PR [#223](https://github.com/karthikcsq/google-tools-mcp/pull/223) by [@ElliotDrel](https://github.com/ElliotDrel), with Codex implementation.
+
+- Bounded value writes and clears send sheet-qualified destinations and require matching values and formulas across all captured ranges. Drive version changes alone no longer block them. Structure and formatting edits retain version checks, and row appends remain exempt ([#218](https://github.com/karthikcsq/google-tools-mcp/issues/218), [#221](https://github.com/karthikcsq/google-tools-mcp/issues/221)).
+
 ## [4.0.0-rc.19] - 2026-12-01
 
 PR [#222](https://github.com/karthikcsq/google-tools-mcp/pull/222) by

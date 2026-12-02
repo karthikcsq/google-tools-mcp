@@ -123,7 +123,7 @@ export function register(server) {
                 if (args.numberFormat) {
                     format.numberFormat = args.numberFormat;
                 }
-                await lease.write(() => SheetsHelpers.formatCells(sheets, args.spreadsheetId, args.range, format));
+                await lease.write(() => SheetsHelpers.formatCells(sheets, args.spreadsheetId, targets?.[0].canonical ?? args.range, format));
                 const sheetUrl = `https://docs.google.com/spreadsheets/d/${args.spreadsheetId}/edit`;
                 return `${sheetUrl}\nSuccessfully applied formatting to range "${args.range}".`;
             }

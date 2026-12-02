@@ -1,4 +1,4 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { publicError, isPublicError, getPublicErrorMessage, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getDriveClient, getDocsClient, getSheetsClient } from '../../clients.js';
 import { docsJsonToMarkdown } from '../../markdown-transformer/index.js';
@@ -91,7 +91,7 @@ export function register(server) {
                         // failed post-copy read into an orphaned file; leave
                         // it unseeded so the next mutation fails closed.
                         log.warn("Copied Google Doc", `${copiedFile.id} but read state could not be seeded: ${seedError.message}`);
-                        readStateWarning = 'The Google Doc copy was created, but its read state could not be seeded. Call readDocument before the next mutation.';
+                        readStateWarning = getPublicErrorMessage(seedError) ?? 'The Google Doc copy was created, but its read state could not be seeded. Call readDocument before the next mutation.';
                     }
                 }
                 else if (copiedFile.mimeType === GOOGLE_SHEET_MIME_TYPE) {
@@ -111,7 +111,7 @@ export function register(server) {
                     }
                     catch (seedError) {
                         log.warn("Copied Google Sheet", `${copiedFile.id} but a verified read baseline could not be captured.`, seedError);
-                        readStateWarning = 'The Google Sheet copy was created, but its read baseline could not be captured. Call readSpreadsheet before the next mutation.';
+                        readStateWarning = getPublicErrorMessage(seedError) ?? 'The Google Sheet copy was created, but its read baseline could not be captured. Call readSpreadsheet before the next mutation.';
                     }
                 }
                 // Arbitrary binary copies deliberately stay unseeded. Some

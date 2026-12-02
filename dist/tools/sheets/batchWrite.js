@@ -8,7 +8,7 @@ export function register(server) {
     server.addTool({
         name: 'batchWrite',
         annotations: sheetWriteAnnotations('batchWrite', true),
-        description: "Write values to several spreadsheet ranges in one call. " +
+        description: "Write values to several spreadsheet ranges in one call. All destination cells must be covered by a read handle whose captured values and formulas still match. " +
             "Use writeSpreadsheet for a single range. " +
             "More efficient than multiple separate writeSpreadsheet calls when updating several ranges at once.",
         parameters: z.object({
@@ -39,6 +39,7 @@ export function register(server) {
             try {
                 const targets = await prepareSheetValueTargets(sheets, args.spreadsheetId, args.data);
                 const lease = await beginSheetsMutation({
+                    operation: 'batchWrite',
                     spreadsheetId: args.spreadsheetId, readHandle: args.readHandle, drive, sheets, targets,
                     legacyGuard: () => guardMutation(args.spreadsheetId),
                 });
@@ -46,7 +47,7 @@ export function register(server) {
                     spreadsheetId: args.spreadsheetId,
                     requestBody: {
                         valueInputOption: args.valueInputOption,
-                        data: args.data.map((d) => ({ range: d.range, values: d.values })),
+                        data: args.data.map((entry, index) => ({ range: targets[index].canonical, values: entry.values })),
                     },
                 }));
                 const totalCells = response.data.totalUpdatedCells || 0;

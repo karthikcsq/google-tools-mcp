@@ -211,9 +211,9 @@ export function canonicalizeSheetRange(input, sheets) {
         throw publicError('A bounded A1 range is required.');
     }
     const parsed = splitSheetAndA1(input.trim());
-    const sheetName = parsed.sheet === null ? sheets[0].title : parseSheetName(parsed.sheet);
-    const sheet = sheets.find((candidate) => candidate.title === sheetName);
-    if (!sheet) throw publicError(`Sheet "${sheetName}" was not found in this spreadsheet.`);
+    const sheet = parsed.sheet === null ? sheets.find((candidate) => !candidate.hidden) :
+        sheets.find((candidate) => candidate.title === parseSheetName(parsed.sheet));
+    if (!sheet) throw publicError('The requested sheet was not found in this spreadsheet.');
     const bounds = parseA1Bounds(parsed.a1);
     return {
         ...bounds,
@@ -571,6 +571,13 @@ export async function readSheetsStructureBaseline({ drive, sheets, spreadsheetId
     };
 }
 
+// Only fixed-destination value operations can use the bounded fingerprint alone.
+function baselineChanged(current, record, operation) {
+    const rangeScoped = ['writeSpreadsheet', 'batchWrite', 'clearRange'].includes(operation);
+    return current.fingerprint !== record.structuralFingerprint ||
+        (!rangeScoped && current.version !== record.version);
+}
+
 /**
  * A newly-created spreadsheet can safely seed its actual empty default grid.
  * The grid is capped at the normal handle budget and is checked from the
@@ -717,6 +724,8 @@ function outputExtent(range, values) {
         endRow: range.startRow + values.length,
         endColumn: range.startColumn + columns,
     };
+    const sheetPrefix = range.canonical.slice(0, range.canonical.lastIndexOf('!') + 1);
+    target.canonical = `${sheetPrefix}${indexToColumn(target.startColumn)}${target.startRow + 1}:${indexToColumn(target.endColumn - 1)}${target.endRow}`;
     return target;
 }
 
@@ -743,7 +752,7 @@ export async function prepareSheetRangeTargets(sheets, spreadsheetId, ranges) {
  * Reserve a resource handle, serialize same-service mutations, reread the
  * canonical baseline, and hold that lock until the API result is settled.
  */
-export async function beginSheetsMutation({ spreadsheetId, readHandle, drive, sheets, targets, legacyGuard = null }) {
+export async function beginSheetsMutation({ spreadsheetId, readHandle, drive, sheets, targets, operation, legacyGuard = null }) {
     if (!isHandleRuntimeActive()) {
         if (legacyGuard) await legacyGuard();
         return legacySheetsLease(spreadsheetId);
@@ -774,7 +783,7 @@ export async function beginSheetsMutation({ spreadsheetId, readHandle, drive, sh
         const descriptors = normalizeBaselineRanges(metadata.ranges);
         const current = await readSheetsValueBaseline({ drive, sheets, spreadsheetId, descriptors });
         const record = rawLease.record;
-        if (current.version !== record.version || current.fingerprint !== record.structuralFingerprint) {
+        if (baselineChanged(current, record, operation)) {
             await abort();
             throw publicError(SHEETS_REREAD_REQUIRED);
         }
@@ -865,7 +874,7 @@ export async function beginSheetsCellStateMutation({
         return legacySheetsLease(spreadsheetId, { sheets: metadata.sheets });
     }
     if (typeof readHandle !== 'string' || readHandle.length === 0)
-        throw publicError(SHEETS_HANDLE_REQUIRED);
+        throw publicError('This mutation requires a readHandle from readCellFormat. Read the affected cells first.');
     const context = getRequestContext();
     const store = getReadHandleStore();
     syncRuntimeBinding(context);
@@ -914,10 +923,7 @@ export async function beginSheetsCellStateMutation({
             spreadsheetId,
             descriptors,
         });
-        if (
-            current.version !== rawLease.record.version ||
-            current.fingerprint !== rawLease.record.structuralFingerprint
-        ) {
+        if (baselineChanged(current, rawLease.record)) {
             await abort();
             throw publicError(SHEETS_REREAD_REQUIRED);
         }
@@ -1070,7 +1076,7 @@ export async function beginSheetsStructureMutation({
         });
     }
     if (typeof readHandle !== 'string' || readHandle.length === 0)
-        throw publicError(SHEETS_HANDLE_REQUIRED);
+        throw publicError('This mutation requires a readHandle from getSpreadsheetInfo. Read the current structure first.');
     const context = getRequestContext();
     const store = getReadHandleStore();
     syncRuntimeBinding(context);
@@ -1117,10 +1123,7 @@ export async function beginSheetsStructureMutation({
             sheets,
             spreadsheetId,
         });
-        if (
-            current.version !== rawLease.record.version ||
-            current.fingerprint !== rawLease.record.structuralFingerprint
-        ) {
+        if (baselineChanged(current, rawLease.record)) {
             await abort();
             throw publicError(SHEETS_REREAD_REQUIRED);
         }
@@ -1148,10 +1151,7 @@ export async function beginSheetsStructureMutation({
                 spreadsheetId,
                 descriptors: normalizeBaselineRanges(valueMetadata.ranges),
             });
-            if (
-                observed.version !== valueLease.record.version ||
-                observed.fingerprint !== valueLease.record.structuralFingerprint
-            ) {
+            if (baselineChanged(observed, valueLease.record)) {
                 throw publicError(SHEETS_REREAD_REQUIRED);
             }
         }
@@ -1308,7 +1308,7 @@ export async function beginDriveDeletion({ fileId, readHandle, drive, legacyGuar
             await abort();
             throw publicError(DRIVE_REREAD_REQUIRED);
         }
-        if (file.trashed || current.version !== rawLease.record.version || current.fingerprint !== rawLease.record.structuralFingerprint) {
+        if (file.trashed || baselineChanged(current, rawLease.record)) {
             await abort();
             throw publicError(DRIVE_REREAD_REQUIRED);
         }

@@ -2825,7 +2825,7 @@
     },
     {
       "name": "writeSpreadsheet",
-      "description": "Write values to one spreadsheet range. Use batchWrite for several ranges. Use appendRows to add data without overwriting.",
+      "description": "Write values to one spreadsheet range. All destination cells must be covered by a read handle whose captured values and formulas still match. Use batchWrite for several ranges. Use appendRows to add data without overwriting.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -2875,7 +2875,7 @@
     },
     {
       "name": "batchWrite",
-      "description": "Write values to several spreadsheet ranges in one call. Use writeSpreadsheet for a single range. More efficient than multiple separate writeSpreadsheet calls when updating several ranges at once.",
+      "description": "Write values to several spreadsheet ranges in one call. All destination cells must be covered by a read handle whose captured values and formulas still match. Use writeSpreadsheet for a single range. More efficient than multiple separate writeSpreadsheet calls when updating several ranges at once.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -2984,7 +2984,7 @@
     },
     {
       "name": "clearRange",
-      "description": "Clears all cell values in a range without deleting the cells themselves. Formatting is preserved.",
+      "description": "Clears all cell values in a range without deleting the cells themselves. All destination cells must be covered by a read handle whose captured values and formulas still match. Formatting is preserved.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,

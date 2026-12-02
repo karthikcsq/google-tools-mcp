@@ -618,7 +618,42 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
         } finally { await handler.close(); }
     });
 
-    it('rejects stale and cross-resource Sheets handles before a values update', async () => {
+    it.each([
+        ['writeSpreadsheet', 'update', { range: 'A1', values: [[1]] }],
+        ['batchWrite', 'batchUpdate', { data: [{ range: 'A1', values: [[1]] }] }],
+        ['clearRange', 'clear', { range: 'A1' }],
+    ])('%s sends a qualified destination for the visible sheet', async (tool, method, args) => {
+        const spreadsheetId = 'qualified-destination';
+        const send = jest.fn(async () => ({ data: {} }));
+        const sheets = ['First', 'Second'].map((title, sheetId) => ({
+            properties: { title, sheetId, hidden: sheetId === 0, gridProperties: { rowCount: 20, columnCount: 5 } },
+            data: [],
+        }));
+        fakeSheets = { spreadsheets: {
+            get: async ({ ranges }) => ({ data: { sheets: ranges ? sheets.filter(sheet => ranges[0].includes(sheet.properties.title)) : sheets } }),
+            values: { [method]: send },
+        } };
+        const handler = createV2HttpHandler(await buildFactory(), { auth: { token: TOKEN } });
+        try {
+            for (const title of ['First', 'Second']) {
+                sheets[0].properties.hidden = false;
+                const read = await call(handler, 'readSpreadsheet', { spreadsheetId, range: `${title}!A1` });
+                sheets[0].properties.hidden = true;
+                expect(read.readHandle).toBeTruthy();
+                const result = await call(handler, tool, { spreadsheetId, ...args, readHandle: read.readHandle });
+                if (title === 'First') {
+                    expect(result.isError).toBe(true);
+                    expect(send).not.toHaveBeenCalled();
+                } else {
+                    expect(result.isError).toBeFalsy();
+                    const [request] = send.mock.calls[0];
+                    expect(request.range ?? request.requestBody.data[0].range).toBe("'Second'!A1:A1");
+                }
+            }
+        } finally { await handler.close(); }
+    });
+
+    it('allows version-only bumps for reads and successors while rejecting cross-resource handles', async () => {
         let version = '1';
         const valuesUpdate = jest.fn(async () => ({ data: { updatedCells: 1, updatedRows: 1, updatedColumns: 1 } }));
         fakeDrive = { files: { get: jest.fn(async ({ fileId }) => ({ data: { id: fileId, version } })) } };
@@ -639,14 +674,34 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
         const factory = await buildFactory();
         const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
         try {
+            for (const [reader, readerArgs, writer, writerArgs] of [
+                ['getSpreadsheetInfo', {}, 'renameSheet', { sheetId: 0, newName: 'Renamed' }],
+                ['readCellFormat', { range: 'A1' }, 'formatCells', { range: 'A1', bold: true }],
+            ]) {
+                const spreadsheetId = 'strict-sheet';
+                const read = await call(handler, reader, { spreadsheetId, ...readerArgs });
+                expect(read.readHandle).toBeTruthy();
+                version = String(Number(version) + 1);
+                const refused = await call(handler, writer, { spreadsheetId, ...writerArgs, readHandle: read.readHandle });
+                expect(refused.isError).toBe(true);
+                expect(textOf(refused)).toMatch(/spreadsheet changed/i);
+            }
             const first = await call(handler, 'readSpreadsheet', { spreadsheetId: 'sheet-stale', range: 'A1:B2' });
-            version = '2';
-            const stale = await call(handler, 'writeSpreadsheet', {
+            version = '5';
+            const outside = await call(handler, 'writeSpreadsheet', {
+                spreadsheetId: 'sheet-stale', range: 'C1', values: [['outside']], readHandle: first.readHandle,
+            });
+            expect(outside.isError).toBe(true);
+            expect(valuesUpdate).not.toHaveBeenCalled();
+            const written = await call(handler, 'writeSpreadsheet', {
                 spreadsheetId: 'sheet-stale', range: 'A1', values: [['x']], readHandle: first.readHandle,
             });
-            expect(stale.isError).toBe(true);
-            expect(textOf(stale)).toMatch(/spreadsheet changed/i);
-            expect(valuesUpdate).not.toHaveBeenCalled();
+            expect(written.isError).toBeFalsy();
+            version = '6';
+            const successor = await call(handler, 'writeSpreadsheet', {
+                spreadsheetId: 'sheet-stale', range: 'A1', values: [['y']], readHandle: written.readHandle,
+            });
+            expect(successor.isError).toBeFalsy();
 
             const fresh = await call(handler, 'readSpreadsheet', { spreadsheetId: 'sheet-one', range: 'A1:B2' });
             const crossResource = await call(handler, 'writeSpreadsheet', {
@@ -654,7 +709,7 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
             });
             expect(crossResource.isError).toBe(true);
             expect(textOf(crossResource)).toMatch(/does not match this request or resource/i);
-            expect(valuesUpdate).not.toHaveBeenCalled();
+            expect(valuesUpdate).toHaveBeenCalledTimes(2);
         } finally { await handler.close(); }
     });
 
@@ -1361,6 +1416,32 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
             });
             expect(write.isError).toBeFalsy();
             expect(valuesUpdate).toHaveBeenCalledTimes(1);
+        } finally { await handler.close(); }
+    });
+
+    it('accepts a version-only change for a populated create handle (#218)', async () => {
+        const id = 'created-populated';
+        const valuesUpdate = jest.fn(async () => ({ data: { updatedCells: 1, updatedRows: 1, updatedColumns: 1 } }));
+        fakeDrive = { files: {
+            create: async () => ({ data: { id, name: 'Populated' } }),
+            get: jest.fn().mockResolvedValueOnce({ data: { version: '3' } }).mockResolvedValue({ data: { version: '4' } }),
+        } };
+        fakeSheets = { spreadsheets: {
+            values: { update: valuesUpdate },
+            get: async () => ({ data: { sheets: [{
+                properties: { sheetId: 0, title: 'Sheet1', gridProperties: { rowCount: 1000, columnCount: 26 } },
+                data: [{ rowData: [{ values: [{ userEnteredValue: { stringValue: 'Open' } }] }] }],
+            }] } }),
+        } };
+        const handler = createV2HttpHandler(await buildFactory(), { auth: { token: TOKEN } });
+        try {
+            const created = await call(handler, 'createSpreadsheet', { title: 'Populated', initialData: [['Open']] });
+            expect(created.readHandle).toBeTruthy();
+            const written = await call(handler, 'writeSpreadsheet', {
+                spreadsheetId: id, range: 'Sheet1!A1', values: [['Done']], readHandle: created.readHandle,
+            });
+            expect(written.isError).toBeFalsy();
+            expect(valuesUpdate).toHaveBeenCalledTimes(2);
         } finally { await handler.close(); }
     });
 
