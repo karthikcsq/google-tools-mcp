@@ -83,6 +83,18 @@ describe('official SDK v2 facade', () => {
     // Guards the comparisons below from going vacuous. They check serverInfo
     // against package.json rather than a pinned literal, which would silently
     // pass if both sides were undefined.
+    it('returns structured scope remediation through tools/call', async () => {
+        const { checkServiceScope } = await import('../dist/authScopes.js');
+        const factory = await factoryWith({ name: 'probe', description: 'probe', parameters: z.object({}),
+            execute: async () => checkServiceScope({ grantedScopes: [] }, 'calendar') });
+        const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
+        try {
+            const response = await handler.fetch(modern('tools/call', { name: 'probe', arguments: {} }, { 'mcp-name': 'probe' }));
+            expect((await response.json()).result).toMatchObject({ isError: true, structuredContent: {
+                code: 'MISSING_SCOPE', service: 'calendar', command: 'npx google-tools-mcp auth --service calendar' } });
+        } finally { await handler.close(); }
+    });
+
     it('reports a real package version, so the serverInfo comparisons mean something', () => {
         expect(PACKAGE_VERSION).toMatch(/^\d+\.\d+\.\d+(?:[-+].+)?$/);
     });

@@ -291,8 +291,8 @@ export async function guardMutation(fileId, opts) {
             entry.modifiedTime = currentModifiedTime;
         } catch (error) {
             if (error instanceof UserError) throw error;
-            // If we can't check, log warning but allow the mutation
-            logger.warn(`Could not verify modifiedTime for ${fileId}: ${error.message}`);
+            // Refuse writes when Drive cannot confirm the read baseline.
+            throw new UserError('Could not verify the Drive modification time. Check Drive access and retry before editing.');
         }
     }
 }
