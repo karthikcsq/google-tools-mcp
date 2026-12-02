@@ -18,9 +18,13 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
-## [4.0.0-rc.8] - 2026-12-01
+## [4.0.0-rc.9] - 2026-12-01
 
 - Run the broker lifecycle and cancellation tests separately from concurrent Jest workers to keep Windows worker contention from starving broker startup. [@ElliotDrel](https://github.com/ElliotDrel), [#208](https://github.com/karthikcsq/google-tools-mcp/pull/208).
+
+## [4.0.0-rc.8] - 2026-12-01
+
+- [@ElliotDrel](https://github.com/ElliotDrel) guarded Sheets table creation, range changes, freeze settings, titles and row groups. Table creation accepts whole rows and columns. Ungrouping reports changed ranges. Deletions return observed structure and consume both handles. [PR #207](https://github.com/karthikcsq/google-tools-mcp/pull/207).
 
 ## [4.0.0-rc.7] - 2026-12-01
 
