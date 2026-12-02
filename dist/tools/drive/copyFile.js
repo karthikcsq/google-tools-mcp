@@ -4,7 +4,7 @@ import { getDriveClient, getDocsClient, getSheetsClient } from '../../clients.js
 import { docsJsonToMarkdown } from '../../markdown-transformer/index.js';
 import { trackRead } from '../../readTracker.js';
 import { mintDocsReadHandle } from '../../docsHandles.js';
-import { mintSheetsReadHandle, readSheetsValueBaseline } from '../../resourceHandles.js';
+import { mintSheetsReadHandle, readSettledNewSheetBaseline, readSheetsValueBaseline } from '../../resourceHandles.js';
 import { setResultResourceState } from '../../handleRuntime.js';
 
 const GOOGLE_DOC_MIME_TYPE = 'application/vnd.google-apps.document';
@@ -100,9 +100,9 @@ export function register(server) {
                     // identity. A failed baseline stays explicitly unread.
                     try {
                         const sheets = await getSheetsClient();
-                        const baseline = await readSheetsValueBaseline({
+                        const baseline = await readSettledNewSheetBaseline(drive, copiedFile.id, () => readSheetsValueBaseline({
                             drive, sheets, spreadsheetId: copiedFile.id, ranges: ['A1'],
-                        });
+                        }));
                         trackRead(copiedFile.id);
                         const minted = await mintSheetsReadHandle(copiedFile.id, baseline);
                         readHandle = minted?.readHandle;

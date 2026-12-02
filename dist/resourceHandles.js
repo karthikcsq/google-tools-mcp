@@ -572,6 +572,20 @@ export async function readSheetsStructureBaseline({ drive, sheets, spreadsheetId
 }
 
 /**
+ * Drive can publish additional versions seconds after Sheets has made a newly
+ * created or copied grid readable. Only issue the initial handle after a quiet
+ * interval. If the version moves, recapture the data as well as the version.
+ */
+export async function readSettledNewSheetBaseline(drive, spreadsheetId, readBaseline) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+        const baseline = await readBaseline();
+        await new Promise((resolve) => setTimeout(resolve, 4000));
+        if (await getDriveVersion(drive, spreadsheetId) === baseline.version) return baseline;
+    }
+    throw publicError('The new spreadsheet is still changing. Read the affected range before writing.');
+}
+
+/**
  * A newly-created spreadsheet can safely seed its actual empty default grid.
  * The grid is capped at the normal handle budget and is checked from the
  * canonical value projection, rather than trusting the create request.

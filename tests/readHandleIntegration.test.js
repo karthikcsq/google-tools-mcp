@@ -1364,6 +1364,32 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
         } finally { await handler.close(); }
     });
 
+    it('uses the settled Drive version for a populated create handle (#218)', async () => {
+        const id = 'created-populated';
+        const valuesUpdate = jest.fn(async () => ({ data: { updatedCells: 1, updatedRows: 1, updatedColumns: 1 } }));
+        fakeDrive = { files: {
+            create: async () => ({ data: { id, name: 'Populated' } }),
+            get: jest.fn().mockResolvedValueOnce({ data: { version: '3' } }).mockResolvedValue({ data: { version: '4' } }),
+        } };
+        fakeSheets = { spreadsheets: {
+            values: { update: valuesUpdate },
+            get: async () => ({ data: { sheets: [{
+                properties: { sheetId: 0, title: 'Sheet1', gridProperties: { rowCount: 1000, columnCount: 26 } },
+                data: [{ rowData: [{ values: [{ userEnteredValue: { stringValue: 'Open' } }] }] }],
+            }] } }),
+        } };
+        const handler = createV2HttpHandler(await buildFactory(), { auth: { token: TOKEN } });
+        try {
+            const created = await call(handler, 'createSpreadsheet', { title: 'Populated', initialData: [['Open']] });
+            expect(created.readHandle).toBeTruthy();
+            const written = await call(handler, 'writeSpreadsheet', {
+                spreadsheetId: id, range: 'Sheet1!A1', values: [['Done']], readHandle: created.readHandle,
+            });
+            expect(written.isError).toBeFalsy();
+            expect(valuesUpdate).toHaveBeenCalledTimes(2);
+        } finally { await handler.close(); }
+    });
+
     it('does not mint a handle after createSpreadsheet initialData fails', async () => {
         const valuesUpdate = jest.fn(async () => { throw new Error('initial write unavailable'); });
         fakeDrive = { files: {
