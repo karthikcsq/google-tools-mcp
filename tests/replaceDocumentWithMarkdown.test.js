@@ -24,6 +24,7 @@ const documentsBatchUpdate = jest.fn();
 const insertMarkdownMock = jest.fn();
 
 jest.unstable_mockModule('../dist/clients.js', () => ({
+    getAuthClientIfReady: jest.fn(), withAuthRetry: fn => fn(), resetClients: jest.fn(),
     getDocsClient: async () => ({
         documents: { get: documentsGet, batchUpdate: documentsBatchUpdate },
     }),

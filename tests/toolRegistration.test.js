@@ -319,7 +319,7 @@ describe('Total tool count', () => {
             // 156 on this branch before the docs cluster landed; 160 with its
             // four new tools, which this branch adds none of.
             expect(server.getTools().size).toBe(160);
-            expect(info).toHaveBeenCalledWith(expect.stringMatching(/^Loaded all \d+ categories in \d+ms\.$/));
+            expect(info).toHaveBeenCalledWith("Loaded all", expect.stringMatching(/^\d+ categories in \d+ms\.$/));
             expect(server.getTools().get('feedback').parameters.parse({ type: 'bug', title: 'x', description: 'y' }))
                 .toMatchObject({ includeDiagnostics: false, confirmPublicPost: false });
         } finally { info.mockRestore(); }

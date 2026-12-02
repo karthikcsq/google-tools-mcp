@@ -1,4 +1,4 @@
-import { UserError, getPublicErrorMessage, redactDiagnostic } from '../../errors.js';
+import { UserError, recoveryError, getPublicErrorMessage, redactDiagnostic } from '../../errors.js';
 import { isDeepStrictEqual } from 'node:util';
 
 const searchKeyword = /^(?:OR|AND|AROUND)$/i;
@@ -119,7 +119,7 @@ export async function writeFilter(gmail, params, log = console) {
             await filters.delete({ userId: 'me', id: params.id });
        } catch (error) {
             const reason = failureReason(error, 'delete original filter', log);
-            throw new UserError('Created replacement ' + filter.id + '. Could not confirm deletion of original ' + params.id + '. ' + reason + (params.applyToExisting ? ' Existing-mail processing was skipped.' : '') + ' Inspect both IDs before retrying.');
+            throw recoveryError('Created replacement ' + filter.id + '. Could not confirm deletion of original ' + params.id + '. ' + reason + (params.applyToExisting ? ' Existing-mail processing was skipped.' : '') + ' Inspect both IDs before retrying.', error);
         }
     }
     if (!updating && !params.applyToExisting) return filter;

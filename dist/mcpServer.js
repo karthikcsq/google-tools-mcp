@@ -88,6 +88,8 @@ function failureForTool(error, toolName, args) {
 }
 
 export function toolFailure(error, toolName, logger, args) {
+    const scope = getMissingScope(error);
+    if (scope) return { isError: true, structuredContent: scope, content: [{ type: 'text', text: getPublicErrorMessage(error) }] };
     const publicMessage = getPublicErrorMessage(error);
     const classifiedFailure = classifyUpstreamError(error);
     if (publicMessage !== undefined && !classifiedFailure) {

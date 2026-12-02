@@ -2,7 +2,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { buildClientEntry } from './clientAdapters.js';
 import { getConfigDir, getLoadedConfigKeys } from './config.js';
-import { SCOPES } from './auth.js';
+import { SCOPES } from './authScopes.js';
 import { redactDiagnostic } from './errors.js';
 
 export async function resolveDoctorTransport({ env = process.env, getHttpStatus } = {}) {
@@ -51,6 +51,7 @@ export async function createDoctorDesiredEntryResolver({ launch, transport, env 
 
 export function formatDoctorReport(report, json = false) {
     const safe = { ...redactDiagnostic(report) };
+    if (!Array.isArray(safe.problems)) safe.problems = [];
     const status = report.token?.status;
     if (['valid', 'missing', 'invalid', 'scope-mismatch', 'refresh-failed', 'not-applicable'].includes(status)) {
         safe.token = { status };

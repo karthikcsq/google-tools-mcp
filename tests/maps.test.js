@@ -48,7 +48,9 @@ describe('Maps tools', () => {
         global.fetch = jest.fn().mockResolvedValue(response(
             { status: 'REQUEST_DENIED', error_message: 'private upstream payload' },
         ));
-        await expect(mapsFetch('https://maps.googleapis.com/maps/api/geocode/json?address=123+Main')).rejects.toThrow(
+        const denied = mapsFetch('https://maps.googleapis.com/maps/api/geocode/json?address=123+Main');
+        await expect(denied).rejects.not.toThrow('private upstream payload');
+        await expect(denied).rejects.toThrow(
             'Google Maps API error (REQUEST_DENIED). This usually means the Geocoding API is not enabled on the Google Cloud project for GOOGLE_MAPS_API_KEY, or the key has API restrictions that exclude it. Enable it at https://console.cloud.google.com/apis/library and check the key\'s restrictions at https://console.cloud.google.com/apis/credentials. This key is separate from Google OAuth, so other working tools do not confirm it is configured.',
         );
     });

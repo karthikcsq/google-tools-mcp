@@ -464,7 +464,7 @@ export async function runFirstInstallSetup() {
                 p.log.message(chalk.dim('(May take ~30s to propagate. The server will auto-open the enable page if any API is still disabled when you first use it.)'));
             } else {
                 s.stop(chalk.yellow('Auto-enable failed — falling back to manual.'));
-                p.log.warn("Error:", result.error?.message || result.error);
+                p.log.warn(`Error: ${result.error?.message || result.error}`);
                 openBrowser(ENABLE_APIS_URL);
                 p.log.message(chalk.dim('Open: ') + chalk.dim(ENABLE_APIS_URL));
                 const fallback = await p.confirm({
@@ -476,7 +476,7 @@ export async function runFirstInstallSetup() {
             }
         } catch (err) {
             s.stop(chalk.yellow('Auto-enable failed — falling back to manual.'));
-            p.log.warn("Error:", err.message || err);
+            p.log.warn(`Error: ${err.message || err}`);
             openBrowser(ENABLE_APIS_URL);
             p.log.message(chalk.dim('Open: ') + chalk.dim(ENABLE_APIS_URL));
             const fallback = await p.confirm({
@@ -524,7 +524,7 @@ export async function runFirstInstallSetup() {
         installSpinner.stop(chalk.red('Could not work out any way to launch the server on this machine.'));
         p.log.warn(fastLaunch.reason);
         p.log.error(
-            "setup diagnostic:", 'No global install, no npx on PATH, and no readable entry point next to this wizard. ' +
+            'No global install, no npx on PATH, and no readable entry point next to this wizard. ' +
             'Install Node.js with npm from nodejs.org, or install this package yourself with ' +
             '`npm install -g google-tools-mcp`, then run setup again. Nothing was written to your MCP client config.'
         );
@@ -772,7 +772,7 @@ export async function registerClients(launch, transport = { transport: 'stdio' }
             backup: current => backupClientEntry(adapter, current.entry),
         });
         if (!result.ok) {
-            ui.log.error("setup diagnostic:", `${adapter.name} was left unconfigured (${result.status}). Setup is incomplete.`);
+            ui.log.error(`${adapter.name} was left unconfigured (${result.status}). Setup is incomplete.`);
             if (result.explanation) ui.log.message(result.explanation);
             ui.log.message(`Run these exact commands to finish configuring ${adapter.name}:\n${chalk.cyan(result.manualCommand)}`);
             throw new Error(`${adapter.name} MCP registration ${result.status}`);

@@ -51,7 +51,7 @@ export function register(server) {
                 const detail = getApiErrorDetail(error);
                 if (!detail) throw wrapOperationError('resolve document comment', error, { status: error?.code });
                 throw publicError(
-                    'Failed to resolve comment.', error
+                    detail.code === 404 ? 'Comment not found. Check the comment ID.' : 'Failed to resolve comment.', error
                 );
             }
         },

@@ -345,9 +345,8 @@ export async function withAuthRetry(fn) {
                     openBrowser(info.enableUrl);
                 }
                 throw publicError(
-                    `${apiLabel} is not enabled${info.projectId ? ` for project ${info.projectId}` : ''}. ` +
-                    `Open the enable page — click "Enable", wait ~30 seconds for it to propagate, then retry your request.\n\n` +
-                    `Enable URL: ${info.enableUrl}`
+                    'A required Google API is not enabled. Enable it in the Google Cloud API Library, wait for the change to propagate, then retry.',
+                    error
                 );
             }
         }

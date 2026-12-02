@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import { z } from 'zod';
 import { createV2HttpHandler, MCP_PROTOCOL_VERSION, prepareMcpServerFactory } from '../dist/mcpServer.js';
-import { classifyUpstreamError, wrapOperationError } from '../dist/errors.js';
+import { classifyUpstreamError, formatGoogleFailure, wrapOperationError } from '../dist/errors.js';
 import { executeRetrySafeTool, isRetrySafeReadTool } from '../dist/tools/index.js';
 import { inspectSetup } from '../dist/setupInspect.js';
 import { executeBatchUpdate } from '../dist/googleDocsApiHelpers.js';
@@ -45,6 +45,7 @@ function request(name) {
 describe('Phase 1 diagnostic contracts', () => {
     it.each([
         [403, 'userRateLimitExceeded', { code: 'RATE_LIMITED', status: 403, retryable: true, reason: 'rate-limit' }],
+        [429, 'dailyLimitExceeded', { code: 'QUOTA_EXHAUSTED', status: 429, retryable: false, reason: 'quota-exhausted' }],
         [403, 'dailyLimitExceeded', { code: 'QUOTA_EXHAUSTED', status: 403, retryable: false, reason: 'quota-exhausted' }],
         [403, 'domainPolicy', { code: 'PERMISSION_DENIED', status: 403, retryable: false, reason: 'permission-denied' }],
         [404, 'notFound', { code: 'NOT_FOUND', status: 404, retryable: false, reason: 'not-found' }],
@@ -137,6 +138,17 @@ describe('Phase 1 diagnostic contracts', () => {
         expect(writeAttempts).toBe(1);
         expect(isRetrySafeReadTool('manageFilter', { action: 'create' })).toBe(false);
         expect(isRetrySafeReadTool('manageFilter', { action: 'get' })).toBe(true);
+    });
+
+    it('forwards recognized Google reason codes and structural field names', () => {
+        const failure = apiError(400, 'required');
+        failure.response.data.error.details = [{ fieldViolations: [
+            { field: 'requests[0].title', description: '/private/violation' }, { field: '/private/field' },
+        ] }];
+        const text = formatGoogleFailure(failure, classifyUpstreamError(failure));
+        expect(text).toContain('required');
+        expect(text).toContain('requests[0].title');
+        expect(text).not.toContain('/private');
     });
 
     it('leaves a long server throttle to the caller', async () => {

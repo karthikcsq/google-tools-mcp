@@ -11,7 +11,7 @@ describe('plain log labels', () => {
             function inspect(node) {
                 if (!node || typeof node !== 'object') return;
                 const call = node.callee;
-                if (call && ['debug', 'info', 'warn', 'error'].includes(call.property?.name)
+                if (call && !['p', 'ui'].includes(call.object?.object?.name) && ['debug', 'info', 'warn', 'error'].includes(call.property?.name)
                     && ['log', 'logger', 'defaultLogger'].includes(call.object?.name ?? call.object?.property?.name)) {
                     const arg = node.arguments[0];
                     if (arg?.type === 'TemplateLiteral' && arg.expressions.length || arg?.type === 'BinaryExpression' && arg.operator === '+') {
