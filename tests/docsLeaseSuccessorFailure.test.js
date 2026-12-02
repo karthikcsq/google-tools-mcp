@@ -26,7 +26,6 @@ jest.unstable_mockModule('../dist/clients.js', () => ({
 
 const settled = { completeCalls: 0, failCalls: 0, abortCalls: 0 };
 jest.unstable_mockModule('../dist/docsHandles.js', () => ({
-    guardDocsFilePath: async () => {},
     ReadHandleParameter: z.string().optional(),
     mintDocsReadHandle: async () => null,
     docsSnapshotFetchers: () => ({ fetchRevisionId: async () => null, fetchSnapshot: async () => null }),

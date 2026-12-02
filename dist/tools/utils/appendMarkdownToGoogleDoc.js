@@ -1,3 +1,4 @@
+import { guardLocalInputPath } from '../../localPathGuard.js';
 import * as fs from 'fs/promises';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
@@ -6,7 +7,7 @@ import { DocumentIdParameter, MarkdownConversionError } from '../../types.js';
 import * as GDocsHelpers from '../../googleDocsApiHelpers.js';
 import { insertMarkdown, formatInsertResult, docsJsonToMarkdown } from '../../markdown-transformer/index.js';
 import { guardMutation } from '../../readTracker.js';
-import { ReadHandleParameter, guardDocsFilePath, beginDocsMutation } from '../../docsHandles.js';
+import { ReadHandleParameter, beginDocsMutation } from '../../docsHandles.js';
 export function register(server) {
     server.addTool({
         name: 'appendMarkdown',
@@ -57,7 +58,7 @@ export function register(server) {
             // Resolve markdown content from filePath or inline parameter
             let markdown = args.markdown;
             if (args.filePath) {
-                await guardDocsFilePath(lease, args.filePath);
+                await guardLocalInputPath(args.filePath, lease);
                 try {
                     markdown = await fs.readFile(args.filePath, 'utf-8');
                     log.info(`Read ${markdown.length} chars from file: ${args.filePath}`);

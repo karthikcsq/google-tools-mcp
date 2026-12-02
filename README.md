@@ -460,7 +460,7 @@ Large documents paginate at element boundaries: set `maxResponseChars` (default 
 
 ## Local Working Copies
 
-Over HTTP, Docs text and Markdown writes accept only the private file path issued with the same read handle. Over stdio, an explicit `filePath` may point to your own local draft. Markdown imports use CommonMark soft-break folding by default. Set `lineBreakMode` to `preserve` for literal line breaks.
+Over HTTP, Docs text and Markdown writes accept only the private file path issued with the same read handle. Drive uploads and image insertion from a local path require stdio. Over stdio, an explicit `filePath` may point to your own local draft. Markdown imports use CommonMark soft-break folding by default. Set `lineBreakMode` to `preserve` for literal line breaks.
 
 Each Markdown read on HTTP or stdio returns a private editable file for that handle. Pass the file and handle back together to push your edits. Direct internal calls use the shared document/tab mirror and back up pending local edits on re-read.
 

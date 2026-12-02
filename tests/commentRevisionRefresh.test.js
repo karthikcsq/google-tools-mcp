@@ -66,6 +66,22 @@ describe('comment tools re-arm the tracked Docs revision', () => {
         expect(getLastReadRevisionId(docId)).toBe('before');
     });
 
+    it('does not upgrade a reduced read even when the pre-comment revision still matches', async () => {
+        trackRead(docId, '2026-09-02T19:53:11.311Z', undefined, 'before', null);
+        documentsGet.mockResolvedValue({data: projectionDocument('before')});
+        await tools.get('updateComment').execute({documentId: docId, commentId: 'c1', content: 'changed'}, {log});
+        expect(getLastReadRevisionId(docId)).toBeNull();
+        await expect(guardMutation(docId)).rejects.toThrow(/read again/i);
+    });
+
+    it.each(['inlineObjects', 'positionedObjects'])('ignores only the temporary image URL in %s', (collection) => {
+        const doc = uri => ({body: {}, [collection]: {image: {embeddedObject: {imageProperties: {contentUri: uri, sourceUri: 'source'}}}}});
+        expect(captureDocsRevisionProjection(doc('first'))).toBe(captureDocsRevisionProjection(doc('second')));
+        const changed = doc('second');
+        changed[collection].image.embeddedObject.imageProperties.sourceUri = 'replacement';
+        expect(captureDocsRevisionProjection(changed)).not.toBe(captureDocsRevisionProjection(doc('first')));
+    });
+
     const cases = [
         ['addComment', { documentId: docId, startIndex: 1, endIndex: 5, content: 'note' }],
         ['replyToComment', { documentId: docId, commentId: 'c1', content: 'reply' }],

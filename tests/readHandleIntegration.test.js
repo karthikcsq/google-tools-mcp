@@ -1418,6 +1418,20 @@ describe('v2 stdio: implicit state is pinned to one connection', () => {
 });
 
 describe('workspace ownership: unique editable copies over shared immutable baselines', () => {
+    it('refuses a revision-only replacement after an index read', async () => {
+        const handler = createV2HttpHandler(await buildFactory(), { auth: { token: TOKEN } });
+        try {
+            const read = await call(handler, 'readDocument', { documentId: DOC_ID, format: 'index' });
+            expect(read.readHandle).toBeTruthy();
+            documentsGet.mockResolvedValue(docPayload('Hello world\n', 'moved'));
+            const result = await call(handler, 'replaceDocumentWithMarkdown', {
+                documentId: DOC_ID, readHandle: read.readHandle, markdown: 'updated', dryRun: true,
+            });
+            expect(result.isError).toBe(true);
+            expect(textOf(result)).toMatch(/projection was unavailable/);
+        } finally { await handler.close(); }
+    });
+
     it('pins an append to the verified revision after comment activity', async () => {
         fakeDrive.files.get = async () => ({ data: { modifiedTime: '2026-09-02T12:00:00Z' } });
         const handler = createV2HttpHandler(await buildFactory(), { auth: { token: TOKEN } });

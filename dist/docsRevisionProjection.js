@@ -1,18 +1,18 @@
 // Canonical, in-memory-only observation used before re-arming a Docs revision.
 // A revision ID is opaque: it tells us that something changed, never what did.
 // Re-arming is therefore allowed only when the same complete Docs response
-// (apart from revisionId itself) has been observed twice.
+// (apart from revisionId and temporary image download URLs) has been observed twice.
 import { createHash } from 'node:crypto';
 
-function canonicalize(value) {
-    if (Array.isArray(value)) return value.map(canonicalize);
+function canonicalize(value, parentKey = '') {
+    if (Array.isArray(value)) return value.map((entry) => canonicalize(entry, parentKey));
     if (!value || typeof value !== 'object') return value;
     const output = {};
     for (const key of Object.keys(value).sort()) {
-        // This is the only deliberate omission. Every body, text, style,
-        // structure, tab and list field returned by Docs remains part of the
-        // projection.
-        output[key] = canonicalize(value[key]);
+        // Google periodically refreshes image download URLs. Keep sourceUri,
+        // object IDs, dimensions, and all other image metadata in the hash.
+        if (parentKey === 'imageProperties' && key === 'contentUri') continue;
+        output[key] = canonicalize(value[key], key);
     }
     return output;
 }

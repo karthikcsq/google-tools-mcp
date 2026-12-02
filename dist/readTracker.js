@@ -82,12 +82,13 @@ function logForCurrentSession() {
  * @param content Optional content snapshot (e.g. markdown for docs) used for diffs
  * @param revisionId Optional Google Docs revision ID used for optimistic concurrency
  */
-export function trackRead(fileId, modifiedTime, content, revisionId, revisionProjection = null, includeTabsContent = false) {
+export function trackRead(fileId, modifiedTime, content, revisionId, revisionProjection = undefined, includeTabsContent = false) {
     logForCurrentSession().set(fileId, {
         readAt: new Date(),
         modifiedTime: modifiedTime || null,
         content: typeof content === 'string' ? content : null,
         revisionId: typeof revisionId === 'string' ? revisionId : null,
+        reducedDocsRead: revisionProjection === null,
         includeTabsContent,
         revisionProjection: typeof revisionProjection === 'string' ? revisionProjection : null,
     });
@@ -324,6 +325,7 @@ export function trackMutation(fileId, newRevisionId) {
         // doesn't show our own edits as "external" changes.
         entry.content = null;
         entry.revisionId = typeof newRevisionId === 'string' ? newRevisionId : null;
+        entry.reducedDocsRead = false;
         entry.revisionProjection = null;
     }
 }
@@ -412,4 +414,8 @@ export function getLastReadRevisionProjection(fileId) {
 
 export function lastReadIncludedTabs(fileId) {
     return logForCurrentSession().get(fileId)?.includeTabsContent ?? false;
+}
+
+export function wasReducedDocsRead(fileId) {
+    return logForCurrentSession().get(fileId)?.reducedDocsRead === true;
 }

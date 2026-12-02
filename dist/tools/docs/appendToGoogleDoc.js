@@ -1,3 +1,4 @@
+import { guardLocalInputPath } from '../../localPathGuard.js';
 import * as fs from 'fs/promises';
 import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
@@ -6,7 +7,7 @@ import { DocumentIdParameter, NotImplementedError } from '../../types.js';
 import * as GDocsHelpers from '../../googleDocsApiHelpers.js';
 import { docsJsonToMarkdown } from '../../markdown-transformer/index.js';
 import { guardMutation } from '../../readTracker.js';
-import { ReadHandleParameter, guardDocsFilePath, beginDocsMutation } from '../../docsHandles.js';
+import { ReadHandleParameter, beginDocsMutation } from '../../docsHandles.js';
 export function register(server) {
     server.addTool({
         name: 'appendText',
@@ -47,7 +48,7 @@ export function register(server) {
             // Resolve text content from filePath or inline parameter
             let text = args.text;
             if (args.filePath) {
-                await guardDocsFilePath(lease, args.filePath);
+                await guardLocalInputPath(args.filePath, lease);
                 try {
                     text = await fs.readFile(args.filePath, 'utf-8');
                     log.info(`Read ${text.length} chars from file: ${args.filePath}`);

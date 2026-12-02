@@ -83,5 +83,20 @@ export async function run(ctx) {
         ctx.assert(!listWrite.isError, textOf(listWrite));
         const listRead = await http.call('readDocument', { documentId: doc.id, format: 'markdown' });
         ctx.assertIncludes(textOf(listRead), mixedList, 'Ordered numbering and nested bullet children must round-trip.');
+        // Use a disposable copy of an image fixture inside the configured test
+        // folder. files.copy is confined by the existing live-smoke guard.
+        const fixture = process.env.GOOGLE_MCP_TEST_IMAGE_DOC_ID;
+        ctx.assert(fixture, 'Set GOOGLE_MCP_TEST_IMAGE_DOC_ID to a test-folder document containing an image and an opening text paragraph.');
+        const imageDoc = JSON.parse(await ctx.call('copyFile', {
+            fileId: fixture, parentFolderId: ctx.folderId, name: ctx.title('image revision re-arm'),
+        }));
+        ctx.track(imageDoc.id, 'drive');
+        const imageRead = await http.call('readDocument', {documentId: imageDoc.id, format: 'json'});
+        ctx.assertMatch(textOf(imageRead), /"imageProperties"\s*:/, 'Image fixture copy lacks an embedded image.');
+        await ctx.call('addComment', {documentId: imageDoc.id, startIndex: 1, endIndex: 2, content: 'Image revision probe'});
+        const imageAppend = await http.call('appendMarkdown', {
+            documentId: imageDoc.id, readHandle: handle(ctx, imageRead, 'image read'), markdown: 'After image comment.',
+        });
+        ctx.assert(!imageAppend.isError, textOf(imageAppend));
     } finally { await http.close(); }
 }

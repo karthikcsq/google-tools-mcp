@@ -486,7 +486,7 @@ function processToken(token, context) {
             break;
         case 'html_inline':
             if (/^<br\s*\/?\s*>$/i.test(token.content)) {
-                insertText('\u000B', context);
+                handleTextToken({ content: '\u000B' }, context);
                 break;
             }
             handleHtmlInlineToken(token, context);

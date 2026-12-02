@@ -728,7 +728,7 @@ function extractCellText(cell, options) {
         return text;
     for (const element of cell.content) {
         if (element.paragraph?.elements) {
-            text += extractFormattedText(element.paragraph.elements, options).replace(/\n/g, ' ');
+            text += extractFormattedText(element.paragraph.elements, options).replace(/  \n/g, '<br>').replace(/\n/g, ' ');
         }
     }
     return text.trim().replace(/\|/g, '\\|');

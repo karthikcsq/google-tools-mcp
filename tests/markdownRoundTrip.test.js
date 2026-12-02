@@ -242,6 +242,15 @@ describe('markdown export round-trips through the importer', () => {
         expect(requests.flatMap(r => r.updateTextStyle?.textStyle?.link?.url ?? [])).toEqual([url]);
     });
 
+    it.each(['commonmark', 'preserve'])('preserves a soft return inside a table cell in %s', (lineBreakMode) => {
+        const cell = value => ({content: [para([run(value + '\n')])]});
+        const tableRows = [{tableCells: [cell('A'), cell('B')]}, {tableCells: [cell('first\u000bsecond'), cell('other')]}];
+        const markdown = docsJsonToMarkdown({body: {content: [{table: {rows: 2, columns: 2, tableRows}}]}});
+        expect(markdown).toContain('first<br>second');
+        const {requests} = convertMarkdownToRequests(markdown, 1, undefined, {lineBreakMode});
+        expect(requests.some(r => r.insertText?.text === 'first\u000bsecond')).toBe(true);
+    });
+
     it.each(['commonmark', 'preserve'])('preserves heading and monospace soft returns in %s', (lineBreakMode) => {
         for (const paragraph of [
             para([run('first\u000bsecond\n')], { paragraphStyle: { namedStyleType: 'HEADING_1' } }),

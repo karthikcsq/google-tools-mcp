@@ -1,3 +1,4 @@
+import { guardLocalInputPath } from '../../localPathGuard.js';
 // Section-scoped markdown replace (issue #107, canonical for #104).
 //
 // The gap this closes: every existing write path is at one of two extremes.
@@ -59,7 +60,7 @@ import {
     checkMarkdownFidelity,
 } from '../../markdown-transformer/index.js';
 import { guardMutation } from '../../readTracker.js';
-import { ReadHandleParameter, guardDocsFilePath, beginDocsMutation } from '../../docsHandles.js';
+import { ReadHandleParameter, beginDocsMutation } from '../../docsHandles.js';
 import { walkTabFilter } from '../../docsChangePrecision.js';
 import { NODE_KINDS, walkDocument } from '../../docsStructure.js';
 
@@ -432,7 +433,7 @@ export function register(server) {
 
             let markdown = args.markdown;
             if (args.filePath) {
-                await guardDocsFilePath(lease, args.filePath);
+                await guardLocalInputPath(args.filePath, lease);
                 try {
                     markdown = await fs.readFile(args.filePath, 'utf-8');
                     log.info(`Read ${markdown.length} chars from file: ${args.filePath}`);

@@ -1,6 +1,7 @@
 import { getDocsClient } from '../../../clients.js';
 import {
     hasBeenRead,
+    wasReducedDocsRead,
     getLastReadRevisionId,
     lastReadIncludedTabs,
     getLastReadRevisionProjection,
@@ -14,6 +15,7 @@ import { captureDocsRevisionProjection } from '../../../docsRevisionProjection.j
 export async function priorCommentProjection(documentId) {
     const existing = getLastReadRevisionProjection(documentId);
     const revisionId = getLastReadRevisionId(documentId);
+    if (wasReducedDocsRead(documentId)) return null;
     if (existing || !revisionId) return existing;
     try {
         const docs = await getDocsClient();

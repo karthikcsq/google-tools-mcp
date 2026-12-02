@@ -13,7 +13,6 @@
 //     the 2026-07-28 migration removes.
 //
 // See docs/plans/mcp-2026-07-28-migration.md §2 and §3.
-import path from 'node:path';
 import { z } from 'zod';
 import { publicError } from './errors.js';
 import { ReadHandleError } from './readHandles.js';
@@ -765,12 +764,4 @@ async function openV2Lease(documentId, { tabId, readHandle, expectedRevisionId }
             catch { /* best effort */ }
         },
     });
-}
-
-export async function guardDocsFilePath(lease, filePath) {
-    if (getRequestContext()?.transport === 'http' &&
-        (!lease.editablePath || path.resolve(filePath) !== path.resolve(lease.editablePath))) {
-        await lease.abort();
-        throw publicError('HTTP filePath must be the private working copy returned by the same readHandle.');
-    }
 }

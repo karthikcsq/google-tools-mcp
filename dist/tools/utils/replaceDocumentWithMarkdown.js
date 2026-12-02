@@ -1,3 +1,4 @@
+import { guardLocalInputPath } from '../../localPathGuard.js';
 // Whole-body markdown replace.
 //
 // --- What issue #88 added here (with #93 and #95) ---------------------------
@@ -37,7 +38,7 @@ import { DocumentIdParameter, MarkdownConversionError } from '../../types.js';
 import * as GDocsHelpers from '../../googleDocsApiHelpers.js';
 import { insertMarkdown, formatInsertResult, docsJsonToMarkdown } from '../../markdown-transformer/index.js';
 import { guardMutation } from '../../readTracker.js';
-import { ReadHandleParameter, guardDocsFilePath, beginDocsMutation } from '../../docsHandles.js';
+import { ReadHandleParameter, beginDocsMutation } from '../../docsHandles.js';
 import { fetchHeadingMap, gatherCollateral, formatCollateral } from '../../docsCollateral.js';
 import {
     writeWorkspaceFile,
@@ -171,7 +172,7 @@ export function register(server) {
             // Resolve markdown content from filePath or inline parameter
             let markdown = args.markdown;
             if (args.filePath) {
-                await guardDocsFilePath(lease, args.filePath);
+                await guardLocalInputPath(args.filePath, lease);
                 try {
                     markdown = await fs.readFile(args.filePath, 'utf-8');
                     log.info(`Read ${markdown.length} chars from file: ${args.filePath}`);
