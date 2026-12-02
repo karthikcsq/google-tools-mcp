@@ -28,6 +28,7 @@ export const REQUIRED_APIS = [
     'forms.googleapis.com',
     'slides.googleapis.com',
     'tasks.googleapis.com',
+    'people.googleapis.com',
 ];
 
 const ENABLE_APIS_URL =

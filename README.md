@@ -2,7 +2,7 @@
 
 The **easiest way** to connect your AI agent to Google Workspace.
 
-**160 tools** for Drive, Docs, Sheets, Gmail, Calendar, Forms, Slides, Tasks, and Maps — all in one package. One install, one auth, and you're done.
+**163 tools** for Drive, Docs, Sheets, Gmail, Calendar, Contacts, Forms, Slides, Tasks, and Maps — all in one package. One install, one auth, and you're done.
 
 ```bash
 npx -y google-tools-mcp setup
@@ -24,10 +24,10 @@ npx -y google-tools-mcp setup
 ## Why google-tools-mcp?
 
 - **One command to install.** No cloning repos, no building from source, no Docker. Just `npx -y google-tools-mcp setup` and it works.
-- **One login for everything.** A single OAuth flow gives you Drive, Docs, Sheets, Gmail, Calendar, Forms, Slides, and Tasks. No juggling multiple tokens or servers.
+- **One login for everything.** A single OAuth flow gives you Drive, Docs, Sheets, Gmail, Calendar, Forms, Slides, and Tasks. Contacts access is opt-in. No juggling multiple tokens or servers.
 - **Saved authorization.** Run `npx google-tools-mcp auth` in a terminal before calling tools. The token is saved for reuse; [production OAuth setup](docs/production-oauth.md) avoids Testing's seven-day expiry. Revocation or permission changes can still require consent again.
 - **Read anything in your Drive.** PDFs, Word docs (.docx), spreadsheets — your AI agent can read them directly. No extra setup.
-- **160 tools, zero config.** Every tool is available the moment the server starts. Send emails, create Docs and Slides, manage Tasks and calendar events, build forms, search places — it's all there.
+- **163 tools, zero config.** Every tool is available the moment the server starts. Send emails, create Docs and Slides, manage Tasks and calendar events, build forms, search places — it's all there.
 - **Switch between Google accounts.** Set a profile name and keep work and personal accounts completely separate.
 - **No telemetry. No tracking. Fully open source.**
 
@@ -62,7 +62,7 @@ For ongoing use without weekly Google consent, follow [Production OAuth setup](d
 
 1. Go to the [Google Cloud Console](https://console.cloud.google.com/)
 2. Create a project (or use an existing one)
-3. Enable the **Google Docs API**, **Google Sheets API**, **Google Drive API**, **Gmail API**, **Google Calendar API**, **Google Forms API**, **Google Slides API**, and **Google Tasks API**
+3. Enable the **Google Docs API**, **Google Sheets API**, **Google Drive API**, **Gmail API**, **Google Calendar API**, **People API**, **Google Forms API**, **Google Slides API**, and **Google Tasks API**
 4. Go to **OAuth consent screen** and configure it (External is fine for personal use). If your app's publishing status is **Testing** (the default), you must add your Google account as a test user — go to **OAuth consent screen** → **Test users** → **Add users** and enter your email. Without this, Google will block the OAuth flow with an "Access denied" or "app not verified" error.
 5. Go to **Credentials** → **Create Credentials** → **OAuth Client ID**
 6. Select **Desktop application** as the application type
@@ -255,7 +255,7 @@ Every example above works with `npx -y google-tools-mcp` in place of `google-too
 
 ### Step 4: Authenticate
 
-Run `npx google-tools-mcp auth` to open Google consent and save the grant. Tool calls return immediately when the refresh token is missing. You can consent to individual services. For example, `npx google-tools-mcp auth --service calendar` requests Calendar alongside previously granted access. Retry the tool after consent. Valid service names are `docs`, `drive`, `sheets`, `script`, `gmail`, `gmail-delete` (requests `gmail.messages.delete` for permanent deletion of Gmail messages and threads), `calendar`, `forms`, `slides`, `tasks`, and `serviceusage`.
+Run `npx google-tools-mcp auth` to open Google consent and save the grant. Tool calls return immediately when the refresh token is missing. You can consent to individual services. For example, `npx google-tools-mcp auth --service calendar` requests Calendar alongside previously granted access. Retry the tool after consent. Valid service names are `docs`, `drive`, `sheets`, `script`, `gmail`, `gmail-delete` (requests `gmail.messages.delete` for permanent deletion of Gmail messages and threads), `calendar`, `contacts`, `forms`, `slides`, `tasks`, and `serviceusage`.
 
 **Remote MCP host / local browser:** Set `GOOGLE_MCP_OAUTH_PORT` to a fixed loopback port and create a persistent SSH local forward from the browser machine. See [Remote OAuth with a persistent SSH tunnel](docs/remote-oauth-tunnel.md).
 
@@ -295,7 +295,7 @@ Launching directly (`node dist/index.js`, or the global-install path below) is f
 - **macOS:** `~/Library/Caches/claude-cli-nodejs/<project-slug>/mcp-logs-google/*.jsonl`: the `claude-cli-nodejs` cache root and per-server log folder are corroborated by an independent user report ([anthropics/claude-code#18869](https://github.com/anthropics/claude-code/issues/18869)), though not confirmed with this exact server name
 - **Linux:** `~/.cache/claude-cli-nodejs/<project-slug>/mcp-logs-google/*.jsonl` (same convention as macOS, under the XDG cache dir, and unconfirmed; if it's not there, check wherever `claude doctor` / your Claude Code version reports its cache directory)
 
-Look for lines like `"Connection timeout triggered after ...ms"` or `"Successfully connected ... in ...ms"`. Claude Code captures the pre-handshake category line, such as `Loaded all 12 categories in 1123ms.`, which measures server startup before the connection completes. The later ready line remains useful when you run the server directly. If startup is fast but the client still reports a near-30000ms connection time, the delay is before the server process starts, commonly in `npx`.
+Look for lines like `"Connection timeout triggered after ...ms"` or `"Successfully connected ... in ...ms"`. Claude Code captures the pre-handshake category line, such as `Loaded all 13 categories in 1123ms.`, which measures server startup before the connection completes. The later ready line remains useful when you run the server directly. If startup is fast but the client still reports a near-30000ms connection time, the delay is before the server process starts, commonly in `npx`.
 
 For per-tool failures, see the [diagnostics runbook](docs/troubleshooting-runbook.md). It documents the redacted JSONL records written by default and how `troubleshoot` summarizes them.
 
@@ -402,6 +402,10 @@ Gmail admin and configuration, consolidated into dispatch tools.
 
 `manageGmailSettings` (resource: `imap` | `pop` | `vacation` | `language` | `autoForwarding` | `forwardingAddress` | `delegate` | `sendAs`), `manageSmime`, `manageFilter` (create, update, preview, get, list, delete; optional label backfill on create/update), `getProfile`, `watchMailbox`, `stopMailWatch`
 
+### `contacts` (3 tools)
+
+Enable the People API and run `npx google-tools-mcp auth --service contacts` to grant read-only access to saved contacts. Use `searchContacts` for a name or address, `listContacts` to page through connections, and `getContact` with a returned resource name. Select the fields you need from `names`, `emailAddresses`, and `phoneNumbers`.
+
 ### `calendar` (8 tools)
 Google Calendar — events, availability, and calendar management.
 
@@ -431,7 +435,7 @@ Google Maps and Places tools for geocoding, reverse geocoding, nearby and text s
 
 These tools require `GOOGLE_MAPS_API_KEY`, a Google Maps Platform API key, separate from the Google OAuth credentials used everywhere else and not covered by the setup wizard or by [Step 1](#step-1-create-google-oauth-credentials) above. To get one: enable the **Geocoding API**, **Places API (New)**, and **Routes API** for your Google Cloud project, then go to **Credentials** → **Create Credentials** → **API key**, and set it as `GOOGLE_MAPS_API_KEY`. Without it, the `maps` tools are still listed, but calling any of them fails with a clear error telling you to set the key.
 
-The categories above contain 156 service-specific tools. Four general utilities — `help`, `logout`, `troubleshoot`, and `feedback` — bring the default server surface to 160 tools. See [Common Workflows](docs/workflows.md) for practical examples.
+The categories above contain 159 service-specific tools. Four general utilities — `help`, `logout`, `troubleshoot`, and `feedback` — bring the default server surface to 163 tools. See [Common Workflows](docs/workflows.md) for practical examples.
 
 `help` with no arguments returns this whole manual. `help` with `tool: "<name>"` returns just that tool's description and the JSON Schema for its arguments, exactly as `tools/list` publishes it, and `help` with `listTools: true` returns the registered tool names one per line. Reach for the per-tool form first: it is a few thousand characters instead of forty thousand, and it states the argument shape the tool actually takes.
 

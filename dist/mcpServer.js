@@ -87,7 +87,7 @@ function makeServer(definitions, { logger = defaultLogger, serverInfo = DEFAULT_
         cacheHints: { 'server/discover': CACHE_HINT, 'tools/list': CACHE_HINT },
     });
     for (const definition of definitions) {
-        server.registerTool(definition.name, { description: definition.description, inputSchema: definition.parameters }, async (args) => {
+        server.registerTool(definition.name, { description: definition.description, inputSchema: definition.parameters, annotations: definition.annotations }, async (args) => {
             const startedAt = Date.now();
             const reqId = ++toolRequestCounter;
             try {

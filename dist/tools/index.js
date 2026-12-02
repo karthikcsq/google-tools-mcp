@@ -166,6 +166,12 @@ const CATEGORIES = {
             register(server);
         },
     },
+    contacts: {
+        async loader(server) {
+            const { register } = await import('./contacts/index.js');
+            register(server);
+        },
+    },
     calendar: {
         async loader(server) {
             const { registerCalendarTools } = await import('./calendar/index.js');

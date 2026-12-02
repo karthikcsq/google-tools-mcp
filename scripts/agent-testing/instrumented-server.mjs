@@ -60,7 +60,7 @@ async function hardenLiveClientsAgainstReauth() {
     const getters = [
         clients.getDriveClient, clients.getDocsClient, clients.getSheetsClient, clients.getSlidesClient,
         clients.getGmailClient, clients.getCalendarClient, clients.getTasksClient, clients.getFormsClient,
-        clients.getScriptClient,
+        clients.getScriptClient, clients.getContactsClient,
     ];
     const visit = (node, seen = new Set()) => {
         if (!node || typeof node !== 'object' || seen.has(node)) return;

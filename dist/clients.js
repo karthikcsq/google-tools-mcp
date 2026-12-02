@@ -8,6 +8,7 @@ import { drive } from '@googleapis/drive';
 import { sheets } from '@googleapis/sheets';
 import { script } from '@googleapis/script';
 import { gmail } from '@googleapis/gmail';
+import { people } from '@googleapis/people';
 import { calendar } from '@googleapis/calendar';
 import { forms } from '@googleapis/forms';
 import { slides } from '@googleapis/slides';
@@ -24,6 +25,7 @@ let googleDrive = null;
 let googleSheets = null;
 let googleScript = null;
 let gmailClient = null;
+let contactsClient = null;
 let calendarClient = null;
 let formsClient = null;
 let slidesClient = null;
@@ -151,6 +153,7 @@ async function performReauthorize() {
     googleSheets = null;
     googleScript = null;
     gmailClient = null;
+    contactsClient = null;
     calendarClient = null;
     formsClient = null;
     slidesClient = null;
@@ -261,6 +264,12 @@ export async function initializeGmailClient() {
     return { authClient, gmailClient };
 }
 
+export async function getContactsClient() {
+    await ensureAuth();
+    if (!contactsClient) contactsClient = guardMethods(people({ version: 'v1', auth: authClient }), 'contacts', authClient);
+    return contactsClient;
+}
+
 // --- Calendar client ---
 export async function initializeCalendarClient() {
     if (calendarClient) return { authClient, calendarClient };
@@ -305,6 +314,7 @@ export function resetClients() {
     googleSheets = null;
     googleScript = null;
     gmailClient = null;
+    contactsClient = null;
     calendarClient = null;
     formsClient = null;
     slidesClient = null;
