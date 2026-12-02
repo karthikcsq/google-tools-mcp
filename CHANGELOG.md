@@ -22,6 +22,8 @@ into one release.
 
 [@ElliotDrel](https://github.com/ElliotDrel) added a bounded Docs text search, HTTP handle-owned file inputs with explicit local drafts on stdio, CommonMark line folding by default, isolated editable workspaces, and improved Markdown conversion and revision checks in [#193](https://github.com/karthikcsq/google-tools-mcp/pull/193).
 
+JSON reads omit temporary image download URLs so repeated reads share a baseline. Consecutive and paragraph-edge soft returns survive Markdown round trips. `findText` reports whether its match limit omitted results.
+
 Two trailing spaces or a backslash before a newline, and inline `<br>`, produce Docs soft returns. Unsupported link destinations are dropped with a warning while their visible text is preserved.
 
 ## [4.0.0-rc.7] - 2026-12-01

@@ -242,6 +242,14 @@ describe('markdown export round-trips through the importer', () => {
         expect(requests.flatMap(r => r.updateTextStyle?.textStyle?.link?.url ?? [])).toEqual([url]);
     });
 
+    it.each(['commonmark', 'preserve'])('keeps repeated and edge soft returns in one paragraph in %s', (lineBreakMode) => {
+        for (const value of ['\v', '\v\v', 'a\vb', 'a\v\vb', '\va', 'a\v', '\va\v\vb\v']) {
+            const markdown = docsJsonToMarkdown({body: {content: [para([run(value + '\n')])]}});
+            const {requests} = convertMarkdownToRequests(markdown, 1, undefined, {lineBreakMode});
+            expect(requests.map(r => r.insertText?.text ?? '').join('')).toBe(value + '\n');
+        }
+    });
+
     it.each(['commonmark', 'preserve'])('preserves a soft return inside a table cell in %s', (lineBreakMode) => {
         const cell = value => ({content: [para([run(value + '\n')])]});
         const tableRows = [{tableCells: [cell('A'), cell('B')]}, {tableCells: [cell('first\u000bsecond'), cell('other')]}];

@@ -4,15 +4,15 @@
 // (apart from revisionId and temporary image download URLs) has been observed twice.
 import { createHash } from 'node:crypto';
 
-function canonicalize(value, parentKey = '') {
-    if (Array.isArray(value)) return value.map((entry) => canonicalize(entry, parentKey));
+export function canonicalizeDocsResponse(value, parentKey = '') {
+    if (Array.isArray(value)) return value.map((entry) => canonicalizeDocsResponse(entry, parentKey));
     if (!value || typeof value !== 'object') return value;
     const output = {};
     for (const key of Object.keys(value).sort()) {
         // Google periodically refreshes image download URLs. Keep sourceUri,
         // object IDs, dimensions, and all other image metadata in the hash.
         if (parentKey === 'imageProperties' && key === 'contentUri') continue;
-        output[key] = canonicalize(value[key], key);
+        output[key] = canonicalizeDocsResponse(value[key], key);
     }
     return output;
 }
@@ -29,6 +29,6 @@ export function captureDocsRevisionProjection(document) {
     if (!hasBody && !hasTabs) return null;
     const { revisionId, ...observed } = document;
     return createHash('sha256')
-        .update(JSON.stringify(canonicalize(observed)), 'utf8')
+        .update(JSON.stringify(canonicalizeDocsResponse(observed)), 'utf8')
         .digest('hex');
 }

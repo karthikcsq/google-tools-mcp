@@ -281,8 +281,8 @@ export function convertMarkdownToRequests(markdown, startIndex = 1, tabId, optio
         titleConsumed: false,
         firstHeadingAsTitle: options?.firstHeadingAsTitle ?? false,
         defaultForegroundColor: options?.defaultForegroundColor ?? null,
-        // Preserve literal Markdown newlines as Docs soft returns by default.
-        // Callers may select CommonMark's traditional space folding instead;
+        // CommonMark folds literal newlines by default. Opt into preserve
+        // to keep them as Docs soft returns in ordinary paragraphs;
         // explicit Markdown hard breaks always remain soft returns.
         lineBreakMode: options?.lineBreakMode === 'preserve' ? 'preserve' : 'commonmark',
     };
@@ -624,6 +624,12 @@ function handleHtmlInlineToken(token, context) {
 }
 function handleHtmlBlockToken(token, context) {
     const content = token.content.trim();
+    if (/^(?:<br\s*\/?\s*>)+$/i.test(content)) {
+        handleParagraphOpen(context);
+        insertText(content.replace(/<br\s*\/?\s*>/gi, '\u000B'), context);
+        handleParagraphClose(context);
+        return;
+    }
     const match = content.match(/^<\s*(p|div|blockquote)\b([^>]*)>([\s\S]*)<\/\s*\1\s*>$/i);
     if (!match) {
         const tag = content.match(/^<\s*([a-z0-9]+)/i)?.[1]?.toLowerCase();

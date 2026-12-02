@@ -9,7 +9,7 @@ import { trackRead, getLastReadContent } from '../../readTracker.js';
 import { writeWorkspaceFile, getWorkspacePath, backupIfLocallyModified } from '../../workspace.js';
 import { mintDocsReadHandle } from '../../docsHandles.js';
 import { getRequestContext } from '../../requestContext.js';
-import { captureDocsRevisionProjection } from '../../docsRevisionProjection.js';
+import { canonicalizeDocsResponse, captureDocsRevisionProjection } from '../../docsRevisionProjection.js';
 import {
     DEFAULT_INDEX_MAX_RESPONSE_CHARS,
     INDEX_BODY_FIELDS,
@@ -244,7 +244,7 @@ export function register(server) {
                     const jsonSource = args.stripInheritedStyles
                         ? stripInheritedStyleKeys(contentSource)
                         : contentSource;
-                    const jsonContent = JSON.stringify(jsonSource, null, 2);
+                    const jsonContent = JSON.stringify(canonicalizeDocsResponse(jsonSource), null, 2);
                     // Emitting a megabyte of raw document because nobody set a
                     // limit is the failure #105 exists to remove. Fail with a
                     // directive instead, naming the read mode that completes.

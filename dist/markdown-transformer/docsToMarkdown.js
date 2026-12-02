@@ -476,7 +476,16 @@ function extractFormattedText(elements, options) {
 function convertTextRun(textRun, options) {
     // Docs represents an in-paragraph soft return as U+000B. Export an explicit
     // Markdown hard break so import preserves the same in-paragraph boundary.
-    let text = (textRun.content ?? '').replace(/\u000B/g, '  \n');
+    const raw = textRun.content ?? '';
+    const text = raw.replace(/\u000B+/g, (breaks, offset) => {
+        // A whitespace-only line splits Markdown paragraphs. At run edges,
+        // an inline break also survives trimming and adjacent styled runs.
+        const before = raw[offset - 1];
+        const after = raw[offset + breaks.length];
+        return breaks.length === 1 && before && after && !/\s/.test(before + after)
+            ? '  \n'
+            : '<br>'.repeat(breaks.length);
+    });
     const style = textRun.textStyle;
     if (!style)
         return text;

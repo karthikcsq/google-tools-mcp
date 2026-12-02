@@ -16,8 +16,10 @@ it('routes every registered caller-supplied local input through the shared guard
     const tested = [];
     for (const [name, tool] of tools) {
         const schema = tool.parameters['~standard'].jsonSchema.input({ target: 'draft-2020-12' });
-        for (const key of Object.keys(schema.properties ?? {})) {
-            if (!/path$/i.test(key)) continue;
+        for (const [key, field] of Object.entries(schema.properties ?? {})) {
+            const fileInput = field.type === 'string' && /(?:file|source)$/i.test(key) &&
+                /(?:local|disk|filesystem|absolute|relative|file path)/i.test(field.description ?? '');
+            if (!/path$/i.test(key) && !fileInput) continue;
             // downloadFile takes an output destination, outside the input policy.
             if (name === 'downloadFile' && key === 'localPath') continue;
             guard.mockClear();

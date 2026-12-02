@@ -18,8 +18,11 @@ export function register(server) {
                 documentId: args.documentId, includeTabsContent: Boolean(args.tabId),
                 fields: `revisionId,${args.tabId ? 'tabs' : textSearchFields()}`,
             });
-            const matches = findTextOccurrencesInDoc(response.data, args.textToFind, args.tabId, args.maxMatches);
-            const payload = { documentId: args.documentId, tabId: args.tabId ?? null, revisionId: response.data?.revisionId ?? null, matches };
+            const limit = args.maxMatches ?? 20;
+            const matches = findTextOccurrencesInDoc(response.data, args.textToFind, args.tabId, limit + 1);
+            const truncated = matches.length > limit;
+            if (truncated) matches.pop();
+            const payload = { documentId: args.documentId, tabId: args.tabId ?? null, revisionId: response.data?.revisionId ?? null, matches, truncated };
             log.info(`Found ${matches.length} match(es) in ${args.documentId}.`);
             return JSON.stringify(payload, null, 2);
         },

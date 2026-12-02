@@ -56,6 +56,15 @@ describe('findTextRange structured failure', () => {
         expect(result.matches).toEqual([expect.objectContaining({ startIndex: 5, endIndex: 10, match: 'quick' })]);
         expect(result.matches[0].contextAfter).toContain('brown');
     });
+    it.each([[1, true], [2, false], [3, false]])('reports whether limit %i omitted a match', async (maxMatches, truncated) => {
+        fakeDocs.documents.get = async () => docWithText('aa');
+        const tools = new Map();
+        registerFindText({addTool: t => tools.set(t.name, t)});
+        const result = JSON.parse(await tools.get('findText').execute({documentId: 'doc', textToFind: 'a', maxMatches}, {log}));
+        expect(result.matches).toHaveLength(Math.min(maxMatches, 2));
+        expect(result.truncated).toBe(truncated);
+    });
+
     it('requests nested tabs from the API for an exact match', async () => {
         const body = docWithText('nested').data.body;
         fakeDocs.documents.get = async ({ fields }) => ({data: {tabs: [{tabProperties: {tabId: 'root'},

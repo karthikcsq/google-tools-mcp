@@ -1460,6 +1460,31 @@ describe('workspace ownership: unique editable copies over shared immutable base
         } finally { await handler.close(); }
     });
 
+    it('shares JSON output and baseline identity across rotating image download URLs', async () => {
+        let serial = 0;
+        documentsGet.mockImplementation(async () => {
+            const response = docPayload();
+            response.data.inlineObjects = { image: {inlineObjectProperties: {embeddedObject: {
+                imageProperties: {sourceUri: 'source', contentUri: 'temporary-' + ++serial},
+            }}} };
+            return response;
+        });
+        const handler = createV2HttpHandler(await buildFactory(), { auth: { token: TOKEN } });
+        try {
+            const args = { documentId: DOC_ID, format: 'json' };
+            const first = await call(handler, 'readDocument', args);
+            const ids = await listBaselines();
+            expect(ids).toHaveLength(1);
+            const second = await call(handler, 'readDocument', args);
+            expect(first.readHandle).toBeTruthy();
+            expect(second.readHandle).toBeTruthy();
+            expect(second.content[0].text).toBe(first.content[0].text);
+            expect(first.content[0].text).toContain('sourceUri');
+            expect(first.content[0].text).not.toContain('contentUri');
+            expect(await listBaselines()).toEqual(ids);
+        } finally { await handler.close(); }
+    });
+
     it('gives two identical reads distinct editable files backed by one baseline', async () => {
         const factory = await buildFactory();
         const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
