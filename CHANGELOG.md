@@ -18,6 +18,10 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
+## [4.0.0-rc.19] - 2026-12-01
+
+- Wait for Drive version propagation before issuing read handles for new and copied spreadsheets (#218, #221).
+
 ## [4.0.0-rc.18] - 2026-12-01
 
 - Honor `writeLocalFile: false` on SDK v2 Markdown reads and diffs. They return a read handle for guarded edits without creating an editable file or suggesting a file-based push ([#219](https://github.com/karthikcsq/google-tools-mcp/issues/219)).
