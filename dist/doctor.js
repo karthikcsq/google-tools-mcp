@@ -2,7 +2,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { buildClientEntry } from './clientAdapters.js';
 import { getConfigDir, getLoadedConfigKeys } from './config.js';
-import { SCOPES } from './authScopes.js';
+import { configuredScopes } from './authScopes.js';
 import { redactDiagnostic } from './errors.js';
 
 export async function resolveDoctorTransport({ env = process.env, getHttpStatus } = {}) {
@@ -55,7 +55,7 @@ export function formatDoctorReport(report, json = false) {
     const status = report.token?.status;
     if (['valid', 'missing', 'invalid', 'scope-mismatch', 'refresh-failed', 'not-applicable'].includes(status)) {
         safe.token = { status };
-        if (Array.isArray(report.token.missingScopes)) safe.token.missingScopes = report.token.missingScopes.filter(scope => SCOPES.includes(scope));
+        if (Array.isArray(report.token.missingScopes)) safe.token.missingScopes = report.token.missingScopes.filter(scope => configuredScopes().includes(scope));
         if (report.token.reason === 'missing refresh token') safe.token.reason = report.token.reason;
         safe.problems = (Array.isArray(report.problems) ? report.problems : []).map((problem, i) => problem === `OAuth token: ${status}` ? problem : safe.problems[i]);
     }

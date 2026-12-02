@@ -34,8 +34,7 @@ which paths exist.
 
 ### What replaced them
 
-- **One POST endpoint.** Modern (2026-07-28) and supported legacy stateless
-  JSON-RPC both go to `POST /mcp`. No handshake route, no stream route, no
+- **One POST endpoint.** MCP 2026-07-28 JSON-RPC requests go to `POST /mcp`. No handshake route, no stream route, no
   teardown route.
 - **`GET /healthz`.** Authenticated, and returns exactly
   `{"status":"ok","pid":<number>}` — no version, profile, tool list, handle, or
@@ -239,21 +238,7 @@ endpoint. There is no SSE URL to fall back to.
 
 ### Codex
 
-Codex pins stdio MCP servers to the legacy lifecycle unless it is told the
-server speaks the modern revision, regardless of its own feature flag. Set
-`CODEX_MCP_PROTOCOL_VERSION=2026-07-28` in the server's env block, or you get
-the legacy path against a server that no longer has a session lifecycle to
-match it.
-
-For stdio, setup writes this server environment entry (it is required even when
-Codex's own modern-protocol feature is enabled):
-
-```toml
-[mcp_servers.google]
-command = "google-tools-mcp"
-args = []
-env = { CODEX_MCP_PROTOCOL_VERSION = "2026-07-28" }
-```
+For stdio, [setup](agent-setup.md) writes the protocol marker automatically.
 
 For HTTP, Codex's native shape takes the bearer token by environment-variable
 name rather than an inline header:

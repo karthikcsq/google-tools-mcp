@@ -18,6 +18,10 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
+## [4.0.0-rc.13] - 2026-12-01
+
+- Add unattended profile and client setup, machine-readable results, and a runbook for OAuth handoff. Reject legacy MCP requests with the supported revision and automatic Codex registration.
+
 ## [4.0.0-rc.12] - 2026-12-01
 
 PR [#171](https://github.com/karthikcsq/google-tools-mcp/pull/171) by

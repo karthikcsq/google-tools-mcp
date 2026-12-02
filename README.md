@@ -154,26 +154,7 @@ npm install -g google-tools-mcp
 
 #### Codex
 
-Codex pins stdio servers to the legacy MCP lifecycle unless told otherwise, so
-its registration needs `CODEX_MCP_PROTOCOL_VERSION=2026-07-28` in the env block
-(see [Breaking change in 3.0.0](#breaking-change-in-300-http-is-stateless)).
-The setup wizard writes it for you; by hand, pass it with `--env`:
-
-```bash
-codex mcp add google \
-  --env CODEX_MCP_PROTOCOL_VERSION=2026-07-28 \
-  -- google-tools-mcp
-```
-
-With env vars (Option C):
-
-```bash
-codex mcp add google \
-  --env CODEX_MCP_PROTOCOL_VERSION=2026-07-28 \
-  --env GOOGLE_CLIENT_ID=your-client-id \
-  --env GOOGLE_CLIENT_SECRET=your-client-secret \
-  -- google-tools-mcp
-```
+Only the current MCP revision (`2026-07-28`) is supported. Clients limited to older, initialize-based revisions must upgrade before connecting. Run `google-tools-mcp setup` to register Codex with the appropriate stdio protocol settings, or use the [agent setup runbook](docs/agent-setup.md).
 
 #### Claude Code
 
@@ -555,12 +536,7 @@ registration and start-at-login examples.
 ### Breaking change in 3.0.0: HTTP is stateless
 
 The server speaks MCP **2026-07-28** on the official MCP TypeScript SDK v2. The
-whole HTTP session lifecycle is gone. **stdio is unaffected** — if you don't set
-`GOOGLE_MCP_TRANSPORT`, nothing in your config needs to change, with one
-exception. A **Codex** stdio registration needs
-`CODEX_MCP_PROTOCOL_VERSION=2026-07-28` in its `env` block, because Codex pins
-stdio servers to the legacy lifecycle unless told otherwise. See
-[the Codex section](docs/http-mode.md#codex).
+whole HTTP session lifecycle is gone. Run setup to update a Codex stdio registration automatically.
 
 Removed, all returning `404` after the auth check:
 
@@ -600,9 +576,7 @@ expiry, also available as `structuredContent.readHandle` and
 `structuredContent.readHandleExpiresAt`. Pass the latest handle to the next
 write. After a server restart, read the resource again to obtain a fresh handle. For JSON payloads, parse `content[0].text` or use `structuredContent`. Joining all text blocks also includes the trailing JSON handle block.
 
-Full reference, including exact Claude Code and Codex reconfiguration steps (and
-the `CODEX_MCP_PROTOCOL_VERSION=2026-07-28` env entry Codex needs):
-**[docs/http-mode.md](docs/http-mode.md)**.
+See [shared HTTP mode](docs/http-mode.md) for client registration and lifecycle commands.
 
 ### Security
 

@@ -23,10 +23,11 @@ const HELP_TEXT = [
     'Usage: google-tools-mcp [command]',
     '',
     '  (no command)     Start the stdio MCP server',
-    '  auth [--service SERVICE]  Authorize docs, drive, sheets, script, gmail, gmail-delete (permanent deletion), calendar, forms, slides, tasks, or serviceusage',
+    '  auth [--service SERVICE]  Authorize docs, drive, sheets, script, gmail, gmail-delete (permanent deletion), calendar, forms, slides, tasks, contacts, or serviceusage',
     '  auth start [--service SERVICE]  Print a remote authorization URL and flow ID as JSON',
     '  auth complete FLOW_ID [--file PATH]  Read the redirect URL from a private file or piped stdin',
     '  setup [--reauth | --remove-client=codex|claude] Configure credentials and MCP clients',
+    '  setup --non-interactive --oauth-client PATH --client codex|claude --transport stdio|http [--profile NAME] [--service contacts] [--port PORT] [--json]',
     '  doctor [--json]  Inspect credentials, clients, and shared HTTP health',
     '  serve            Run the managed shared HTTP service in the foreground',
     '  start [--json]   Start or attach to the shared HTTP service',
@@ -65,6 +66,28 @@ if (subcommand === '--help' || subcommand === '-h' || subcommand === 'help') {
 }
 if (subcommand && !KNOWN_COMMANDS.has(subcommand)) {
     exitUnknown(subcommand);
+}
+const setupArgs = process.argv.slice(3);
+const unattendedSetup = subcommand === 'setup' && !setupArgs.some(arg => arg === '--reauth' || arg.startsWith('--remove-client=')) &&
+    (!process.stdin.isTTY || setupArgs.length > 0 || process.env.GOOGLE_MCP_NON_INTERACTIVE === '1');
+if (unattendedSetup) {
+    try {
+        const { parseSetupOptions, configure } = await import('./unattendedSetup.js');
+        const options = parseSetupOptions(setupArgs);
+        if (options.profile) process.env.GOOGLE_MCP_PROFILE = options.profile;
+        const result = await configure(options);
+        console.log(options.json ? JSON.stringify(result) : result.summary);
+        process.exitCode = 0;
+    } catch (error) {
+        const detail = { ok: false, error: error.message, ...(error.input && { input: error.input }) };
+        console.error(JSON.stringify(detail));
+        process.exitCode = 1;
+    }
+    process.exit(process.exitCode);
+}
+if (subcommand === 'setup' && setupArgs.includes('--reauth') && !process.stdin.isTTY) {
+    console.error(JSON.stringify({ ok: false, error: 'Use auth start and auth complete for non-interactive consent.' }));
+    process.exit(1);
 }
 const allowedOptions = EARLY_OPTION_SETS[subcommand];
 if (allowedOptions) {

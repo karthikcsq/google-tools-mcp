@@ -55,12 +55,6 @@ function legacy(method, params = {}, id = 1) {
     });
 }
 
-async function legacyJson(response) {
-    expect(response.headers.get('mcp-session-id')).toBeNull();
-    const line = (await response.text()).split(/\r?\n/).find((value) => value.startsWith('data: '));
-    return JSON.parse(line.slice(6));
-}
-
 function stdioMessages(output) {
     let buffer = '';
     const pending = [];
@@ -313,7 +307,7 @@ describe('official SDK v2 facade', () => {
         } finally { await handler.close(); }
     });
 
-    it('keeps legacy stateless HTTP supported but rejects an unheadered modern request', async () => {
+    it('rejects legacy HTTP initialization and an unheadered modern request', async () => {
         const factory = await factoryWith({ name: 'noop', description: 'n', parameters: z.object({}), execute: async () => 'ok' });
         const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
         try {
@@ -337,12 +331,9 @@ describe('official SDK v2 facade', () => {
                     data: { mismatch: expect.objectContaining({ header: '(missing)' }) },
                 },
             });
-            const initialized = await legacyJson(await handler.fetch(legacy('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } })));
-            expect(initialized.result.protocolVersion).toBe('2025-11-25');
-            const listed = await legacyJson(await handler.fetch(legacy('tools/list', {}, 2)));
-            expect(listed.result.tools.map(({ name }) => name)).toEqual(['noop']);
-            const called = await legacyJson(await handler.fetch(legacy('tools/call', { name: 'noop', arguments: {} }, 3)));
-            expect(called.result.content).toEqual([{ type: 'text', text: 'ok' }]);
+            const response = await handler.fetch(legacy('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } }));
+            expect(response.status).toBe(400);
+            expect((await response.json()).error).toMatchObject({ code: -32022, data: { supported: [MCP_PROTOCOL_VERSION] } });
         } finally { await handler.close(); }
     });
 
@@ -361,7 +352,7 @@ describe('official SDK v2 facade', () => {
     // covers. This test pins the SDK's native -32020 behavior for the header/method/
     // name cells so an SDK upgrade that changes it is caught here, and confirms
     // legacy POSTs (which carry none of these headers) are never affected.
-    it('rejects modern POST header/body mismatches with 400 and -32020, leaving legacy POSTs unaffected', async () => {
+    it('rejects modern POST header/body mismatches with 400 and -32020', async () => {
         const factory = await factoryWith({ name: 'noop', description: 'n', parameters: z.object({}), execute: async () => 'ok' });
         const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
         const expectHeaderMismatch = async (request) => {
@@ -391,11 +382,6 @@ describe('official SDK v2 facade', () => {
             const okCall = await (await handler.fetch(modern('tools/call', { name: 'noop', arguments: {} }, { 'mcp-name': 'noop' }))).json();
             expect(okCall.result.content).toEqual([{ type: 'text', text: 'ok' }]);
 
-            // Legacy POSTs carry none of these headers and must keep working unchanged.
-            const initialized = await legacyJson(await handler.fetch(legacy('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } })));
-            expect(initialized.result.protocolVersion).toBe('2025-11-25');
-            const called = await legacyJson(await handler.fetch(legacy('tools/call', { name: 'noop', arguments: {} }, 2)));
-            expect(called.result.content).toEqual([{ type: 'text', text: 'ok' }]);
         } finally { await handler.close(); }
     });
 
@@ -635,13 +621,7 @@ describe('official SDK v2 facade', () => {
         } finally { await runtime.close(); }
     });
 
-    it('serves a legacy (pre-2026-07-28) stdio client through its supported initialize handshake and a tool call', async () => {
-        // The installed @modelcontextprotocol/server@2.0.0 stdio entry (see
-        // node_modules/@modelcontextprotocol/server/dist/stdio.mjs serveStdio,
-        // default options.legacy === 'serve') classifies an opening message with
-        // no per-request _meta envelope claim as "legacy" and pins the connection
-        // to a legacy-era server instance for its lifetime -- observed real support,
-        // not a fake pin.
+    it('reports the supported revision to a legacy stdio client', async () => {
         const input = new PassThrough();
         const output = new PassThrough();
         const logger = { info: jest.fn(), error: jest.fn() };
@@ -652,12 +632,7 @@ describe('official SDK v2 facade', () => {
         try {
             send(1, 'initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'legacy-test', version: '1' } });
             const initialized = await next();
-            expect(initialized.result.protocolVersion).toBe('2025-11-25');
-            input.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized', params: {} })}\n`);
-            send(2, 'tools/list');
-            expect((await next()).result.tools.map(({ name }) => name)).toEqual(['echo']);
-            send(3, 'tools/call', { name: 'echo', arguments: { text: 'legacy-wire' } });
-            expect((await next()).result.content[0].text).toBe('legacy-wire');
+            expect(initialized.error).toMatchObject({ code: -32022, data: { supported: [MCP_PROTOCOL_VERSION] } });
         } finally { await runtime.close(); }
     });
 

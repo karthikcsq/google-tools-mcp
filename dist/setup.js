@@ -558,7 +558,7 @@ export async function runFirstInstallSetup() {
             '',
             chalk.dim('Codex:'),
             chalk.cyan(transport.transport === 'stdio'
-                ? `  codex mcp add google --env CODEX_MCP_PROTOCOL_VERSION=2026-07-28 -- ${launch.shellDisplay}`
+                ? '  Install the Codex CLI and rerun google-tools-mcp setup.'
                 : `  codex mcp add google --url ${transport.url} --bearer-token-env-var GOOGLE_MCP_HTTP_TOKEN`),
             '',
             chalk.dim('Claude Code:'),
@@ -668,6 +668,10 @@ export async function mergeCredentialEnv(envPath, values, { readFile = fs.readFi
     const missing = Object.entries(values).filter(([key]) => !replaced.has(key));
     if (missing.length && output.length && !output.at(-1).endsWith('\n')) output.push('\n');
     for (const [key, value] of missing) output.push(`${key}=${value}\n`);
+    if (existing && existing === output.join('')) {
+        await fs.chmod(envPath, 0o600);
+        return false;
+    }
     const dir = path.dirname(envPath);
     await mkdir(dir, { recursive: true, mode: 0o700 });
     await fs.chmod(dir, 0o700);
@@ -678,6 +682,7 @@ export async function mergeCredentialEnv(envPath, values, { readFile = fs.readFi
         await rename(temporary, envPath);
         await fs.chmod(envPath, 0o600);
     } finally { await unlink(temporary).catch(() => {}); }
+    return true;
 }
 
 // Both directions are written, and stdio is written explicitly rather than

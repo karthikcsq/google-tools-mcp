@@ -4,7 +4,8 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import { OAuth2Client } from 'google-auth-library';
 import { getConfigDir, getConfigFiles, getConfigWarnings } from './config.js';
-import { getTokenPath, loadClientSecrets, SCOPES } from './auth.js';
+import { configuredScopes } from './authScopes.js';
+import { getTokenPath, loadClientSecrets } from './auth.js';
 import { CODEX_MCP_PROTOCOL_VERSION, entriesEqual } from './clientAdapters.js';
 import { getHttpServiceStatus } from './httpLifecycle.js';
 
@@ -60,7 +61,7 @@ export async function inspectToken({ tokenPath = getTokenPath(), readFile = fs.r
         client.setCredentials(token);
         await client.refreshAccessToken();
         const granted = client.credentials?.scope?.split(/\s+/) ?? token.scopes;
-        const missingScopes = Array.isArray(granted) ? SCOPES.filter(scope => !granted.includes(scope)) : [];
+        const missingScopes = Array.isArray(granted) ? configuredScopes(env).filter(scope => !granted.includes(scope)) : [];
         return missingScopes.length ? { status: 'valid', missingScopes } : { status: 'valid' };
     } catch {
         return { status: 'refresh-failed' };
@@ -139,9 +140,15 @@ export async function describeEntryDifference(clientName, current, recommended, 
     // difference in what the client talks to, so it stays a problem.
     if (recommended?.url || current?.url) return { problem: 'entry differs from recommended configuration' };
     if (!(await launchesThisPackage(current, { readFile }))) return { problem: 'entry differs from recommended configuration' };
+    if (recommended?.env?.GOOGLE_MCP_PROFILE && current?.env?.GOOGLE_MCP_PROFILE !== recommended.env.GOOGLE_MCP_PROFILE) {
+        return { problem: 'stdio entry selects a different profile; rerun setup for this profile' };
+    }
     if (clientName === 'Codex' && recommended?.env?.CODEX_MCP_PROTOCOL_VERSION
         && current?.env?.CODEX_MCP_PROTOCOL_VERSION !== recommended.env.CODEX_MCP_PROTOCOL_VERSION) {
-        return { problem: `Codex stdio registration needs CODEX_MCP_PROTOCOL_VERSION=${CODEX_MCP_PROTOCOL_VERSION} in its env block` };
+        if (!current?.env?.CODEX_MCP_PROTOCOL_VERSION) {
+            return { note: 'Codex local discovery may negotiate automatically. Run setup if the client uses a legacy handshake.' };
+        }
+        return { problem: `Run setup to restore CODEX_MCP_PROTOCOL_VERSION=${CODEX_MCP_PROTOCOL_VERSION} in its env block` };
     }
     const viaNpx = NPX_BIN.test(path.basename(String(current.command)));
     return { note: viaNpx

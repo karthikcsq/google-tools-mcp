@@ -15,7 +15,7 @@ import { logger } from './logger.js';
 import { getConfigDir, loadConfigFiles } from './config.js';
 import { openBrowser as openBrowserSafely } from './shellSafe.js';
 
-import { SCOPES, SERVICE_SCOPES, requestedScopes } from './authScopes.js';
+import { configuredScopes, SCOPES, SERVICE_SCOPES, requestedScopes } from './authScopes.js';
 import { publicError } from './errors.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -83,7 +83,7 @@ async function authorizeWithServiceAccount() {
         const auth = new JWT({
             email: serviceAccountKey.client_email,
             key: serviceAccountKey.private_key,
-            scopes: SCOPES,
+            scopes: configuredScopes(),
             subject: impersonateUser,
         });
         await auth.authorize();
@@ -389,7 +389,7 @@ async function consentScopes(service) {
     if (service !== undefined && !Object.hasOwn(SERVICE_SCOPES, service)) {
         throw new Error('Choose a service: ' + Object.keys(SERVICE_SCOPES).join(', '));
     }
-    if (service === undefined) return SCOPES;
+    if (service === undefined) return configuredScopes();
     const saved = await loadSavedCredentialsIfExist();
     const granted = saved?.credentials.scopes ?? [];
     const requested = requestedScopes(service);

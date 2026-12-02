@@ -12,6 +12,7 @@ const names = {
     forms: ['forms.body', 'forms.body.readonly', 'forms.responses.readonly'],
     slides: ['presentations'],
     tasks: ['tasks'],
+    contacts: ['contacts.readonly'],
     serviceusage: ['service.management'],
 };
 
@@ -23,7 +24,11 @@ export function requestedScopes(service) {
     return [...SERVICE_SCOPES[service], ...(dependencies[service] ?? []).flatMap(key => SERVICE_SCOPES[key])];
 }
 
-export const SCOPES = Object.entries(SERVICE_SCOPES).filter(([name]) => name !== 'gmail-delete').flatMap(([, scopes]) => scopes);
+export const SCOPES = Object.entries(SERVICE_SCOPES).filter(([name]) => name !== 'gmail-delete' && name !== 'contacts').flatMap(([, scopes]) => scopes);
+export function configuredScopes(env = process.env) {
+    return env.GOOGLE_MCP_CONTACTS === '1' ? [...SCOPES, ...SERVICE_SCOPES.contacts] : SCOPES;
+}
+
 const missingScopes = new WeakMap();
 export const getMissingScope = error => missingScopes.get(error);
 
