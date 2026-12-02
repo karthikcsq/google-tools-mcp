@@ -51,17 +51,7 @@ const { register: registerFindAndReplace } = await import('../dist/tools/docs/fi
 const { registerAllTools } = await import('../dist/tools/index.js');
 const { setResultHandle, setResultWarning, setResultResourceState } = await import('../dist/handleRuntime.js');
 const { register: registerAppendText } = await import('../dist/tools/docs/appendToGoogleDoc.js');
-const { register: registerReadSpreadsheet } = await import('../dist/tools/sheets/readSpreadsheet.js');
-const { register: registerGetSpreadsheetInfo } = await import('../dist/tools/sheets/getSpreadsheetInfo.js');
-const { register: registerDeleteSheet } = await import('../dist/tools/sheets/deleteSheet.js');
-const { register: registerDeleteColumns } = await import('../dist/tools/sheets/deleteColumns.js');
-const { register: registerDeleteChart } = await import('../dist/tools/sheets/deleteChart.js');
-const { register: registerWriteSpreadsheet } = await import('../dist/tools/sheets/writeSpreadsheet.js');
-const { register: registerBatchWrite } = await import('../dist/tools/sheets/batchWrite.js');
-const { register: registerCreateSpreadsheet } = await import('../dist/tools/sheets/createSpreadsheet.js');
-const { register: registerReadCellFormat } = await import('../dist/tools/sheets/readCellFormat.js');
-const { register: registerFormatCells } = await import('../dist/tools/sheets/formatCells.js');
-const { register: registerCopyFormatting } = await import('../dist/tools/sheets/copyFormatting.js');
+const { registerSheetsTools } = await import('../dist/tools/sheets/index.js');
 const { register: registerGetFileInfo } = await import('../dist/tools/drive/getFileInfo.js');
 const { register: registerDeleteFile } = await import('../dist/tools/drive/deleteFile.js');
 const { beginDocsMutation } = await import('../dist/docsHandles.js');
@@ -132,17 +122,7 @@ async function buildFactory() {
             registerReadDocument(server);
             registerAppendText(server);
             registerFindAndReplace(server);
-            registerReadSpreadsheet(server);
-            registerGetSpreadsheetInfo(server);
-            registerDeleteChart(server);
-            registerDeleteSheet(server);
-            registerDeleteColumns(server);
-            registerWriteSpreadsheet(server);
-            registerBatchWrite(server);
-            registerCreateSpreadsheet(server);
-            registerReadCellFormat(server);
-            registerFormatCells(server);
-            registerCopyFormatting(server);
+            registerSheetsTools(server);
             registerGetFileInfo(server);
             registerDeleteFile(server);
             registerProbe(server);
@@ -996,6 +976,121 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
             expect(write.isError).toBe(true);
             expect(textOf(write)).toMatch(/does not authorize|spreadsheet changed/i);
             expect(valuesUpdate).not.toHaveBeenCalled();
+        } finally { await handler.close(); }
+    });
+
+    it('checks every registered Sheets mutation against the modern missing-handle contract', async () => {
+        const existingExceptions = new Set(['appendRows', 'addSheet', 'duplicateSheet', 'renameSheet',
+            'freezeRowsAndColumns', 'addConditionalFormatting', 'groupRows', 'ungroupAllRows',
+            'createTable', 'updateTableRange', 'appendTableRows', 'insertChart']);
+        const readsOrNewFile = new Set(['readSpreadsheet', 'getSpreadsheetInfo', 'getTable', 'listTables', 'readCellFormat', 'createSpreadsheet']);
+        const fixtures = {
+            autoResizeColumns: {}, setColumnWidths: { columnWidths: [{ column: 'A', width: 50 }] },
+            writeSpreadsheet: { range: 'A1', values: [[1]] }, batchWrite: { data: [{ range: 'A1', values: [[1]] }] },
+            clearRange: { range: 'A1' }, deleteChart: { chartId: 1 }, deleteSheet: { sheetId: 1 },
+            deleteColumns: { sheetName: 'Tab', columns: [{ startIndex: 1, endIndex: 2 }] },
+            deleteTable: { tableIdentifier: 'Table1' }, formatCells: { range: 'A1', bold: true },
+            copyFormatting: { sourceSheetName: 'Tab', destinationSheetName: 'Tab', sourceRange: 'A1', destinationRange: 'A1' },
+            setDropdownValidation: { range: 'A1', values: ['x'] },
+        };
+        const names = [];
+        registerSheetsTools({ addTool: ({ name }) => names.push(name) });
+        const batchUpdate = jest.fn();
+        fakeSheets = { spreadsheets: { get: async () => ({ data: { sheets: [{
+            properties: { sheetId: 1, title: 'Tab', gridProperties: { columnCount: 4, rowCount: 5 } },
+            tables: [{ name: 'Table1', tableId: '1' }],
+        }] } }), batchUpdate } };
+        const handler = createV2HttpHandler(await buildFactory(), { auth: { token: TOKEN } });
+        try {
+            for (const name of names.filter(n => !readsOrNewFile.has(n) && !existingExceptions.has(n))) {
+                expect(Object.keys(fixtures)).toContain(name);
+                const result = await call(handler, name, { spreadsheetId: 'guards', ...fixtures[name] });
+                expect([name, result.isError, textOf(result)]).toEqual([name, true, expect.stringMatching(/readHandle/i)]);
+            }
+            expect(batchUpdate).not.toHaveBeenCalled();
+        } finally { await handler.close(); }
+    });
+
+    it('binds every requested width to the read sheet identity and grid', async () => {
+        let sheetId = 0;
+        let title = 'Tab';
+        fakeDrive = { files: { get: async () => ({ data: { version: '1' } }) } };
+        const batchUpdate = jest.fn(async () => ({ data: {} }));
+        fakeSheets = { spreadsheets: { batchUpdate, get: async () => ({ data: { sheets:
+            [[sheetId, title], [1, 'Other']].map(([id, name]) => ({
+                properties: { sheetId: id, title: name, gridProperties: { columnCount: 2, rowCount: 5 } },
+                data: [{ columnMetadata: [{ pixelSize: 80 }, { pixelSize: 80 }] }],
+            })) } }) } };
+        const handler = createV2HttpHandler(await buildFactory(), { auth: { token: TOKEN } });
+        try {
+            const spreadsheetId = 'width-identity';
+            const { readHandle } = await call(handler, 'readCellFormat', { spreadsheetId, range: 'Tab!A5:B5' });
+            const partial = await call(handler, 'readCellFormat', { spreadsheetId, range: 'Tab!A5' });
+            for (const [sheetName, column] of [['Tab', 'B'], ['Other', 'A']]) {
+                const rejected = await call(handler, 'setColumnWidths', {
+                    spreadsheetId, sheetName, readHandle: partial.readHandle, columnWidths: [{ column, width: 85 }],
+                });
+                expect(rejected.isError).toBe(true);
+                expect(textOf(rejected)).toMatch(/observed pixel width/i);
+            }
+            const resize = (options = {}) => call(handler, 'autoResizeColumns', { spreadsheetId, readHandle, ...options });
+            for (const args of [{ sheetName: 'Other' }, { columns: 'A1' }, { columns: 'B:A' }, { columns: 'C' }])
+                expect((await resize(args)).isError).toBe(true);
+            sheetId = 2;
+            expect((await resize()).isError).toBe(true);
+            sheetId = 0;
+            title = 'Renamed';
+            expect((await resize()).isError).toBe(true);
+            expect(batchUpdate).not.toHaveBeenCalled();
+            title = 'Tab';
+            const fresh = await resize();
+            expect(fresh.readHandle).toBeTruthy();
+            expect(batchUpdate.mock.calls[0][0].requestBody.requests[0].autoResizeDimensions.dimensions)
+                .toEqual({ sheetId: 0, dimension: 'COLUMNS', startIndex: 0, endIndex: 2 });
+            const set = await call(handler, 'setColumnWidths', { spreadsheetId, readHandle: fresh.readHandle,
+                columnWidths: [{ column: 'B', width: 80 }] });
+            expect(set.readHandle).toBeTruthy();
+        } finally { await handler.close(); }
+    });
+
+    it('requires observed widths for each resized column and returns refreshed widths', async () => {
+        let width = 100;
+        const columnCount = 2;
+        const batchUpdate = jest.fn(async () => { width = 150; return { data: {} }; });
+        fakeDrive = { files: { get: async () => ({ data: { version: '1' } }) } };
+        fakeSheets = { spreadsheets: {
+            get: async () => ({ data: { sheets: [{
+                properties: { sheetId: 0, title: 'Tab', gridProperties: { rowCount: 10, columnCount } },
+                data: [{ startColumn: 1, columnMetadata: [{ pixelSize: width }] }],
+            }] } }),
+            batchUpdate,
+        } };
+        const handler = createV2HttpHandler(await buildFactory(), { auth: { token: TOKEN } });
+        const args = { spreadsheetId: 'width-sheet' };
+        const read = () => call(handler, 'readCellFormat', { ...args, range: 'B5' });
+        const resize = (options) => call(handler, 'autoResizeColumns', { ...args, ...options });
+        try {
+            expect((await resize({})).isError).toBe(true);
+            const first = await read();
+            expect(JSON.parse(first.content[0].text).columnWidths).toEqual([{ column: 2, pixelSize: 100 }]);
+            expect((await resize({ readHandle: first.readHandle })).isError).toBe(true);
+            width = 125;
+            expect((await resize({ columns: 'B', readHandle: first.readHandle })).isError).toBe(true);
+            expect(batchUpdate).not.toHaveBeenCalled();
+            const fresh = await read();
+            const write = await resize({ columns: 'B', readHandle: fresh.readHandle });
+            expect(write.readHandle).toBeTruthy();
+            expect(textOf(write)).toContain('"pixelSize":150');
+            expect(batchUpdate.mock.calls[0][0].requestBody.requests[0].autoResizeDimensions.dimensions)
+                .toEqual({ sheetId: 0, dimension: 'COLUMNS', startIndex: 1, endIndex: 2 });
+            expect((await resize({ columns: 'B', readHandle: fresh.readHandle })).isError).toBe(true);
+            batchUpdate.mockImplementationOnce(async () => { width = undefined; return { data: {} }; });
+            const incomplete = await resize({ columns: 'B', readHandle: write.readHandle });
+            expect(incomplete.isError).toBeFalsy();
+            expect(incomplete.readHandle).toBeFalsy();
+            expect(textOf(incomplete)).toMatch(/post-write state could not be observed/);
+            expect((await resize({ columns: 'B', readHandle: write.readHandle })).isError).toBe(true);
+            expect(batchUpdate).toHaveBeenCalledTimes(2);
         } finally { await handler.close(); }
     });
 

@@ -18,13 +18,21 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
-## [4.0.0-rc.4] - 2026-12-01
+## [4.0.0-rc.6] - 2026-12-01
 
 [@ElliotDrel](https://github.com/ElliotDrel) updated Gmail composition and counting in [#194](https://github.com/karthikcsq/google-tools-mcp/pull/194).
 
 - Passing `threadId` to Gmail draft and send tools no longer auto-quotes the thread. Set `quoteThread` to append a plain-text or HTML quote.
 - Gmail attachment filenames preserve spaces and semicolons across MIME parameter continuations.
 - `listMessages` flags approximate estimates and supports bounded, ID-only counting with `countOnly`.
+
+## [4.0.0-rc.5] - 2026-12-01
+
+- Gmail filters support partial updates, read-only match previews, and applying label actions to existing mail. [@ElliotDrel](https://github.com/ElliotDrel), [#200](https://github.com/karthikcsq/google-tools-mcp/pull/200).
+
+## [4.0.0-rc.4] - 2026-12-01
+
+[@ElliotDrel](https://github.com/ElliotDrel) guarded manual and automatic column sizing with the pixel widths observed by `readCellFormat` ([#174](https://github.com/karthikcsq/google-tools-mcp/issues/174), [PR #203](https://github.com/karthikcsq/google-tools-mcp/pull/203)). Direct callers now need a prior tracker read.
 
 ## [4.0.0-rc.3] - 2026-12-01
 
