@@ -1,3 +1,4 @@
+import { guardLocalInputPath } from '../../localPathGuard.js';
 import * as fs from 'fs/promises';
 import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
@@ -30,6 +31,7 @@ export function register(server) {
         execute: async (args, { log }) => {
             const docs = await getDocsClient();
             const lease = await beginDocsMutation(args.documentId, {
+                rearmWholeDocument: true,
                 tabId: args.tabId ?? null,
                 readHandle: args.readHandle,
                 legacyGuard: () => guardMutation(args.documentId, {
@@ -46,14 +48,17 @@ export function register(server) {
             // Resolve text content from filePath or inline parameter
             let text = args.text;
             if (args.filePath) {
+                await guardLocalInputPath(args.filePath, lease);
                 try {
                     text = await fs.readFile(args.filePath, 'utf-8');
                     log.info(`Read ${text.length} chars from file: ${args.filePath}`);
                 } catch (err) {
-throw wrapOperationError('read local text file', err, { code: err?.code });
+                    await lease.abort();
+                    throw wrapOperationError('read local text file', err, { code: err?.code });
                 }
             }
             if (!text || text.length === 0) {
+                await lease.abort();
                 throw publicError('Either text or filePath must be provided with non-empty content.');
             }
             log.info(`Appending to Google Doc: ${args.documentId}${args.tabId ? ` (tab: ${args.tabId})` : ''}`);

@@ -1,3 +1,4 @@
+import { guardLocalInputPath } from '../../localPathGuard.js';
 // Whole-body markdown replace.
 //
 // --- What issue #88 added here (with #93 and #95) ---------------------------
@@ -130,6 +131,8 @@ export function register(server) {
                 .optional()
                 .default(true)
                 .describe('If true (default), the first H1 heading (# ...) in the markdown is styled as a Google Docs TITLE instead of Heading 1. Useful when the markdown represents a full document whose first line is the document title. Set to false if the first H1 should remain a Heading 1.'),
+            lineBreakMode: z.enum(['preserve', 'commonmark']).optional().default('commonmark')
+                .describe("How literal Markdown newlines are imported: 'preserve' writes Docs soft returns; 'commonmark' (default) folds them to spaces. Explicit Markdown hard breaks always remain soft returns."),
             dryRun: z
                 .boolean()
                 .optional()
@@ -169,6 +172,7 @@ export function register(server) {
             // Resolve markdown content from filePath or inline parameter
             let markdown = args.markdown;
             if (args.filePath) {
+                await guardLocalInputPath(args.filePath, lease);
                 try {
                     markdown = await fs.readFile(args.filePath, 'utf-8');
                     log.info(`Read ${markdown.length} chars from file: ${args.filePath}`);
@@ -192,20 +196,31 @@ export function register(server) {
             try {
                 // The guard's authorized revision: the validated read handle's on
                 // the v2 runtime, the tracked read's on the legacy one.
-                const revisionId = lease.revisionId;
                 // Optimistic-concurrency guard. The first write carries the revision
                 // from our last read; each subsequent write advances to the revision the
                 // previous write produced (returned by batchUpdate). This keeps every
                 // write in the operation (delete → cleanup → insert) guarded against
                 // concurrent edits instead of dropping the guard after the first write
                 // (PR #42 review).
-                const writeControlChain = GDocsHelpers.createWriteControlChain(revisionId);
                 // 1. Get document structure
                 const doc = await docs.documents.get({
                     documentId: args.documentId,
                     includeTabsContent: !!tabId,
-                    fields: tabId ? 'tabs' : 'body(content(startIndex,endIndex))',
                 });
+                if (lease.active) {
+                    await lease.guardTargets({
+                        wholeDocument: true,
+                        fetchModifiedTime: async () => {
+                            const drive = await getDriveClient();
+                            const result = await drive.files.get({ fileId: args.documentId, fields: 'modifiedTime', supportsAllDrives: true });
+                            return result.data.modifiedTime;
+                        },
+                        snapshot: { document: doc.data, revisionId: doc.data?.revisionId ?? null },
+                    });
+                }
+                // A complete projection may have safely re-armed the handle,
+                // so start the WriteControl chain after that comparison.
+                const writeControlChain = GDocsHelpers.createWriteControlChain(lease.revisionId);
                 // 2. Calculate replacement range
                 let startIndex = 1;
                 let bodyContent;
@@ -285,11 +300,7 @@ export function register(server) {
                 let currentMarkdown = null;
                 let diffNote = null;
                 try {
-                    const full = await docs.documents.get({
-                        documentId: args.documentId,
-                        includeTabsContent: !!tabId,
-                    });
-                    const source = scopeForMarkdown(full.data, tabId);
+                    const source = scopeForMarkdown(doc.data, tabId);
                     currentMarkdown = source ? docsJsonToMarkdown(source) : null;
                 } catch (error) {
                     diffNote = 'The current content could not be re-read, so no diff is available for this call.';
@@ -426,6 +437,7 @@ export function register(server) {
                     startIndex,
                     tabId: args.tabId,
                     firstHeadingAsTitle: args.firstHeadingAsTitle,
+                    lineBreakMode: args.lineBreakMode,
                     // Carries the current guard; insertMarkdown chains it across its own
                     // split batches so the whole insert stays guarded.
                     writeControl: writeControlChain.current,

@@ -9,7 +9,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
 import * as http from 'http';
-import { createHash, randomBytes, timingSafeEqual } from 'crypto';
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'crypto';
 import { fileURLToPath } from 'url';
 import { logger } from './logger.js';
 import { getConfigDir, loadConfigFiles } from './config.js';
@@ -191,6 +191,28 @@ function stateMatches(expected, received) {
     return a.length === b.length && timingSafeEqual(a, b);
 }
 
+function authorizationUrl(oAuth2Client, requestedScopes, state, challenge) {
+    return oAuth2Client.generateAuthUrl({
+        access_type: 'offline',
+        scope: requestedScopes.join(' '),
+        include_granted_scopes: true,
+        state,
+        // Google receives only the challenge until the token exchange.
+        code_challenge_method: 'S256',
+        code_challenge: challenge,
+        // Google only guarantees a refresh_token on the FIRST exchange for a
+        // given client/user/scope combination — without forcing re-consent, a
+        // returning user (stale/deleted token.json, invalid_grant recovery,
+        // a fresh machine reusing the same Google account) can complete the
+        // exchange without one, silently losing persistent offline access
+        // (issue #115). Google always shows the consent screen anyway on a
+        // genuinely first-time authorization, so this costs first-time users
+        // nothing while making every other case obtain a refresh token too
+        // (https://developers.google.com/identity/protocols/oauth2/web-server).
+        prompt: 'consent',
+    });
+}
+
 async function authenticate(requestedScopes, service) {
     const { client_secret, client_id } = await loadClientSecrets();
     const server = http.createServer();
@@ -230,39 +252,7 @@ async function authenticate(requestedScopes, service) {
     const oAuth2Client = new OAuth2Client(client_id, client_secret, redirectUri);
     const state = randomBytes(32).toString('base64url');
     const pkce = createPkcePair();
-    const authorizeUrl = oAuth2Client.generateAuthUrl({
-        access_type: 'offline',
-        scope: requestedScopes.join(' '),
-        include_granted_scopes: true,
-        // The redirect lands on a loopback server that, without this, accepts
-        // whatever arrives carrying a `code`. Any page the user visits during
-        // the five-minute window can point the browser at
-        // http://localhost:<port>/?code=<an attacker's code>; the exchange
-        // below then succeeds and persists the ATTACKER's refresh token, so
-        // every later tool call operates on someone else's Google account
-        // while looking completely normal. Google's OAuth guidance calls for a
-        // unique, non-guessable state validated on return, which is what the
-        // request handler below does:
-        // https://developers.google.com/identity/protocols/oauth2/resources/best-practices
-        state,
-        // PKCE (RFC 7636) covers the other direction: an authorization code
-        // observed on the loopback redirect is useless to anyone else, because
-        // the verifier never leaves this process. Passed as the literal 'S256'
-        // rather than google-auth-library's CodeChallengeMethod enum so the
-        // suites that mock that module do not have to export one more name.
-        code_challenge_method: 'S256',
-        code_challenge: pkce.challenge,
-        // Google only guarantees a refresh_token on the FIRST exchange for a
-        // given client/user/scope combination — without forcing re-consent, a
-        // returning user (stale/deleted token.json, invalid_grant recovery,
-        // a fresh machine reusing the same Google account) can complete the
-        // exchange without one, silently losing persistent offline access
-        // (issue #115). Google always shows the consent screen anyway on a
-        // genuinely first-time authorization, so this costs first-time users
-        // nothing while making every other case obtain a refresh token too
-        // (https://developers.google.com/identity/protocols/oauth2/web-server).
-        prompt: 'consent',
-    });
+    const authorizeUrl = authorizationUrl(oAuth2Client, requestedScopes, state, pkce.challenge);
     logger.info('Opening browser for Google authorization...');
     logger.info('If the browser does not open, visit this URL:', authorizeUrl);
     void openBrowserSafely(authorizeUrl).then((opened) => {
@@ -316,6 +306,10 @@ async function authenticate(requestedScopes, service) {
         });
     });
     const { tokens } = await oAuth2Client.getToken({ code, codeVerifier: pkce.verifier });
+    return finishConsent(oAuth2Client, tokens, requestedScopes, service);
+}
+
+async function finishConsent(oAuth2Client, tokens, requestedScopes, service) {
     oAuth2Client.setCredentials({ ...tokens, scopes: tokens.scope?.trim().split(/\s+/).filter(Boolean) });
     if (!tokens.refresh_token) {
         // Nothing durable was saved: the next process still has no token.json
@@ -391,15 +385,143 @@ export async function authorize() {
     throw publicError('No usable Google refresh token. Run npx google-tools-mcp auth in a terminal.');
 }
 
-export async function runAuthFlow(service) {
+async function consentScopes(service) {
     if (service !== undefined && !Object.hasOwn(SERVICE_SCOPES, service)) {
         throw new Error('Choose a service: ' + Object.keys(SERVICE_SCOPES).join(', '));
     }
-    if (service === undefined) return authenticate(SCOPES);
+    if (service === undefined) return SCOPES;
     const saved = await loadSavedCredentialsIfExist();
     const granted = saved?.credentials.scopes ?? [];
     const requested = requestedScopes(service);
     const missing = requested.filter(scope => !granted.includes(scope));
     // A fully granted service may still need a new token after revocation.
-    return authenticate(missing.length ? missing : requested, service);
+    return missing.length ? missing : requested;
+}
+
+export async function runAuthFlow(service) {
+    return authenticate(await consentScopes(service), service);
+}
+
+const FLOW_TTL = 600_000;
+const flowName = /^oauth-[a-f0-9]{48}\.json$/;
+
+function parseFlow(data) {
+    const record = JSON.parse(data);
+    if (typeof record?.redirectUri !== 'string' || !/^http:\/\/127\.0\.0\.1:\d+$/.test(record.redirectUri)
+        || !URL.canParse(record.redirectUri) || !Number.isSafeInteger(record.expiresAt) || record.expiresAt > Date.now() + FLOW_TTL
+        || ![record.state, record.verifier].every(value => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value))
+        || typeof record.clientId !== 'string' || !Array.isArray(record.scopes)
+        || !record.scopes.every(scope => typeof scope === 'string')) throw new Error('Invalid pending authorization.');
+    return record;
+}
+
+async function sweepFlows(dir) {
+    for (const name of await fs.readdir(dir)) {
+        const file = path.join(dir, name);
+        try {
+            if (flowName.test(name)) {
+                // An active fallback writer holds its temporary file until publication finishes.
+                const writing = await fs.stat(file + '.tmp').catch(error => { if (error.code !== 'ENOENT') throw error; });
+                if (writing && Date.now() - writing.mtimeMs < FLOW_TTL) continue;
+                const data = await fs.readFile(file, 'utf8');
+                try { if (parseFlow(data).expiresAt > Date.now()) continue; } catch {}
+            } else if (!name.endsWith('.tmp') || !flowName.test(name.slice(0, -4))
+                || Date.now() - (await fs.stat(file)).mtimeMs < FLOW_TTL) continue;
+            await fs.unlink(file);
+        } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    }
+}
+
+async function writeExclusive(file, payload) {
+    const handle = await fs.open(file, 'wx', 0o600);
+    try {
+        try {
+            await handle.writeFile(payload);
+            await handle.sync();
+        } finally { await handle.close(); }
+    } catch (error) {
+        await fs.unlink(file).catch(() => {});
+        throw error;
+    }
+}
+
+export async function startRemoteAuth(service) {
+    const scopes = await consentScopes(service);
+    const { client_id, client_secret } = await loadClientSecrets();
+    const redirectUri = 'http://127.0.0.1:' + (getOAuthCallbackPort() || randomInt(49152, 65536));
+    const client = new OAuth2Client(client_id, client_secret, redirectUri);
+    const state = randomBytes(32).toString('base64url');
+    const { verifier, challenge } = createPkcePair();
+    const flowId = randomBytes(24).toString('hex');
+    const url = authorizationUrl(client, scopes, state, challenge);
+    const record = { clientId: client_id, state, verifier, redirectUri, scopes, service, expiresAt: Date.now() + FLOW_TTL };
+    const dir = getConfigDir();
+    const file = path.join(dir, 'oauth-' + flowId + '.json');
+    const temporary = file + '.tmp';
+    const payload = JSON.stringify(record);
+    try {
+        await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+        await fs.chmod(dir, 0o700);
+        await sweepFlows(dir);
+        await writeExclusive(temporary, payload);
+        try {
+            await fs.link(temporary, file);
+        } catch (error) {
+            if (!['EPERM', 'ENOTSUP', 'EXDEV', 'ENOSYS'].includes(error.code)) throw error;
+            await writeExclusive(file, payload);
+        } finally { await fs.unlink(temporary).catch(() => {}); }
+    } catch {
+        throw new Error('Cannot save pending authorization. Check profile storage and run auth start again.');
+    }
+    return { authorizationUrl: url, flowId };
+}
+
+export async function completeRemoteAuth(flowId, callback) {
+    if (!/^[a-f0-9]{48}$/.test(flowId)) throw new Error('Invalid flow ID. Use the ID from auth start.');
+    const file = path.join(getConfigDir(), 'oauth-' + flowId + '.json');
+    const unavailable = new Error('Flow already used or unknown in this profile. Run auth start again.');
+    let data;
+    try { data = await fs.readFile(file, 'utf8'); } catch (error) {
+        if (error.code === 'ENOENT') throw unavailable;
+        throw new Error('Cannot read pending authorization. Run auth start again.');
+    }
+    let record;
+    try { record = parseFlow(data); } catch {
+        await fs.rm(file, { force: true }).catch(() => {});
+        throw new Error('Invalid pending record. Run auth start again.');
+    }
+    if (!(record.expiresAt > Date.now())) {
+        await fs.rm(file, { force: true });
+        throw new Error('Authorization expired. Run auth start again.');
+    }
+    let url;
+    try { url = new URL(callback.trim()); } catch {}
+    const expected = new URL(record.redirectUri);
+    if (!url || url.origin !== expected.origin || url.pathname !== expected.pathname || url.hash || url.username || url.password) {
+        throw new Error('Supply the full redirect URL from this authorization.');
+    }
+    const params = url.searchParams;
+    if (params.getAll('state').length !== 1 || !stateMatches(record.state, params.get('state'))) {
+        throw new Error('Authorization state mismatch. Use the redirect for this flow ID.');
+    }
+    if (params.has('error') || params.getAll('code').length !== 1 || !params.get('code')) {
+        throw new Error('Authorization did not return a single code. Run auth start again.');
+    }
+    const { client_id, client_secret } = await loadClientSecrets();
+    if (client_id !== record.clientId) throw new Error('OAuth client changed. Run auth start again.');
+    const client = new OAuth2Client(client_id, client_secret, record.redirectUri);
+    // Only the process that removes the pending record may redeem this one-time code.
+    try { await fs.unlink(file); } catch (error) {
+        if (error.code === 'ENOENT') throw unavailable;
+        throw new Error('Cannot consume pending authorization.');
+    }
+    let tokens;
+    try {
+        ({ tokens } = await client.getToken({ code: params.get('code'), codeVerifier: record.verifier }));
+    } catch (error) {
+        const reason = error?.response?.data?.error;
+        const detail = typeof reason === 'string' && /^[a-z_]{1,40}$/.test(reason) ? ' (' + reason + ')' : '';
+        throw new Error('Google token exchange failed' + detail + '. Run auth start again.');
+    }
+    await finishConsent(client, tokens, record.scopes, record.service);
 }

@@ -17,6 +17,29 @@ function getLinkHref(token) {
     const hrefAttr = token.attrs?.find((attr) => attr[0] === 'href');
     return hrefAttr ? hrefAttr[1] : null;
 }
+
+// Validate the decoded form as well as the literal Markdown destination so an
+// encoded unresolved placeholder cannot become a live link by accident.
+function validateLinkDestination(value) {
+    let decoded = value;
+    try { decoded = decodeURIComponent(value); } catch { /* Inspect literal tokens instead. */ }
+    if (/%%[^%]+%%|\{\{[^}]+\}\}|<%=?[^%]*%>|\$\{[^}]+\}/.test(decoded)) {
+        return { valid: false, reason: 'it contains an unresolved placeholder' };
+    }
+    try {
+        const { protocol } = new URL(value);
+        if (['http:', 'https:', 'mailto:', 'tel:'].includes(protocol)) return { valid: true };
+    } catch { /* Relative and invalid destinations remain plain text. */ }
+    return { valid: false, reason: 'it is not a supported absolute URL' };
+}
+function sanitizeInsertText(text, context) {
+    const raw = String(text);
+    const sanitized = raw.replace(/[\u0000-\u0008\u000C-\u001F]/g, '');
+    if (sanitized.length !== raw.length) {
+        addWarning(context, 'Removed disallowed control characters from markdown text before sending an InsertText request. Tabs, newlines, and U+000B soft returns are preserved.');
+    }
+    return sanitized;
+}
 function getHeadingLevel(token) {
     if (!token.type.startsWith('heading_'))
         return null;
@@ -258,6 +281,10 @@ export function convertMarkdownToRequests(markdown, startIndex = 1, tabId, optio
         titleConsumed: false,
         firstHeadingAsTitle: options?.firstHeadingAsTitle ?? false,
         defaultForegroundColor: options?.defaultForegroundColor ?? null,
+        // CommonMark folds literal newlines by default. Opt into preserve
+        // to keep them as Docs soft returns in ordinary paragraphs;
+        // explicit Markdown hard breaks always remain soft returns.
+        lineBreakMode: options?.lineBreakMode === 'preserve' ? 'preserve' : 'commonmark',
     };
     try {
         for (const token of tokens) {
@@ -328,8 +355,10 @@ function processToken(token, context) {
         // Links
         case 'link_open': {
             const href = getLinkHref(token);
-            if (href) {
-                context.formattingStack.push({ link: href });
+            const validation = validateLinkDestination(href);
+            context.formattingStack.push({ link: validation.valid ? href : null });
+            if (!validation.valid) {
+                addWarning(context, `Dropped link destination "${String(href ?? '')}" because ${validation.reason}; retained its visible text as plain text.`);
             }
             break;
         }
@@ -358,18 +387,18 @@ function processToken(token, context) {
         // Breaks
         case 'softbreak':
             if (context.inTableCell && context.tableState?.currentCell) {
-                context.tableState.currentCell.text += ' ';
+                context.tableState.currentCell.text += context.lineBreakMode === 'commonmark' ? ' ' : '\u000B';
             }
             else {
-                insertText(' ', context);
+                insertText(context.lineBreakMode === 'commonmark' ? ' ' : '\u000B', context);
             }
             break;
         case 'hardbreak':
             if (context.inTableCell && context.tableState?.currentCell) {
-                context.tableState.currentCell.text += '\n';
+                context.tableState.currentCell.text += '\u000B';
             }
             else {
-                insertText('\n', context);
+                insertText('\u000B', context);
             }
             break;
         // Inline container
@@ -456,6 +485,10 @@ function processToken(token, context) {
             context.paragraphFormattingStack.pop();
             break;
         case 'html_inline':
+            if (/^<br\s*\/?\s*>$/i.test(token.content)) {
+                handleTextToken({ content: '\u000B' }, context);
+                break;
+            }
             handleHtmlInlineToken(token, context);
             break;
         case 'html_block':
@@ -583,7 +616,7 @@ function handleHtmlInlineToken(token, context) {
             });
             break;
         case 'br':
-            insertText('\n', context);
+            insertText('\u000B', context);
             break;
         default:
             addWarning(context, `Ignored unsupported inline HTML tag <${parsed.tag}>; its text content was preserved where possible.`);
@@ -591,6 +624,12 @@ function handleHtmlInlineToken(token, context) {
 }
 function handleHtmlBlockToken(token, context) {
     const content = token.content.trim();
+    if (/^(?:<br\s*\/?\s*>)+$/i.test(content)) {
+        handleParagraphOpen(context);
+        insertText(content.replace(/<br\s*\/?\s*>/gi, '\u000B'), context);
+        handleParagraphClose(context);
+        return;
+    }
     const match = content.match(/^<\s*(p|div|blockquote)\b([^>]*)>([\s\S]*)<\/\s*\1\s*>$/i);
     if (!match) {
         const tag = content.match(/^<\s*([a-z0-9]+)/i)?.[1]?.toLowerCase();
@@ -688,6 +727,7 @@ function handleListItemOpen(context) {
     }
     const listItem = {
         startIndex: itemStart,
+        rootList: context.listStack[0],
         nestingLevel: currentList.level,
         bulletPreset: currentList.type === 'ordered' ? 'NUMBERED_DECIMAL_ALPHA_ROMAN' : 'BULLET_DISC_CIRCLE_SQUARE',
         taskPrefixProcessed: false,
@@ -733,7 +773,7 @@ function handleListClose(context) {
 }
 // --- Text Handling ---
 function handleTextToken(token, context) {
-    let text = token.content;
+    let text = sanitizeInsertText(token.content, context);
     if (!text)
         return;
     // Intercept text when inside a table cell — collect into cell buffer
@@ -772,9 +812,9 @@ function handleCodeInlineToken(token, context) {
     popFormatting(context, 'code');
 }
 function handleCodeBlockToken(token, context) {
-    const normalizedContent = token.content.endsWith('\n')
+    const normalizedContent = sanitizeInsertText(token.content.endsWith('\n')
         ? token.content.slice(0, -1)
-        : token.content;
+        : token.content, context);
     const language = token.info?.trim() || undefined;
     // Ensure previous content ends with a newline before inserting the table
     if (context.insertRequests.length > 0 && !lastInsertEndsWithNewline(context)) {
@@ -878,7 +918,7 @@ function handleTableClose(tableState, context) {
             context.insertRequests.push({
                 insertText: {
                     location: cellLocation,
-                    text: cell.text,
+                    text: sanitizeInsertText(cell.text, context),
                 },
             });
             // Apply inline formatting (bold, italic, links, etc.) from within the cell
@@ -926,6 +966,8 @@ function handleTableClose(tableState, context) {
 }
 // --- Insert Helper ---
 function insertText(text, context) {
+    text = sanitizeInsertText(text, context);
+    if (!text) return;
     const location = { index: context.currentIndex };
     if (context.tabId) {
         location.tabId = context.tabId;
@@ -1244,51 +1286,56 @@ function finalizeFormatting(context) {
             },
         });
     }
-    // List formatting: merge *adjacent* items of the same bullet type into single
-    // ranges so Google Docs treats them as one list (with sequential numbering).
-    // Items are only merged when they're truly adjacent (gap of at most 1 char
-    // for the newline between them). Separate lists with paragraphs, headings, or
-    // other content between them must NOT be merged, otherwise
-    // createParagraphBullets would turn all intervening content into bullets.
     const validListItems = context.pendingListItems
         .filter((item) => item.endIndex !== undefined && item.endIndex > item.startIndex)
         .sort((a, b) => a.startIndex - b.startIndex);
-    const mergedListRanges = [];
+    // Apply each contiguous list from right to left. Creating bullets removes
+    // leading tabs, so earlier lists retain their original document indices.
+    const groups = [];
     for (const item of validListItems) {
-        const last = mergedListRanges[mergedListRanges.length - 1];
-        if (last && last.bulletPreset === item.bulletPreset && item.startIndex <= last.endIndex + 1) {
-            last.endIndex = Math.max(last.endIndex, item.endIndex);
-        }
-        else {
-            mergedListRanges.push({
-                startIndex: item.startIndex,
-                endIndex: item.endIndex,
-                bulletPreset: item.bulletPreset,
-                nestingLevel: item.nestingLevel,
-            });
+        const group = groups.at(-1);
+        if (group && group[0].rootList === item.rootList && item.startIndex <= group.at(-1).endIndex + 1) {
+            group.push(item);
+        } else {
+            groups.push([item]);
         }
     }
-    // Create parent levels before their children. Docs uses the leading tabs in
-    // a child paragraph to nest it under an ALREADY-created parent list; doing
-    // child ranges first silently promotes them to level zero when presets
-    // differ (for example an ordered parent with bullet children). Within one
-    // level, work right-to-left because converting a later item consumes its
-    // leading tabs and cannot shift an earlier range.
-    mergedListRanges.sort((a, b) => a.nestingLevel - b.nestingLevel || b.startIndex - a.startIndex);
-    for (const merged of mergedListRanges) {
-        const rangeLocation = {
-            startIndex: merged.startIndex,
-            endIndex: merged.endIndex,
-        };
-        if (context.tabId) {
-            rangeLocation.tabId = context.tabId;
-        }
+    const location = (indices) => context.tabId ? { ...indices, tabId: context.tabId } : indices;
+    const bullets = (startIndex, endIndex, bulletPreset) => {
         context.formatRequests.push({
-            createParagraphBullets: {
-                range: rangeLocation,
-                bulletPreset: merged.bulletPreset,
-            },
+            createParagraphBullets: { range: location({ startIndex, endIndex }), bulletPreset },
         });
+    };
+    for (const group of groups.reverse()) {
+        const preset = group[0].bulletPreset;
+        // Establish a single parent list ID across every paragraph before
+        // assigning differing child presets. The parent ordinals then resume
+        // the same list after each child.
+        bullets(group[0].startIndex, group.at(-1).endIndex, preset);
+        let removedTabs = 0;
+        const children = [];
+        for (const item of group) {
+            const startIndex = item.startIndex - removedTabs;
+            removedTabs += item.nestingLevel;
+            if (item.bulletPreset !== preset) {
+                const previous = children.at(-1);
+                const child = { item, startIndex, endIndex: item.endIndex - removedTabs };
+                if (previous && previous.at(-1).item.bulletPreset === item.bulletPreset &&
+                    previous.at(-1).endIndex + 1 === startIndex) previous.push(child);
+                else children.push([child]);
+            }
+        }
+        for (const siblings of children.reverse()) {
+            let restoredTabs = 0;
+            for (const { item, startIndex } of [...siblings].reverse()) {
+                if (!item.nestingLevel) continue;
+                restoredTabs += item.nestingLevel;
+                context.formatRequests.push({
+                    insertText: { location: location({ index: startIndex }), text: '\t'.repeat(item.nestingLevel) },
+                });
+            }
+            bullets(siblings[0].startIndex, siblings.at(-1).endIndex + restoredTabs, siblings[0].item.bulletPreset);
+        }
     }
 }
 // --- Utility ---
