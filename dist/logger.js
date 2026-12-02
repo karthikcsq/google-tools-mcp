@@ -276,9 +276,13 @@ export function getArgumentShape(args) {
 
 /** Persist one redacted, content-free record for an executed MCP tool call. */
 export function logToolCall(record) {
+    if (record.outcome !== 'ok') {
+        log('error', [{ tool: record.tool, reqId: record.reqId, code: record.errCode, status: record.errStatus,
+            reason: safeFailureReason(record.errMsg) }], true);
+    }
     const filePath = initStructuredLogFile();
     if (!filePath) return;
-    const safe = redactDiagnostic(record);
+    const safe = redactDiagnostic(record.outcome === 'ok' ? record : { ...record, errMsg: safeFailureReason(record.errMsg) });
     try {
         const line = `${JSON.stringify(safe)}\n`;
         if (structuredBytes + Buffer.byteLength(line) >= rotationLimit) {
@@ -315,9 +319,17 @@ export function logToolCall(record) {
     }
 }
 
+const FAILURE_REASONS = new Set(['rate-limit', 'quota-exhausted', 'authentication-required', 'permission-denied',
+    'not-found', 'conflict', 'precondition-failed', 'service-unavailable', 'invalid-request', 'upstream-failure',
+    'outcome-unknown', 'internal-error', 'caller-visible error']);
+function safeFailureReason(value) {
+    return FAILURE_REASONS.has(value) ? value : 'unclassified';
+}
+
 function parseToolCallRecords(filePath) {
     const lines = fs.readFileSync(filePath, 'utf8').trimEnd().split('\n').filter(Boolean);
-    return lines.map((line) => JSON.parse(line)).filter((record) => record?.event === 'tool_call');
+    return lines.map((line) => JSON.parse(line)).filter((record) => record?.event === 'tool_call')
+        .map(record => record.outcome === 'ok' ? record : { ...record, errMsg: safeFailureReason(record.errMsg) });
 }
 
 export function readRecentToolCalls(limit = 200) {
@@ -372,15 +384,16 @@ function formatArgs(args) {
     }).join(' ');
 }
 
-function log(level, args) {
+function log(level, args, metadataOnly = false) {
     // Tool modules log arbitrary request arguments and caught errors. Their
     // transport records the fixed failure metadata after the request scope exits.
     if (getRequestContext() || !shouldLog(level)) return;
     initLogFile();
     const tag = level.toUpperCase();
     const ts = timestamp();
-    const msg = formatArgs(args);
-    console.error(`${ts} [${tag}] ${msg}`);
+    const diagnostic = formatArgs(args);
+    console.error(`${ts} [${tag}] ${diagnostic}`);
+    const msg = !metadataOnly && (level === 'warn' || level === 'error') ? tag : diagnostic;
     if (logStream) {
         try {
             const bytes = Buffer.byteLength(`${ts} [${tag}] ${msg}\n`);

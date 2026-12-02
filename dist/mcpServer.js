@@ -93,7 +93,7 @@ function toolFailure(error, toolName, logger, args) {
         return { content: [{ type: 'text', text: String(redactDiagnostic(publicMessage)) }], isError: true };
     }
     const failure = failureForTool(error, toolName, args);
-    logger?.error?.({ tool: toolName, code: failure.code, status: failure.status, reason: failure.reason });
+    if (logger !== defaultLogger) logger?.error?.({ tool: toolName, code: failure.code, status: failure.status, reason: failure.reason });
     // Keep the ordinary text content usable by clients that have not adopted
     // structured outputs, while exposing a closed error contract to clients
     // that can act on retryability.  Every field is fixed by errors.js; caught
