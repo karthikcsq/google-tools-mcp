@@ -46,8 +46,8 @@ describe('compareVersions', () => {
         expect(compareVersions('2.0.0', '1.9.9')).toBe(1);
     });
 
-    it('ignores pre-release/build suffixes', () => {
-        expect(compareVersions('1.2.12-beta.1', '1.2.12')).toBe(0);
+    it('orders prereleases before stable and ignores build metadata', () => {
+        expect(compareVersions('1.2.12-beta.1', '1.2.12')).toBe(-1);
         expect(compareVersions('1.2.12+build5', '1.2.12')).toBe(0);
     });
 
@@ -154,6 +154,15 @@ describe('checkForUpdate', () => {
     // CI=true) must never change what these assertions expect. The opt-out
     // paths themselves are covered in the "update check opt-out" block below.
     const env = {};
+
+    it('retries a recent failed lookup from an older cache', async () => {
+        const cached = { latestVersion: null, lastCheckedAt: new Date().toISOString() };
+        const result = await checkForUpdate({
+            currentVersion: '2.0.0', configDir, env, readFile: async () => JSON.stringify(cached),
+            fetchLatest: async () => '3.4.6', mkdir: jest.fn(), writeFile: jest.fn(),
+        });
+        expect(result).toEqual({ checked: true, latestVersion: '3.4.6', updateAvailable: true });
+    });
 
     it('checks the network and reports updateAvailable when behind, on a cold cache', async () => {
         const readFile = jest.fn().mockRejectedValue(new Error('ENOENT'));

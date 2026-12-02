@@ -83,6 +83,19 @@ describe('official SDK v2 facade', () => {
     // Guards the comparisons below from going vacuous. They check serverInfo
     // against package.json rather than a pinned literal, which would silently
     // pass if both sides were undefined.
+    it('delivers a background update notice through the next tool response', async () => {
+        const takeUpdateNotice = jest.fn().mockReturnValueOnce('MAJOR UPDATE available');
+        const factory = await prepareMcpServerFactory({ takeUpdateNotice, registerTools: server =>
+            server.addTool({ name: 'probe', description: 'probe', parameters: z.object({}), execute: async () => 'result' }) });
+        const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
+        try {
+            for (const expected of [['result', 'MAJOR UPDATE available'], ['result']]) {
+                const response = await handler.fetch(modern('tools/call', { name: 'probe', arguments: {} }, { 'mcp-name': 'probe' }));
+                expect((await response.json()).result.content.map(block => block.text)).toEqual(expected);
+            }
+        } finally { await handler.close(); }
+    });
+
     it('returns structured scope remediation through tools/call', async () => {
         const { checkServiceScope } = await import('../dist/authScopes.js');
         const factory = await factoryWith({ name: 'probe', description: 'probe', parameters: z.object({}),
