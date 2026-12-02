@@ -984,14 +984,16 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
         ['freezeRowsAndColumns', { frozenRows: 2 }, { sheetName: 'Missing' }],
         ['groupRows', { groups: [{ startRowIndex: 1, endRowIndex: 2 }] }, { sheetName: 'Missing' }],
         ['ungroupAllRows', {}, { sheetName: 'Missing' }],
-        ['updateTableRange', { tableIdentifier: 'Table1', range: 'A1:B3' }, { range: 'Other!A1:B3' }],
+        ['updateTableRange', { tableIdentifier: 'Table1', range: 'A1:B7' }, { range: 'Other!A1:B7' }],
     ])('%s validates its target and returns observed post-write structure', async (name, args, wrong) => {
         const properties = { sheetId: 1, title: 'Tab', gridProperties: { rowCount: 10, columnCount: 4 } };
         const group = { depth: 1, range: { sheetId: 1, dimension: 'ROWS', startIndex: 0, endIndex: 2 } };
         const table = { tableId: '1', name: 'Table1', range: { sheetId: 1, endRowIndex: 2, endColumnIndex: 2 } };
         const sheet = { properties, rowGroups: name === 'ungroupAllRows' ? [group] : [], tables: [table] };
         const batchUpdate = jest.fn(async ({ requestBody: { requests: [request] } }) => {
-            if (request.updateSheetProperties) Object.assign(properties, request.updateSheetProperties.properties);
+            const updated = request.updateSheetProperties?.properties;
+            if (updated?.title) properties.title = updated.title;
+            if (updated?.gridProperties) Object.assign(properties.gridProperties, updated.gridProperties);
             if (request.updateTable) table.range = request.updateTable.table.range;
             if (request.addDimensionGroup) sheet.rowGroups.push({ depth: 1, range: request.addDimensionGroup.range });
             if (request.deleteDimensionGroup) sheet.rowGroups = [];
