@@ -18,7 +18,7 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
-## [4.0.0-rc.5] - 2026-12-01
+## [4.0.0-rc.6] - 2026-12-01
 
 PR [#171](https://github.com/karthikcsq/google-tools-mcp/pull/171) by
 [@ElliotDrel](https://github.com/ElliotDrel), with Codex implementation and
@@ -31,12 +31,15 @@ independent review.
   installed but unconfigured clients from required client selections. Setup
   persists successful selections so doctor can detect a selected client that
   later disappears without treating optional clients as failures.
-- Google failures report HTTP status, category, and validated Google detail to callers
-  and troubleshoot. Gmail filter creation rejects multiple user labels before sending. Read-only transient retries use bounded backoff;
+- Google failures report HTTP status, category, and allowlisted Google detail to callers; troubleshoot retains fixed failure metadata. Gmail filter creation rejects multiple user labels before sending. Read-only transient retries use bounded backoff;
   uncertain mutations are not automatically replayed. Docs and Sheets helper
   wrappers and direct read handlers preserve quota causes. Closed transport
   errors are classified even without an HTTP response, and document-creation
   warnings omit caught text.
+
+## [4.0.0-rc.5] - 2026-12-01
+
+- Gmail filters support partial updates, read-only match previews, and applying label actions to existing mail. [@ElliotDrel](https://github.com/ElliotDrel), [#200](https://github.com/karthikcsq/google-tools-mcp/pull/200).
 
 ## [4.0.0-rc.4] - 2026-12-01
 
