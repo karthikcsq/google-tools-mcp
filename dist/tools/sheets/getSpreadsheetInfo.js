@@ -20,7 +20,7 @@ export function register(server) {
                 const baseline = await readSheetsStructureBaseline({ drive, sheets, spreadsheetId: args.spreadsheetId });
                 trackRead(args.spreadsheetId);
                 await mintSheetsReadHandle(args.spreadsheetId, baseline);
-                const sheetList = baseline.sheets || [];
+                const sheetList = baseline.observedStructure.sheets || [];
                 return JSON.stringify({
                     title: baseline.title,
                     id: args.spreadsheetId,
@@ -35,6 +35,8 @@ export function register(server) {
                             frozenRowCount: sheet.frozenRowCount,
                             frozenColumnCount: sheet.frozenColumnCount,
                             rowGroups: sheet.rowGroups,
+                            rowGroupCount: sheet.rowGroupCount,
+                            rowGroupsTruncated: sheet.rowGroupsTruncated,
                             charts: sheet.charts.map((chart) => ({ chartId: chart.chartId, position: chart.position, spec: chart.spec })),
                             tables: sheet.tables.map((table) => ({ tableId: table.tableId, name: table.name, range: table.range })),
                         };

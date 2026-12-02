@@ -46,14 +46,22 @@ export function register(server) {
                     });
                 });
                 const sheetUrl = `https://docs.google.com/spreadsheets/d/${args.spreadsheetId}/edit`;
-                const after = lease.active ? lease.observedSheets :
-                    (await sheets.spreadsheets.get({ spreadsheetId: args.spreadsheetId,
-                        fields: 'sheets(properties(sheetId),rowGroups(range))' })).data.sheets.map(s => ({
-                            sheetId: s.properties.sheetId, rowGroups: s.rowGroups ?? [],
-                        }));
-                const remaining = after?.find(s => s.sheetId === sheet.sheetId)?.rowGroups;
-                return remaining ? `${sheetUrl}\n${sheet.rowGroups.length - remaining.length} row group(s) cleared; ${remaining.length} remain.`
-                    : `${sheetUrl}\nUngrouping submitted; the resulting group count is unavailable.`;
+                let remaining = lease.observedSheets?.find(s => s.sheetId === sheet.sheetId)?.rowGroups;
+                if (!lease.active) {
+                    try {
+                        const { data } = await sheets.spreadsheets.get({ spreadsheetId: args.spreadsheetId,
+                            fields: 'sheets(properties(sheetId),rowGroups(range,depth))' });
+                        const observed = data.sheets.find(s => s.properties.sheetId === sheet.sheetId);
+                        if (observed) remaining = observed.rowGroups ?? [];
+                    } catch {
+                        // The batch succeeded even if its result cannot be observed.
+                    }
+                }
+                if (!remaining) return `${sheetUrl}\nUngrouping submitted; the resulting group count is unavailable.`;
+                const key = group => JSON.stringify([group.depth, group.range.startIndex ?? 0, group.range.endIndex ?? sheet.rowCount]);
+                const retained = new Set(remaining.map(key));
+                const changed = sheet.rowGroups.filter(group => !retained.has(key(group))).length;
+                return `${sheetUrl}\n${changed} original group range(s) changed; ${remaining.length} group(s) remain.`;
             }
             catch (error) {
                 await lease?.abort();

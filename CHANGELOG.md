@@ -20,7 +20,7 @@ into one release.
 
 ## [4.0.0-rc.8] - 2026-12-01
 
-- [@ElliotDrel](https://github.com/ElliotDrel) guarded Sheets table creation, range changes, freeze settings, titles and row groups. Deletions return observed structure and consume both handles. [PR #207](https://github.com/karthikcsq/google-tools-mcp/pull/207).
+- [@ElliotDrel](https://github.com/ElliotDrel) guarded Sheets table creation, range changes, freeze settings, titles and row groups. Table creation accepts whole rows and columns. Ungrouping reports changed ranges. Deletions return observed structure and consume both handles. [PR #207](https://github.com/karthikcsq/google-tools-mcp/pull/207).
 
 ## [4.0.0-rc.7] - 2026-12-01
 

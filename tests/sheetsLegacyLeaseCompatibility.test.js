@@ -63,6 +63,15 @@ beforeEach(() => {
 });
 
 describe('legacy Sheets lease metadata adapters', () => {
+    it('reports a successful direct ungroup when the subsequent observation fails', async () => {
+        const spreadsheetId = 'legacy-ungroup-readback';
+        trackRead(spreadsheetId, null);
+        fakeSheets.spreadsheets.get.mockResolvedValueOnce(spreadsheetMetadata()).mockRejectedValueOnce(new Error('unavailable'));
+        const tool = serverFor(registerUngroupAllRows).get('ungroupAllRows');
+        await expect(tool.execute({ spreadsheetId }, { log })).resolves.toContain('resulting group count is unavailable');
+        expect(fakeSheets.spreadsheets.batchUpdate).toHaveBeenCalledTimes(1);
+    });
+
     it('rejects direct resizing before a tracker read', async () => {
         await expect(serverFor(registerAutoResize).get('autoResizeColumns').execute({ spreadsheetId: 'unread-widths' }, { log })).rejects.toThrow(/read/i);
         expect(fakeSheets.spreadsheets.batchUpdate).not.toHaveBeenCalled();

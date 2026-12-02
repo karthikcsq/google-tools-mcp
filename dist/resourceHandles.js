@@ -194,7 +194,12 @@ export function rangeOnStructureSheet(input, sheet) {
 export function tableCreationRange(input, sheets) {
     const parsed = splitSheetAndA1(input.trim());
     const sheet = resolveStructureSheet(sheets, { sheetName: parsed.sheet === null ? undefined : parseSheetName(parsed.sheet) });
-    const bounds = parseA1Bounds(parsed.a1, Infinity);
+    let a1 = parsed.a1;
+    const columns = /^([A-Z]+)(?::([A-Z]+))?$/i.exec(a1);
+    const rows = /^(\d+)(?::(\d+))?$/.exec(a1);
+    if (columns) a1 = `${columns[1]}1:${columns[2] ?? columns[1]}${sheet.rowCount}`;
+    if (rows) a1 = `A${rows[1]}:${indexToColumn(sheet.columnCount - 1)}${rows[2] ?? rows[1]}`;
+    const bounds = parseA1Bounds(a1, Infinity);
     if (bounds.endRow > sheet.rowCount || bounds.endColumn > sheet.columnCount)
         throw publicError('The table range must fit within the observed sheet dimensions.');
     return { sheetId: sheet.sheetId, startRowIndex: bounds.startRow, endRowIndex: bounds.endRow,
@@ -538,7 +543,9 @@ export async function readSheetsStructureBaseline({ drive, sheets, spreadsheetId
             hidden: sheet.hidden,
             frozenRowCount: sheet.frozenRowCount,
             frozenColumnCount: sheet.frozenColumnCount,
-            rowGroups: sheet.rowGroups,
+            rowGroups: sheet.rowGroups.slice(0, 100),
+            rowGroupCount: sheet.rowGroups.length,
+            rowGroupsTruncated: sheet.rowGroups.length > 100,
             // `structure` above fingerprints the complete chart spec. Return the
             // same bounded object to the caller so a successor never grants
             // authority over a chart configuration that the caller did not see.

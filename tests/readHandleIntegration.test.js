@@ -748,6 +748,7 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
                                     columnCount: 12,
                                 },
                             },
+                            rowGroups: Array.from({ length: 101 }, (_, i) => ({ depth: 1, range: { startIndex: i, endIndex: i + 1 } })),
                             charts:
                                 index === 0
                                     ? [
@@ -775,6 +776,8 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
             expect(result.isError).toBeFalsy();
             const payload = JSON.parse(result.content[0].text);
             expect(payload.sheets).toHaveLength(8);
+            expect(payload.sheets[0].rowGroups).toHaveLength(100);
+            expect(payload.sheets[0]).toMatchObject({ rowGroupCount: 101, rowGroupsTruncated: true });
             expect(result.readHandle).toMatch(/^[A-Za-z0-9_-]{43}$/);
             expect(payload.sheets[0].charts[0]).toEqual({
                 chartId: 55,
@@ -786,16 +789,16 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
         }
     });
 
-    it.each(['deleteSheet', 'deleteColumns'])(
-        '%s requires complete fresh value authority as well as structure and consumes both handles',
-        async (tool) => {
+    it.each([['deleteSheet', true], ['deleteSheet', false], ['deleteColumns', true], ['deleteColumns', false]])(
+        '%s consumes both handles with read-back failure=%s',
+        async (tool, readbackFails) => {
             let cell = {
                 userEnteredValue: { formulaValue: '=1+1' },
                 effectiveValue: { numberValue: 2 },
                 formattedValue: '2',
             };
             const destructiveWrite = jest.fn(async () => {
-                if (tool === 'deleteSheet') fakeSheets.spreadsheets.get.mockRejectedValueOnce(new Error('read failed'));
+                if (readbackFails) fakeSheets.spreadsheets.get.mockRejectedValueOnce(new Error('read failed'));
                 else fakeSheets.spreadsheets.get.mockResolvedValueOnce({ data: { sheets: [{
                     properties: { sheetId: 0, title: 'Sheet1', gridProperties: { columnCount: 1, rowCount: 2 } },
                 }] } });
@@ -895,7 +898,7 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
                 });
                 expect(deleted.isError).toBeFalsy();
                 expect(deleted.readHandle).toBeUndefined();
-                if (tool === 'deleteSheet') expect(textOf(deleted)).toContain('remaining structure could not be observed');
+                if (readbackFails) expect(textOf(deleted)).toContain('remaining structure could not be observed');
                 else expect(deleted.structuredContent.observedResourceState.structure.sheets[0].columnCount).toBe(1);
                 expect(destructiveWrite).toHaveBeenCalledTimes(1);
                 expect(
@@ -988,11 +991,12 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
     });
 
     it.each([
-        ['createTable', { name: 'NewTable', range: 'Tab!A1:B2' }, { range: 'Other!A1:B2' }],
+        ['createTable', { name: 'NewTable', range: 'Tab!A:C' }, { range: 'Other!A1:B2' }],
         ['renameSheet', { sheetId: 1, newName: 'Renamed' }, { sheetId: 9 }],
         ['freezeRowsAndColumns', { frozenRows: 2 }, { sheetName: 'Missing' }],
         ['groupRows', { groups: [{ startRowIndex: 1, endRowIndex: 2 }] }, { sheetName: 'Missing' }],
         ['ungroupAllRows', {}, { sheetName: 'Missing' }],
+        ['ungroupAllRows', { totalRows: 5 }, { sheetName: 'Missing' }],
         ['updateTableRange', { tableIdentifier: 'Table1', range: 'Tab!A1:B7' }, { range: 'Other!A1:B7' }],
     ])('%s validates its target and returns observed post-write structure', async (name, args, wrong) => {
         const properties = { sheetId: 1, title: 'Tab', gridProperties: { rowCount: 600, columnCount: 4 } };
@@ -1004,13 +1008,14 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
             if (updated?.title) properties.title = updated.title;
             if (updated?.gridProperties) Object.assign(properties.gridProperties, updated.gridProperties);
             if (request.addTable) {
+                expect(request.addTable.table.range).toEqual({ sheetId: 1, startRowIndex: 0, endRowIndex: 600, startColumnIndex: 0, endColumnIndex: 3 });
                 const created = { ...request.addTable.table, tableId: '2' };
                 sheet.tables.push(created);
                 return { data: { replies: [{ addTable: { table: created } }] } };
             }
             if (request.updateTable) table.range = request.updateTable.table.range;
             if (request.addDimensionGroup) sheet.rowGroups.push({ depth: 1, range: request.addDimensionGroup.range });
-            if (request.deleteDimensionGroup) sheet.rowGroups = [];
+            if (request.deleteDimensionGroup) sheet.rowGroups = args.totalRows ? [{ ...group, range: { ...group.range, startIndex: 5, endIndex: 550 } }, sheet.rowGroups[1]] : [];
             return { data: {} };
         });
         fakeSheets = { spreadsheets: { get: async () => ({ data: { sheets: [sheet] } }), batchUpdate } };
@@ -1032,9 +1037,10 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
             expect(batchUpdate).not.toHaveBeenCalled();
             if (name === 'updateTableRange') expect((await mutate(fresh.readHandle, { range: 'Tab!A1' })).isError).toBe(true);
             const result = await mutate(fresh.readHandle);
-            if (name === 'ungroupAllRows') {
+            if (name === 'ungroupAllRows' && args.totalRows) expect(textOf(result)).toContain('1 original group range(s) changed; 2 group(s) remain');
+            else if (name === 'ungroupAllRows') {
                 expect(batchUpdate.mock.calls[0][0].requestBody.requests.map(r => r.deleteDimensionGroup.range.startIndex)).toEqual([501, 0]);
-                expect(textOf(result)).toContain('2 row group(s) cleared');
+                expect(textOf(result)).toContain('2 original group range(s) changed');
             }
             expect(result.isError).toBeFalsy();
             expect(batchUpdate).toHaveBeenCalledTimes(1);
