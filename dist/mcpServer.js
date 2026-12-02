@@ -14,7 +14,8 @@ import { createHttpRequestContext, createStdioConnectionContext, fingerprintCred
 import { applyResultAnnotations, runWithResultAnnotations, shutdownReadHandleRuntime } from './handleRuntime.js';
 import { randomBytes } from 'node:crypto';
 
-export const MCP_PROTOCOL_VERSION = '2026-07-28';
+import { MCP_PROTOCOL_VERSION } from './protocolVersion.js';
+export { MCP_PROTOCOL_VERSION };
 export const MCP_INSTRUCTIONS = 'Google Workspace tools for Drive, Docs, Sheets, Gmail, Calendar, Forms, Slides, Tasks, and Maps.';
 const require = createRequire(import.meta.url);
 const DEFAULT_SERVER_INFO = Object.freeze({ name: 'google-tools-mcp', version: require('../package.json').version });

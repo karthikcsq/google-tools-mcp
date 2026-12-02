@@ -3,6 +3,7 @@
 import * as p from '@clack/prompts';
 import chalk from 'chalk';
 import * as fs from 'fs/promises';
+import { MCP_PROTOCOL_VERSION } from './protocolVersion.js';
 import * as path from 'path';
 import * as os from 'os';
 import { exec, execSync } from 'child_process';
@@ -559,7 +560,7 @@ export async function runFirstInstallSetup() {
             '',
             chalk.dim('Codex:'),
             chalk.cyan(transport.transport === 'stdio'
-                ? `  codex mcp add google --env CODEX_MCP_PROTOCOL_VERSION=2026-07-28 -- ${launch.shellDisplay}`
+                ? `  codex mcp add google --env CODEX_MCP_PROTOCOL_VERSION=${MCP_PROTOCOL_VERSION} -- ${launch.shellDisplay}`
                 : `  codex mcp add google --url ${transport.url} --bearer-token-env-var GOOGLE_MCP_HTTP_TOKEN`),
             '',
             chalk.dim('Claude Code:'),
@@ -578,7 +579,7 @@ export async function runFirstInstallSetup() {
     // setup will keep starting while its /sse and session routes now 404.
     p.log.message([
         chalk.dim('Upgrading and using GOOGLE_MCP_TRANSPORT=http?'),
-        chalk.dim('  HTTP is now stateless (MCP 2026-07-28). Removed: /sse, /messages,'),
+        chalk.dim('  HTTP is now stateless (MCP ' + MCP_PROTOCOL_VERSION + '). Removed: /sse, /messages,'),
         chalk.dim('  /ping, DELETE session termination, and the Mcp-Session-Id header.'),
         chalk.dim(`  Point clients at the plain POST endpoint; see ${HTTP_OPERATIONS_DOC_URL}.`),
         chalk.dim(`  Configured transport: ${transport.transport}.`),
@@ -664,11 +665,16 @@ export async function mergeCredentialEnv(envPath, values, { readFile = fs.readFi
         const match = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=/);
         if (!match || !(match[1] in values)) return line;
         replaced.add(match[1]);
+        if (values[match[1]] === null) return '';
         return `${match[1]}=${values[match[1]]}\n`;
     });
-    const missing = Object.entries(values).filter(([key]) => !replaced.has(key));
+    const missing = Object.entries(values).filter(([key, value]) => value !== null && !replaced.has(key));
     if (missing.length && output.length && !output.at(-1).endsWith('\n')) output.push('\n');
     for (const [key, value] of missing) output.push(`${key}=${value}\n`);
+    if (existing && existing === output.join('')) {
+        await fs.chmod(envPath, 0o600);
+        return false;
+    }
     const dir = path.dirname(envPath);
     await mkdir(dir, { recursive: true, mode: 0o700 });
     await fs.chmod(dir, 0o700);
@@ -679,6 +685,7 @@ export async function mergeCredentialEnv(envPath, values, { readFile = fs.readFi
         await rename(temporary, envPath);
         await fs.chmod(envPath, 0o600);
     } finally { await unlink(temporary).catch(() => {}); }
+    return true;
 }
 
 // Both directions are written, and stdio is written explicitly rather than
@@ -733,7 +740,7 @@ export async function configureTransport(launch, {
     env.GOOGLE_MCP_TRANSPORT = 'http';
     return Object.freeze({ transport: 'http', url: service.state.url || config.url, token: tokenInfo.token,
         noAuth: config.noAuth, tokenPath: tokenInfo.path || null,
-        tokenSource: tokenInfo.source, serviceStatus: service.status });
+        tokenSource: tokenInfo.source, servicePid: service.state.pid, serviceStatus: service.status });
 }
 
 export async function registerClients(launch, transport = { transport: 'stdio' }, {
@@ -801,7 +808,7 @@ export async function registerClients(launch, transport = { transport: 'stdio' }
     return { detected };
 }
 
-async function existingLaunchTarget() {
+export async function existingLaunchTarget() {
     if (!hasCli('npm')) return null;
     try {
         const root = (await runCommand('npm root -g')).trim();

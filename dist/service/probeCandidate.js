@@ -5,7 +5,8 @@ import { spawn } from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
-export const CANDIDATE_PROTOCOL_VERSION = '2026-07-28';
+import { MCP_PROTOCOL_VERSION as CANDIDATE_PROTOCOL_VERSION } from '../protocolVersion.js';
+export { CANDIDATE_PROTOCOL_VERSION };
 export const MAX_CANDIDATE_STDOUT_BYTES = 4 * 1024 * 1024;
 
 const INHERITED_HTTP_SETTINGS = [

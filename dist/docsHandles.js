@@ -13,6 +13,7 @@
 //     the 2026-07-28 migration removes.
 //
 // See docs/plans/mcp-2026-07-28-migration.md §2 and §3.
+import { MCP_PROTOCOL_VERSION } from './protocolVersion.js';
 import { z } from 'zod';
 import { publicError } from './errors.js';
 import { ReadHandleError } from './readHandles.js';
@@ -62,7 +63,7 @@ export const ReadHandleParameter = z
     .string()
     .optional()
     .describe('Capability returned by a previous readDocument call for this document (and tab). ' +
-        'Required over HTTP on the 2026-07-28 runtime: it authorizes the write and pins it to the ' +
+        'Required over HTTP on the ' + MCP_PROTOCOL_VERSION + ' runtime: it authorizes the write and pins it to the ' +
         'revision that read saw. Omit it on stdio to use that connection\'s most recent read.');
 
 /** Per-document/tab implicit slot, so two stdio reads never clobber each other. */

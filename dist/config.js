@@ -98,6 +98,7 @@ function warn(message) {
 // user config directory or the real process environment, never from cwd or
 // package-root config files.
 const RESTRICTED_CONFIG_KEYS = new Set([
+    'GOOGLE_MCP_CONTACTS',
     'GOOGLE_MCP_TRANSPORT',
     'GOOGLE_MCP_HTTP_NO_AUTH',
     'GOOGLE_MCP_HTTP_HOST',

@@ -6,6 +6,8 @@ The main README is the user-facing guide: install, configure, tool reference, tr
 
 ## Index
 
+- [Agent setup](agent-setup.md) covers unattended installation, consent, and verification.
+
 - [Production OAuth setup](production-oauth.md) — publish a personal OAuth app, choose homepage and privacy-policy URLs, and distinguish production publishing from Google verification.
 - [Privacy policy](../PRIVACY.md) — basic Google data access, storage, sharing, revocation and deletion information for self-hosted deployments.
 - [Contributing](../CONTRIBUTING.md) — the rules a change has to follow that no single file states: the read-before-write guard and which surfaces it covers, seeding read state after create/copy ("trustworthy or not at all"), working-copy lifecycle, the error boundary, reading the `Test Suites:` line, the inventory snapshot, and the one-entry-per-PR changelog and version bump.

@@ -156,6 +156,18 @@ describe('official SDK v2 facade', () => {
         } finally { await handler.close(); }
     });
 
+    it('lists the supported revision for an unsupported modern envelope', async () => {
+        const handler = createV2HttpHandler(await factoryWith(), { auth: { token: TOKEN } });
+        try {
+            const request = modern('tools/list');
+            const body = await request.json();
+            body.params._meta['io.modelcontextprotocol/protocolVersion'] = '2099-01-01';
+            request.headers.set('mcp-protocol-version', '2099-01-01');
+            const response = await handler.fetch(new Request(request.url, { method: 'POST', headers: request.headers, body: JSON.stringify(body) }));
+            expect((await response.json()).error).toMatchObject({ code: -32022, data: { supported: [MCP_PROTOCOL_VERSION] } });
+        } finally { await handler.close(); }
+    });
+
     it('answers server/discover well-formed and inside a strict time bound (Claude Code stalls 30s on a slow/malformed reply)', async () => {
         const factory = await factoryWith({ name: 'noop', description: 'n', parameters: z.object({}), execute: async () => 'ok' });
         const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });

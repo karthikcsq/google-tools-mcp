@@ -8,7 +8,13 @@ The **easiest way** to connect your AI agent to Google Workspace.
 npx -y google-tools-mcp setup
 ```
 
+## Protocol support
+
+The supported MCP revision is `2026-07-28`. Older handshakes may work through the SDK compatibility path. Upgrade older clients for supported operation. Setup registers Codex automatically. See the [agent setup runbook](docs/agent-setup.md).
+
 ## Contents
+
+- [Protocol support](#protocol-support)
 
 - [Quick Start](#quick-start)
 - [Production OAuth setup](docs/production-oauth.md)
@@ -556,12 +562,7 @@ registration and start-at-login examples.
 ### Breaking change in 3.0.0: HTTP is stateless
 
 The server speaks MCP **2026-07-28** on the official MCP TypeScript SDK v2. The
-whole HTTP session lifecycle is gone. **stdio is unaffected** — if you don't set
-`GOOGLE_MCP_TRANSPORT`, nothing in your config needs to change, with one
-exception. A **Codex** stdio registration needs
-`CODEX_MCP_PROTOCOL_VERSION=2026-07-28` in its `env` block, because Codex pins
-stdio servers to the legacy lifecycle unless told otherwise. See
-[the Codex section](docs/http-mode.md#codex).
+whole HTTP session lifecycle is gone. Run setup to update a Codex stdio registration automatically.
 
 Removed, all returning `404` after the auth check:
 
@@ -601,9 +602,7 @@ expiry, also available as `structuredContent.readHandle` and
 `structuredContent.readHandleExpiresAt`. Pass the latest handle to the next
 write. After a server restart, read the resource again to obtain a fresh handle. For JSON payloads, parse `content[0].text` or use `structuredContent`. Joining all text blocks also includes the trailing JSON handle block.
 
-Full reference, including exact Claude Code and Codex reconfiguration steps (and
-the `CODEX_MCP_PROTOCOL_VERSION=2026-07-28` env entry Codex needs):
-**[docs/http-mode.md](docs/http-mode.md)**.
+See [shared HTTP mode](docs/http-mode.md) for client registration and lifecycle commands.
 
 ### Security
 

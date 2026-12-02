@@ -8,6 +8,7 @@
 //   google-tools-mcp auth     Run the interactive OAuth flow
 //   google-tools-mcp setup    Guided setup: enable APIs, create credentials, authenticate
 //   google-tools-mcp doctor   Inspect setup without changing files or tokens
+import { MCP_PROTOCOL_VERSION } from './protocolVersion.js';
 import { SERVICE_SCOPES } from './authScopes.js';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -27,6 +28,7 @@ const HELP_TEXT = [
     '  auth start [--service SERVICE]  Print a remote authorization URL and flow ID as JSON',
     '  auth complete FLOW_ID [--file PATH]  Read the redirect URL from a private file or piped stdin',
     '  setup [--reauth | --remove-client=codex|claude] Configure credentials and MCP clients',
+    '  setup --non-interactive --oauth-client PATH --client codex|claude --transport stdio|http [--profile NAME] [--service contacts] [--port PORT] [--json] (or --client-id ID --client-secret SECRET)',
     '  update           Update this installation and show restart instructions',
     '  doctor [--json]  Inspect credentials, clients, and shared HTTP health',
     '  serve            Run the managed shared HTTP service in the foreground',
@@ -66,6 +68,29 @@ if (subcommand === '--help' || subcommand === '-h' || subcommand === 'help') {
 }
 if (subcommand && !KNOWN_COMMANDS.has(subcommand)) {
     exitUnknown(subcommand);
+}
+const setupArgs = process.argv.slice(3);
+const unattendedSetup = subcommand === 'setup' && !setupArgs.some(arg => arg === '--reauth' || arg.startsWith('--remove-client=')) &&
+    (!process.stdin.isTTY || setupArgs.length > 0 || process.env.GOOGLE_MCP_NON_INTERACTIVE === '1');
+if (unattendedSetup) {
+    try {
+        const { parseSetupOptions, configure } = await import('./unattendedSetup.js');
+        const options = parseSetupOptions(setupArgs);
+        if (options.profile) process.env.GOOGLE_MCP_PROFILE = options.profile;
+        const result = await configure(options);
+        console.log(options.json ? JSON.stringify(result) : result.summary);
+        process.exitCode = 0;
+    } catch (error) {
+        const { redactDiagnostic } = await import('./errors.js');
+        const detail = { ok: false, error: redactDiagnostic(error.message), ...(error.input && { input: error.input }), ...(error.changes && { changes: error.changes }) };
+        console.error(JSON.stringify(detail));
+        process.exitCode = 1;
+    }
+    process.exit(process.exitCode);
+}
+if (subcommand === 'setup' && setupArgs.includes('--reauth') && !process.stdin.isTTY) {
+    console.error(JSON.stringify({ ok: false, error: 'Use auth start and auth complete for non-interactive consent.' }));
+    process.exit(1);
 }
 const allowedOptions = EARLY_OPTION_SETS[subcommand];
 if (allowedOptions) {
@@ -453,7 +478,7 @@ try {
         // "Bearer [REDACTED] required".
         logger.info("Auth:", `${httpConfig.noAuth ? 'DISABLED (GOOGLE_MCP_HTTP_NO_AUTH) — do not use on a shared machine' : `bearer-token required (${httpTokenInfo.source})`}; bound to ${httpConfig.host}.`);
         logger.info('Shared mode: point every client at this URL instead of spawning one stdio server per client.');
-        logger.info("index diagnostic:", 'HTTP is stateless (MCP 2026-07-28): no Mcp-Session-Id, no /sse, and read state is never carried ' +
+        logger.info("index diagnostic:", 'HTTP is stateless (MCP ' + MCP_PROTOCOL_VERSION + '): no Mcp-Session-Id, no /sse, and read state is never carried ' +
             'between requests. Docs edits over HTTP need the readHandle returned by readDocument; guarded Sheets and ' +
             'Drive edits are stdio-only in this release.');
         logger.info("index diagnostic:", 'One process serves one configured Google profile and one effective service principal. ' +
