@@ -23,7 +23,9 @@ const HELP_TEXT = [
     'Usage: google-tools-mcp [command]',
     '',
     '  (no command)     Start the stdio MCP server',
-    '  auth [--service SERVICE]  Run Google OAuth authorization for all or one service',
+    '  auth [--service SERVICE]  Authorize docs, drive, sheets, script, gmail, gmail-delete (permanent deletion), calendar, forms, slides, tasks, or serviceusage',
+    '  auth start [--service SERVICE]  Print a remote authorization URL and flow ID as JSON',
+    '  auth complete FLOW_ID [--file PATH]  Read the redirect URL from a private file or piped stdin',
     '  setup [--reauth | --remove-client=codex|claude] Configure credentials and MCP clients',
     '  doctor [--json]  Inspect credentials, clients, and shared HTTP health',
     '  serve            Run the managed shared HTTP service in the foreground',
@@ -255,8 +257,47 @@ if (process.argv[2] === 'auth') {
     const { runAuthFlow } = await import('./auth.js');
     try {
         const { parseAuthService } = await import('./authScopes.js');
-        await runAuthFlow(parseAuthService(process.argv.slice(3)));
-        logger.info('Authorization complete. You can now start the MCP server.');
+        const args = process.argv.slice(3);
+        if (args[0] === 'start') {
+            const { startRemoteAuth } = await import('./auth.js');
+            const flow = await startRemoteAuth(parseAuthService(args.slice(1)));
+            await new Promise((resolve, reject) => process.stdout.write(JSON.stringify(flow) + '\n',
+                error => error ? reject(error) : resolve()));
+        } else if (args[0] === 'complete') {
+            const { completeRemoteAuth } = await import('./auth.js');
+            if (!/^[a-f0-9]{48}$/.test(args[1]) || !(args.length === 2 || (args.length === 4 && args[2] === '--file'))) {
+                throw new Error('Usage: auth complete FLOW_ID [--file PATH]. Supply the redirect through stdin or a private file.');
+            }
+            let callback;
+            if (args.length === 4) {
+                const { open } = await import('node:fs/promises');
+                const handle = await open(args[3], 'r').catch(() => { throw new Error('Cannot open callback file.'); });
+                try {
+                    const stat = await handle.stat();
+                    if (!stat.isFile() || (process.platform !== 'win32' && (stat.mode & 0o077))) {
+                        throw new Error('Use a private callback file (mode 0600).');
+                    }
+                    callback = await handle.readFile('utf8');
+                } finally { await handle.close(); }
+            } else {
+                if (process.stdin.isTTY) throw new Error('Pipe the redirect URL on stdin or use --file PATH.');
+                const timer = setTimeout(() => process.stdin.destroy(new Error('Redirect input timed out.')), 30_000);
+                const chunks = [];
+                let bytes = 0;
+                try {
+                    for await (const chunk of process.stdin) {
+                        bytes += chunk.length;
+                        if (bytes > 8192) throw new Error('Redirect input exceeds 8192 bytes.');
+                        chunks.push(chunk);
+                    }
+                    callback = Buffer.concat(chunks).toString('utf8');
+                } finally { clearTimeout(timer); }
+            }
+            await completeRemoteAuth(args[1], callback);
+        } else {
+            await runAuthFlow(parseAuthService(args));
+            logger.info('Authorization complete. You can now start the MCP server.');
+        }
         process.exit(0);
     } catch (error) {
         logger.error('Authorization failed:', error.message || error);

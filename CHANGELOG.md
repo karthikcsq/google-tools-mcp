@@ -18,7 +18,7 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
-## [4.0.0-rc.10] - 2026-12-01
+## [4.0.0-rc.11] - 2026-12-01
 
 PR [#171](https://github.com/karthikcsq/google-tools-mcp/pull/171) by
 [@ElliotDrel](https://github.com/ElliotDrel), with Codex implementation and
@@ -37,6 +37,10 @@ independent review.
   errors are classified even without an HTTP response, and document-creation
   warnings omit caught text. Caller errors retain server-authored recovery instructions,
   and plain logs retain static labels and fixed tool-failure metadata.
+
+## [4.0.0-rc.10] - 2026-12-01
+
+- Add split OAuth consent for remote hosts with atomic single-use PKCE records, expired-flow cleanup and bounded private redirect input (#181).
 
 ## [4.0.0-rc.9] - 2026-12-01
 
