@@ -20,11 +20,11 @@ Both transports are served by one runtime: the official MCP SDK v2 facade in `di
 
 ## Tool registration
 
-`dist/tools/index.js` owns this. Tools are grouped into **12 categories**, each with an `async loader(server)` that dynamically imports its modules:
+`dist/tools/index.js` owns this. Tools are grouped into **13 categories**, each with an `async loader(server)` that dynamically imports its modules:
 
 ```
 files          documents      spreadsheets   email
-email_threads  email_labels   email_settings calendar
+email_threads  email_labels   email_settings calendar contacts
 forms          slides         tasks          maps
 ```
 
@@ -87,7 +87,7 @@ Auth is deferred. The server starts and completes its MCP handshake without touc
 
 ## Dependencies
 
-`@modelcontextprotocol/server` and `@modelcontextprotocol/node` (both pinned exactly at `2.0.0`; the MCP SDK v2 the facade wraps), `hono`, the per-API `@googleapis/*` packages (`docs`, `drive`, `sheets`, `script`, `gmail`, `calendar`, `forms`, `slides`, `tasks`, `serviceusage`), `google-auth-library`, `zod` for schemas, `@clack/prompts` + `chalk` for the wizard, and `markdown-it` / `diff` / `mammoth` / `pdf-parse` for document conversion.
+`@modelcontextprotocol/server` and `@modelcontextprotocol/node` (both pinned exactly at `2.0.0`; the MCP SDK v2 the facade wraps), `hono`, the per-API `@googleapis/*` packages (`docs`, `drive`, `sheets`, `script`, `gmail`, `calendar`, `people`, `forms`, `slides`, `tasks`, `serviceusage`), `google-auth-library`, `zod` for schemas, `@clack/prompts` + `chalk` for the wizard, and `markdown-it` / `diff` / `mammoth` / `pdf-parse` for document conversion.
 
 Top-level imports dominate startup cost. The umbrella `googleapis` package used to be about 80% of it and was replaced by the per-API packages in #71. Before adding anything at the top level, read [startup-performance.md](startup-performance.md).
 

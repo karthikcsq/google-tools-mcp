@@ -4,7 +4,7 @@ Updated: October 6, 2026
 
 ## Access and use
 
-Google Tools MCP accesses Google data only with your authorization. Depending on the permissions granted, this includes files, documents, spreadsheets, presentations, forms, email, calendars and tasks. It uses this data to perform the operations you request through your MCP client.
+Google Tools MCP accesses Google data only with your authorization. Depending on the permissions granted, this includes files, documents, spreadsheets, presentations, forms, email, calendars, tasks, and contacts (read-only, optional). It uses this data to perform the operations you request through your MCP client.
 
 ## Storage and sharing
 
