@@ -18,9 +18,15 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
+## [4.0.0-rc.8] - 2026-12-01
+
+- [@ElliotDrel](https://github.com/ElliotDrel) guarded Sheets table creation, range changes, freeze settings, titles and row groups. Deletions return observed structure and consume both handles. [PR #207](https://github.com/karthikcsq/google-tools-mcp/pull/207).
+
 ## [4.0.0-rc.7] - 2026-12-01
 
-- [@ElliotDrel](https://github.com/ElliotDrel) added read-before-write guards for tab renames, freeze settings, row groups, and table ranges. [PR #207](https://github.com/karthikcsq/google-tools-mcp/pull/207).
+### Fixed
+
+- Tool calls report missing authorization immediately. Partial OAuth grants survive refresh and upgrades, and `auth --service` requests incremental consent.
 
 ## [4.0.0-rc.6] - 2026-12-01
 

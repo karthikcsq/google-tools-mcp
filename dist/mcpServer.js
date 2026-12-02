@@ -1,3 +1,4 @@
+import { getMissingScope } from './authScopes.js';
 // Official MCP SDK v2 facade.  This file deliberately owns only the transport
 // boundary: tool modules continue to use their established addTool shape.
 import http from 'node:http';
@@ -58,6 +59,8 @@ function normalizeResult(result) {
 }
 
 function toolFailure(error, toolName, logger) {
+    const scope = getMissingScope(error);
+    if (scope) return { isError: true, structuredContent: scope, content: [{ type: 'text', text: getPublicErrorMessage(error) }] };
     const publicMessage = getPublicErrorMessage(error);
     if (publicMessage !== undefined) {
         return { content: [{ type: 'text', text: String(redactDiagnostic(publicMessage)) }], isError: true };

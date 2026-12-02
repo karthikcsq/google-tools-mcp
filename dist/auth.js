@@ -15,6 +15,9 @@ import { logger } from './logger.js';
 import { getConfigDir, loadConfigFiles } from './config.js';
 import { openBrowser as openBrowserSafely } from './shellSafe.js';
 
+import { SCOPES, SERVICE_SCOPES, requestedScopes } from './authScopes.js';
+import { publicError } from './errors.js';
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const projectRootDir = path.resolve(__dirname, '..');
@@ -27,36 +30,6 @@ const CREDENTIALS_PATH = path.join(projectRootDir, 'credentials.json');
 function getTokenPath() {
     return path.join(getConfigDir(), 'token.json');
 }
-
-// ---------------------------------------------------------------------------
-// Scopes (GDrive + Gmail combined)
-// ---------------------------------------------------------------------------
-const SCOPES = [
-    // GDrive / Docs / Sheets
-    'https://www.googleapis.com/auth/documents',
-    'https://www.googleapis.com/auth/drive',
-    'https://www.googleapis.com/auth/spreadsheets',
-    'https://www.googleapis.com/auth/script.external_request',
-    // Gmail
-    'https://www.googleapis.com/auth/gmail.modify',
-    'https://www.googleapis.com/auth/gmail.compose',
-    'https://www.googleapis.com/auth/gmail.send',
-    'https://www.googleapis.com/auth/gmail.settings.basic',
-    'https://www.googleapis.com/auth/gmail.settings.sharing',
-    // Calendar
-    'https://www.googleapis.com/auth/calendar',
-    // Forms
-    'https://www.googleapis.com/auth/forms.body',
-    'https://www.googleapis.com/auth/forms.body.readonly',
-    'https://www.googleapis.com/auth/forms.responses.readonly',
-    // Slides
-    'https://www.googleapis.com/auth/presentations',
-    // Tasks
-    'https://www.googleapis.com/auth/tasks',
-    // Service Usage — lets the setup wizard programmatically enable the APIs above
-    // in the user's own project (Service Usage API itself is enabled by default).
-    'https://www.googleapis.com/auth/service.management',
-];
 
 // ---------------------------------------------------------------------------
 // Client secrets resolution
@@ -134,44 +107,28 @@ async function authorizeWithServiceAccount() {
 // Token persistence
 // ---------------------------------------------------------------------------
 async function loadSavedCredentialsIfExist() {
+    let credentials;
     try {
-        const tokenPath = getTokenPath();
-        const content = await fs.readFile(tokenPath, 'utf8');
-        const credentials = JSON.parse(content);
-
-        // Check that the saved token covers all current SCOPES.
-        // Tokens without a scopes field (pre-upgrade) or with missing scopes
-        // are stale — delete and force re-auth via browser automatically.
-        if (!Array.isArray(credentials.scopes)) {
-            logger.info('Saved token has no scopes record (pre-upgrade token). Re-authentication required for new scopes.');
-            try { await fs.unlink(tokenPath); } catch {}
-            return null;
-        }
-        const saved = new Set(credentials.scopes);
-        const missing = SCOPES.filter(s => !saved.has(s));
-        if (missing.length > 0) {
-            logger.info(`Saved token is missing scope(s): ${missing.join(', ')}. Re-authentication required.`);
-            try { await fs.unlink(tokenPath); } catch {}
-            return null;
-        }
-
-        const { client_secret, client_id } = await loadClientSecrets();
-        const client = new OAuth2Client(client_id, client_secret);
-        client.setCredentials(credentials);
-        return client;
-    } catch {
-        return null;
+        credentials = JSON.parse(await fs.readFile(getTokenPath(), 'utf8'));
+    } catch (error) {
+        if (error.code === 'ENOENT' || error instanceof SyntaxError) return null;
+        throw error;
     }
+    if (!credentials?.refresh_token) return null;
+    const { client_secret, client_id } = await loadClientSecrets();
+    const client = new OAuth2Client(client_id, client_secret);
+    client.setCredentials(credentials);
+    return client;
 }
 
 async function saveCredentials(client) {
     const { client_secret, client_id } = await loadClientSecrets();
     const tokenPath = await persistTokenCredentials({ clientId: client_id, clientSecret: client_secret,
-        refreshToken: client.credentials.refresh_token });
+        scopes: client.credentials.scopes, refreshToken: client.credentials.refresh_token });
     logger.info('Token stored to', tokenPath);
 }
 
-export async function persistTokenCredentials({ clientId, clientSecret, refreshToken, scopes = SCOPES }, {
+export async function persistTokenCredentials({ clientId, clientSecret, refreshToken, scopes }, {
     configDir = getConfigDir(), mkdir = fs.mkdir, chmod = fs.chmod, open = fs.open,
     rename = fs.rename, unlink = fs.unlink,
 } = {}) {
@@ -234,7 +191,7 @@ function stateMatches(expected, received) {
     return a.length === b.length && timingSafeEqual(a, b);
 }
 
-async function authenticate() {
+async function authenticate(requestedScopes, service) {
     const { client_secret, client_id } = await loadClientSecrets();
     const server = http.createServer();
     const requestedPort = getOAuthCallbackPort();
@@ -275,7 +232,8 @@ async function authenticate() {
     const pkce = createPkcePair();
     const authorizeUrl = oAuth2Client.generateAuthUrl({
         access_type: 'offline',
-        scope: SCOPES.join(' '),
+        scope: requestedScopes.join(' '),
+        include_granted_scopes: true,
         // The redirect lands on a loopback server that, without this, accepts
         // whatever arrives carrying a `code`. Any page the user visits during
         // the five-minute window can point the browser at
@@ -358,7 +316,7 @@ async function authenticate() {
         });
     });
     const { tokens } = await oAuth2Client.getToken({ code, codeVerifier: pkce.verifier });
-    oAuth2Client.setCredentials(tokens);
+    oAuth2Client.setCredentials({ ...tokens, scopes: tokens.scope?.trim().split(/\s+/).filter(Boolean) });
     if (!tokens.refresh_token) {
         // Nothing durable was saved: the next process still has no token.json
         // and will have to run this whole interactive browser flow again.
@@ -373,7 +331,14 @@ async function authenticate() {
             'https://myaccount.google.com/permissions and run `google-tools-mcp auth` again.');
     }
     await saveCredentials(oAuth2Client);
-    logger.info('Authentication successful!');
+    const granted = oAuth2Client.credentials.scopes ?? [];
+    const missing = requestedScopes.filter(scope => !granted.includes(scope));
+    if (missing.length) {
+        const services = Object.keys(SERVICE_SCOPES).filter(key => SERVICE_SCOPES[key].some(scope => missing.includes(scope)));
+        const message = 'Consent omitted requested permissions for ' + services.join(', ') + '.';
+        if (service) throw new Error(message);
+        logger.warn(message);
+    } else logger.info('Authentication successful!');
     return oAuth2Client;
 }
 
@@ -393,9 +358,19 @@ export async function authorize() {
         // Proactively refresh to verify the token is still valid
         try {
             logger.info('Refreshing access token...');
+            const saved = client.credentials;
             const { credentials } = await client.refreshAccessToken();
-            client.setCredentials(credentials);
-            if (credentials.refresh_token) {
+            const scopes = credentials.scope?.trim().split(/\s+/).filter(Boolean) ?? saved.scopes;
+            client.reloadGrant = async () => {
+                const updated = await loadSavedCredentialsIfExist();
+                if (!updated) return false;
+                client.setCredentials(updated.credentials);
+                client.grantedScopes = updated.credentials.scopes;
+                return true;
+            };
+            client.grantedScopes = scopes;
+            client.setCredentials({ ...credentials, refresh_token: credentials.refresh_token || saved.refresh_token, scopes });
+            if (client.credentials.refresh_token !== saved.refresh_token || JSON.stringify(scopes && [...new Set(scopes)].sort()) !== JSON.stringify(saved.scopes && [...new Set(saved.scopes)].sort())) {
                 await saveCredentials(client);
             }
             const expiryDate = credentials.expiry_date
@@ -407,18 +382,24 @@ export async function authorize() {
             const isInvalidGrant = err.message?.includes('invalid_grant') ||
                 err.response?.data?.error === 'invalid_grant';
             if (isInvalidGrant) {
-                logger.warn('Saved refresh token is invalid/revoked. Starting re-authentication...');
-                try { await fs.unlink(getTokenPath()); } catch {}
-                return authenticate();
+                throw publicError('The saved Google refresh token has expired or been revoked. Run npx google-tools-mcp auth in a terminal.');
             }
             logger.error('Token refresh failed:', err.message || err);
             throw err;
         }
     }
-    logger.info('No saved token found. Starting interactive authentication flow...');
-    return authenticate();
+    throw publicError('No usable Google refresh token. Run npx google-tools-mcp auth in a terminal.');
 }
 
-export async function runAuthFlow() {
-    return await authenticate();
+export async function runAuthFlow(service) {
+    if (service !== undefined && !Object.hasOwn(SERVICE_SCOPES, service)) {
+        throw new Error('Choose a service: ' + Object.keys(SERVICE_SCOPES).join(', '));
+    }
+    if (service === undefined) return authenticate(SCOPES);
+    const saved = await loadSavedCredentialsIfExist();
+    const granted = saved?.credentials.scopes ?? [];
+    const requested = requestedScopes(service);
+    const missing = requested.filter(scope => !granted.includes(scope));
+    // A fully granted service may still need a new token after revocation.
+    return authenticate(missing.length ? missing : requested, service);
 }
