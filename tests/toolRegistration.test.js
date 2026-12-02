@@ -334,14 +334,125 @@ describe('Total tool count', () => {
         } finally { loader.mockRestore(); }
     });
 
-    it('registerAllTools (real production path) registers exactly 236 tools with legacy aliases explicitly enabled', async () => {
+    async function toolsWithAliases() {
         process.env.GOOGLE_MCP_ENABLE_LEGACY_ALIASES = 'true';
         const server = createMockServer();
         const { registerAllTools } = await import('../dist/tools/index.js');
         await registerAllTools(server);
-        expect(server.getTools().size).toBe(236);
+        return server.getTools();
+    }
+
+    it('classifies reads and consequential writes across all 236 registrations', async () => {
+        const tools = await toolsWithAliases();
+        expect(tools.size).toBe(236);
+        const { RETRY_SAFE_READ_TOOL_NAMES } = await import('../dist/tools/index.js');
+        const { PURE_RENAMES } = await import('../dist/tools/legacyAliases.js');
+        const otherReads = new Set([
+            'help', 'troubleshoot', 'listContacts', 'searchContacts', 'getContact',
+            'get_auto_forwarding', 'get_imap', 'get_language', 'get_pop', 'get_vacation',
+            'get_delegate', 'list_delegates', 'get_forwarding_address', 'list_forwarding_addresses',
+            'get_send_as', 'list_send_as', 'get_smime_info', 'list_smime_info',
+            'get_filter', 'list_filters', 'get_label', 'list_labels',
+        ]);
+        for (const { name, annotations } of tools.values()) {
+            if (annotations.readOnlyHint) {
+                expect({ name, knownRead: otherReads.has(name) || RETRY_SAFE_READ_TOOL_NAMES.has(PURE_RENAMES[name] ?? name) })
+                    .toEqual({ name, knownRead: true });
+            }
+        }
+        const destructive = [
+            ...Array.from(tools.keys()).filter(name => /^(delete|trash|remove)/.test(name)),
+            'addPermission', 'updatePermission', 'writeSpreadsheet', 'clearRange', 'replaceDocumentWithMarkdown', 'logout',
+        ];
+        for (const name of destructive) {
+            expect(tools.get(name).annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+        }
+        expect(tools.get('sendMessage').annotations).toMatchObject({
+            readOnlyHint: false, destructiveHint: false, idempotentHint: false,
+        });
+        const { additiveExemptions, registerSheetsTools } = await import('../dist/tools/sheets/index.js');
+        const sheets = createMockServer();
+        registerSheetsTools(sheets);
+        for (const { name, annotations } of sheets.getTools().values()) {
+            if (!annotations.readOnlyHint) expect(annotations.destructiveHint).toBe(!additiveExemptions.has(name));
+        }
+    });
+
+    it('names the sibling tools for each overlapping use case', async () => {
+        const tools = await toolsWithAliases();
+        const siblings = {
+            readFile: 'readDriveFile',
+            readDriveFile: 'downloadFile getFileInfo',
+            downloadFile: 'readDriveFile',
+            getFileInfo: 'readDriveFile getFilePath',
+            getFilePath: 'getFileInfo',
+            getFolderInfo: 'getFileInfo',
+            listDriveFiles: 'listFolderContents',
+            listFolderContents: 'listDriveFiles',
+            searchDocuments: 'searchFileContents',
+            searchFileContents: 'searchDocuments',
+            listSharedDrives: 'listSharedWithMe',
+            listSharedWithMe: 'listSharedDrives',
+            readDocument: 'listHeadings findText',
+            listHeadings: 'readDocument',
+            findText: 'readDocument',
+            appendText: 'appendMarkdown replaceDocumentWithMarkdown',
+            appendMarkdown: 'appendText replaceRangeWithMarkdown replaceDocumentWithMarkdown',
+            replaceRangeWithMarkdown: 'appendMarkdown replaceDocumentWithMarkdown',
+            replaceDocumentWithMarkdown: 'appendMarkdown replaceRangeWithMarkdown',
+            modifyText: 'batchModifyText',
+            batchModifyText: 'modifyText',
+            findAndReplace: 'modifyText',
+            insertTable: 'insertTableWithData',
+            insertTableWithData: 'insertTable',
+            readSpreadsheet: 'getSpreadsheetInfo readCellFormat',
+            getSpreadsheetInfo: 'readSpreadsheet',
+            readCellFormat: 'readSpreadsheet',
+            writeSpreadsheet: 'batchWrite',
+            batchWrite: 'writeSpreadsheet',
+            appendRows: 'appendTableRows',
+            appendTableRows: 'appendRows',
+            listMessages: 'listThreads batchGetMessages',
+            listThreads: 'listMessages batchGetThreads',
+            getMessage: 'getThread batchGetMessages',
+            getThread: 'getMessage batchGetThreads',
+            batchGetMessages: 'listMessages batchGetThreads',
+            batchGetThreads: 'listThreads batchGetMessages',
+            modifyMessage: 'modifyThread',
+            modifyThread: 'modifyMessage',
+            trashMessage: 'trashThread',
+            trashThread: 'trashMessage',
+            deleteMessage: 'trashMessage',
+            deleteThread: 'trashThread',
+            sendMessage: 'sendDraft replyMessage',
+            sendDraft: 'sendMessage',
+            replyMessage: 'forwardMessage',
+            forwardMessage: 'replyMessage',
+            listContacts: 'searchContacts',
+            searchContacts: 'getContact',
+            getContact: 'searchContacts',
+            getBusy: 'getFree',
+            getFree: 'getBusy',
+            list_form_responses: 'get_form_response',
+            get_form_response: 'list_form_responses',
+            formatSlidesText: 'formatSlidesParagraph',
+            formatSlidesParagraph: 'formatSlidesText',
+            mapsGeocode: 'mapsReverseGeocode',
+            mapsReverseGeocode: 'mapsGeocode',
+            mapsSearchPlaces: 'mapsSearchNearby',
+            mapsSearchNearby: 'mapsSearchPlaces',
+        };
+        for (const [name, alternatives] of Object.entries(siblings)) {
+            for (const sibling of alternatives.split(' ')) {
+                expect(tools.get(name).description).toMatch(new RegExp(`\\b${sibling}\\b`));
+            }
+        }
+    });
+
+    it('requires operation hints and unique opening sentences for every registration', async () => {
+        const tools = await toolsWithAliases();
         const firstSentences = new Map();
-        for (const { name, description, annotations } of server.getTools().values()) {
+        for (const { name, description, annotations } of tools.values()) {
             expect({ name, ...annotations }).toMatchObject({
                 name, readOnlyHint: expect.any(Boolean), openWorldHint: expect.any(Boolean),
             });
@@ -350,7 +461,7 @@ describe('Total tool count', () => {
                     destructiveHint: expect.any(Boolean), idempotentHint: expect.any(Boolean),
                 });
             }
-            const [first] = description.trim().split(/(?<=[.!?])(?:\s|$)/);
+            const [first] = description.trim().split(/(?<!\be\.g\.)(?<!\bi\.e\.)(?<=\.)\s+(?=[A-Z])/);
             if (firstSentences.has(first)) throw new Error(`${name} and ${firstSentences.get(first)} share: ${first}`);
             firstSentences.set(first, name);
         }

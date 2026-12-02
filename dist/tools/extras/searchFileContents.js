@@ -8,7 +8,7 @@ export function register(server) {
         name: 'searchFileContents',
         annotations: { readOnlyHint: true, openWorldHint: true },
         description:
-            "Find matching files with text snippets from Word files and PDFs. " +
+            "Search inside Word and PDF content and return matching text snippets. " +
             "Use searchDocuments for document discovery.",
         parameters: z.object({
             query: z.string().describe('Text to search for'),

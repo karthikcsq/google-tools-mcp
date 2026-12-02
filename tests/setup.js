@@ -4,13 +4,15 @@
 import { Blob } from 'node:buffer';
 import { ReadableStream, WritableStream, TransformStream } from 'node:stream/web';
 
-import { afterAll } from '@jest/globals';
+import { afterAll, beforeEach } from '@jest/globals';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 // Set private defaults before importing modules that snapshot their config paths.
 const suiteRoot = mkdtempSync(join(tmpdir(), 'gtm-jest-'));
+for (const key of ['HOME', 'USERPROFILE', 'APPDATA', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR']) process.env[key] = join(suiteRoot, key);
+beforeEach(() => { if (!process.env.CODEX_HOME) throw new Error('Tests require isolated CODEX_HOME'); });
 process.env.XDG_CONFIG_HOME = join(suiteRoot, 'config');
 process.env.GOOGLE_MCP_WORKSPACE_DIR = join(suiteRoot, 'workspace');
 delete process.env.GOOGLE_MCP_LOG_FILE;

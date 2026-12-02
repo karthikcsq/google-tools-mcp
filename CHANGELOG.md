@@ -18,9 +18,20 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
-## [4.0.0-rc.15] - 2026-12-01
+## [4.0.0-rc.17] - 2026-12-01
 
 - Clarify overlapping tools in the tool picker and publish MCP operation hints for every tool, including legacy aliases.
+
+## [4.0.0-rc.16] - 2026-12-01
+
+PR [#214](https://github.com/karthikcsq/google-tools-mcp/pull/214) by
+[@ElliotDrel](https://github.com/ElliotDrel), with Codex implementation and independent review.
+
+- Configure profiles and MCP clients unattended, report changes as JSON, and document the OAuth handoff and protocol policy.
+
+## [4.0.0-rc.15] - 2026-12-01
+
+- Surface available package updates in MCP tool responses and doctor, and add an install-aware update command (#164).
 
 ## [4.0.0-rc.14] - 2026-12-01
 

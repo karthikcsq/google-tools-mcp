@@ -2,7 +2,7 @@
   "files": [
     {
       "name": "listDriveFiles",
-      "description": "Browse Drive across folders with optional type, query, and date filters. Use listFolderContents for one folder.",
+      "description": "Browse Drive by type or date across folders, optionally filtering by query. Use listFolderContents for one folder.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -54,7 +54,7 @@
     },
     {
       "name": "searchDocuments",
-      "description": "Find Google Docs, Word files, and PDFs by name or content. Use searchFileContents for matching snippets.",
+      "description": "Find Docs, Word files, or PDFs by name or content (returns a file list only). Use searchFileContents for matching snippets.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -650,7 +650,7 @@
       "description": "Shares a Drive file or folder by adding a new sharing permission. Supports sharing with a user, group, entire domain, or anyone with the link. Use listPermissions to see existing shares, updatePermission to change a role, or removePermission to revoke access.",
       "annotations": {
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": true
       },
@@ -906,7 +906,7 @@
     },
     {
       "name": "searchFileContents",
-      "description": "Find matching files with text snippets from Word files and PDFs. Use searchDocuments for document discovery.",
+      "description": "Search inside Word and PDF content and return matching text snippets. Use searchDocuments for document discovery.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -2156,7 +2156,7 @@
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
-        "idempotentHint": false,
+        "idempotentHint": true,
         "openWorldHint": true
       },
       "inputSchema": {
@@ -7572,7 +7572,7 @@
     },
     {
       "name": "mapsSearchNearby",
-      "description": "Find places near coordinates, optionally filtering by place types or a keyword. Use mapsSearchPlaces for a free-text query with an optional location bias.",
+      "description": "Find places within a radius of known coordinates, optionally filtering by place types or a keyword. Use mapsSearchPlaces for a free-text query with an optional location bias.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true

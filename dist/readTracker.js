@@ -3,6 +3,7 @@
 // Tracks which files have been read in the current scope, when, and optionally the
 // content snapshot at the time of the last read so blocked mutations can return
 // a unified diff instead of a bare "modified externally" error.
+import { MCP_PROTOCOL_VERSION } from './protocolVersion.js';
 import { UserError } from './errors.js';
 import { captureDocsRevisionProjection } from './docsRevisionProjection.js';
 import { createPatch } from 'diff';
@@ -121,7 +122,7 @@ export async function guardMutation(fileId, opts) {
             // state is never carried between requests, so authorization must
             // come from an explicit readHandle instead.
             throw new UserError(
-                `This file (${fileId}) has not been read in this request. On the 2026-07-28 HTTP ` +
+                `This file (${fileId}) has not been read in this request. On the ${MCP_PROTOCOL_VERSION} HTTP ` +
                 "runtime read state is never shared between requests, so an earlier request's read " +
                 'cannot authorize this write. Google Docs edits take an explicit readHandle returned ' +
                 'by readDocument; guarded Sheets and Drive edits have no handle wiring yet and are ' +

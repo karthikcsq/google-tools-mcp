@@ -5,7 +5,7 @@ export function register(server) {
     server.addTool({
         name: 'searchDocuments',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: "Find Google Docs, Word files, and PDFs by name or content. " +
+        description: "Find Docs, Word files, or PDFs by name or content (returns a file list only). " +
             "Use searchFileContents for matching snippets.",
         parameters: z.object({
             query: z.string().min(1).describe('Search term to find in document names or content.'),

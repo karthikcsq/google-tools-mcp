@@ -11,7 +11,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { formatShellCommand, runArgv, shellQuote } from './shellSafe.js';
 
-export const CODEX_MCP_PROTOCOL_VERSION = '2026-07-28';
+import { MCP_PROTOCOL_VERSION as CODEX_MCP_PROTOCOL_VERSION } from './protocolVersion.js';
+export { CODEX_MCP_PROTOCOL_VERSION };
 export const CODEX_HTTP_TOKEN_ENV_VAR = 'GOOGLE_MCP_HTTP_TOKEN';
 
 function defaultRun(argv) {
@@ -197,7 +198,7 @@ export function createClientAdapters({ run = defaultRun, readFile = fs.readFile,
                     ...(entry.headers?.Authorization
                         ? ['--header', `Authorization: Bearer ${redact ? '[REDACTED]' : entry.headers.Authorization.replace(/^Bearer\s+/i, '')}`]
                         : [])]
-                : ['claude', 'mcp', 'add', '-s', 'user', 'google', '--', entry.command, ...(entry.args || [])],
+                : ['claude', 'mcp', 'add', '-s', 'user', 'google', ...Object.entries(entry.env || {}).flatMap(([key, value]) => ['--env', key + '=' + value]), '--', entry.command, ...(entry.args || [])],
         }, run),
     ];
 }
@@ -223,7 +224,10 @@ export function buildClientEntry(clientName, { transport = 'stdio', launch, url,
     return {
         command: launch.command,
         args: launch.args || [],
-        ...(clientName === 'Codex' ? { env: { CODEX_MCP_PROTOCOL_VERSION } } : {}),
+        ...(clientName === 'Codex' || process.env.GOOGLE_MCP_PROFILE ? { env: {
+            ...(clientName === 'Codex' && { CODEX_MCP_PROTOCOL_VERSION }),
+            ...(process.env.GOOGLE_MCP_PROFILE && { GOOGLE_MCP_PROFILE: process.env.GOOGLE_MCP_PROFILE }),
+        } } : {}),
     };
 }
 
@@ -248,7 +252,7 @@ function replacementCommand(adapter, entry, options = {}) {
     return `${adapter.removeCommand}\n${adapter.addCommand(entry, options)}`;
 }
 
-export async function reconcileClientEntry(adapter, desired, { confirm = async () => true, backup = async () => {}, tokenPath = null, noAuth = false } = {}) {
+export async function reconcileClientEntry(adapter, desired, { confirm = async () => true, backup = async () => {}, registerHttpBearer = false, tokenPath = null, noAuth = false } = {}) {
     const current = await adapter.get();
     if (current.status === 'unknown') return { ok: false, status: 'unknown', current, manualCommand: adapter.getCommand || 'Re-run setup after the client entry can be inspected.' };
     if (current.status === 'found' && entriesEqual(current.entry, desired)) return { ok: true, status: 'unchanged', current };
@@ -256,7 +260,7 @@ export async function reconcileClientEntry(adapter, desired, { confirm = async (
     // but cannot store the value, so an authenticated HTTP setup needs one
     // manual step. With authentication disabled there is no value to place, and
     // the URL-only entry is added like any other.
-    if (adapter.name === 'Codex' && desired.url && !noAuth) {
+    if (adapter.name === 'Codex' && desired.url && !noAuth && !registerHttpBearer) {
         const registration = [
             ...(current.status === 'found' ? [adapter.removeCommand] : []),
             adapter.addCommand(desired, { redact: true }),

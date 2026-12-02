@@ -83,6 +83,22 @@ describe('official SDK v2 facade', () => {
     // Guards the comparisons below from going vacuous. They check serverInfo
     // against package.json rather than a pinned literal, which would silently
     // pass if both sides were undefined.
+    it('delivers a background update notice through the next tool response', async () => {
+        const takeUpdateNotice = jest.fn().mockReturnValueOnce('MAJOR UPDATE available');
+        const { registerCatalog } = await import('../dist/tools/catalog.js');
+        const execute = jest.fn().mockResolvedValueOnce({ isError: true, content: [] }).mockResolvedValue('result');
+        const factory = await prepareMcpServerFactory({ takeUpdateNotice, registerTools: server => registerCatalog(server, {
+            files: { loader: async category => category.addTool({ name: 'listDriveFiles', parameters: z.object({}), execute }) },
+        }) });
+        const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
+        try {
+            for (const expected of [[], ['result', 'MAJOR UPDATE available'], ['result']]) {
+                const response = await handler.fetch(modern('tools/call', { name: 'listDriveFiles', arguments: {} }, { 'mcp-name': 'listDriveFiles' }));
+                expect((await response.json()).result.content.map(block => block.text)).toEqual(expected);
+            }
+        } finally { await handler.close(); }
+    });
+
     it('returns structured scope remediation through tools/call', async () => {
         const { checkServiceScope } = await import('../dist/authScopes.js');
         const factory = await factoryWith({ name: 'probe', description: 'probe', parameters: z.object({}),
@@ -137,6 +153,18 @@ describe('official SDK v2 facade', () => {
             const list = await (await handler.fetch(modern('tools/list'))).json();
             expect(list.result.tools.map((tool) => tool.name)).toEqual(['alpha', 'zeta']);
             expect(list.result.ttlMs).toBe(60_000);
+        } finally { await handler.close(); }
+    });
+
+    it('lists the supported revision for an unsupported modern envelope', async () => {
+        const handler = createV2HttpHandler(await factoryWith(), { auth: { token: TOKEN } });
+        try {
+            const request = modern('tools/list');
+            const body = await request.json();
+            body.params._meta['io.modelcontextprotocol/protocolVersion'] = '2099-01-01';
+            request.headers.set('mcp-protocol-version', '2099-01-01');
+            const response = await handler.fetch(new Request(request.url, { method: 'POST', headers: request.headers, body: JSON.stringify(body) }));
+            expect((await response.json()).error).toMatchObject({ code: -32022, data: { supported: [MCP_PROTOCOL_VERSION] } });
         } finally { await handler.close(); }
     });
 

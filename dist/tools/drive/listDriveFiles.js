@@ -15,7 +15,7 @@ export function register(server) {
         name: 'listDriveFiles',
         annotations: { readOnlyHint: true, openWorldHint: true },
         description:
-            "Browse Drive across folders with optional type, query, and date filters. " +
+            "Browse Drive by type or date across folders, optionally filtering by query. " +
             "Use listFolderContents for one folder.",
         parameters: z.object({
             fileType: z

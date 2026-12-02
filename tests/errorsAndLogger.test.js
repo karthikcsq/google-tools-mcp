@@ -1,3 +1,4 @@
+import { homedir } from 'node:os';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -115,7 +116,7 @@ describe('local error boundary', () => {
 
 describe('diagnostic redaction', () => {
     it('redacts only the home prefix with separator boundaries', () => {
-        const home = process.env.USERPROFILE || process.env.HOME;
+        const home = homedir();
         if (!home) return;
         expect(redactDiagnostic(home)).toBe('~');
         expect(redactDiagnostic(`${home}\\logs\\server.log`)).toBe('~\\logs\\server.log');

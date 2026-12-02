@@ -8,7 +8,13 @@ The **easiest way** to connect your AI agent to Google Workspace.
 npx -y google-tools-mcp setup
 ```
 
+## Protocol support
+
+The supported MCP revision is `2026-07-28`. Older handshakes may work through the SDK compatibility path. Upgrade older clients for supported operation. Setup registers Codex automatically. See the [agent setup runbook](docs/agent-setup.md).
+
 ## Contents
+
+- [Protocol support](#protocol-support)
 
 - [Quick Start](#quick-start)
 - [Production OAuth setup](docs/production-oauth.md)
@@ -309,13 +315,12 @@ Then use `google-tools-mcp` (no `npx`) as the MCP `command`: see [Step 3](#step-
 
 **Cause:** `npx -y google-tools-mcp` re-resolves to whatever is currently published on every launch, so it auto-updates by accident. The global-install path above trades that away for startup speed: your MCP client launches a fixed `node <path>` command that points at whatever was installed the moment you ran setup, and nothing else ever runs `npm install -g` again on its own. Left alone, a global-install user keeps running that same version forever, missing every release after it.
 
-**Fix:** Update it yourself whenever you like:
+Run `google-tools-mcp doctor` (or `doctor --json`) to compare installed and published versions. Run `google-tools-mcp update` to update a global npm installation or get the matching npx command. For older global installations without this command, run `npm install -g google-tools-mcp@latest`. Restart running MCP clients or run `google-tools-mcp restart` for the shared HTTP service.
 
-```bash
-npm install -g google-tools-mcp@latest
-```
+Doctor is the authoritative user-facing version check. The MCP notice reaches the model in a tool response. Set `GOOGLE_MCP_NO_UPDATE_CHECK` or `NO_UPDATE_NOTIFIER` to disable both checks. CI also disables them.
 
-(or just re-run `npx -y google-tools-mcp setup`, which does the same install and re-points your MCP config). The server also helps you notice: on startup, after the MCP connection is already established, it makes a strictly time-boxed (2s), non-blocking, at-most-once-per-24-hours check against the npm registry for the latest published version, and logs a one-line warning if you're behind. This check runs after the connection handshake and is never awaited, so a slow or unreachable network can't delay or reintroduce the `npx` startup-timeout race this section is about; worst case, it just never gets to print the notice.
+After connecting, the server checks npm in the background with a two-second timeout. It caches successful checks for 24 hours and adds a notice to the next successful stdio tool response when an update is available. Shared HTTP delivers the notice on the first successful tool response after detection, then at most once per hour across the service. Restarting the service resets the interval. Stable installs follow npm's `latest` tag. Prerelease installs also consider `next`.
+
 ## Development / Contributing
 
 Contributor-facing deep dives live in [`docs/`](docs/README.md), indexed there. The rules a change has to follow (read-before-write guard, seeding after create/copy, working copies, the error boundary, how to read a test run, changelog and version) are in [`CONTRIBUTING.md`](CONTRIBUTING.md).
@@ -557,12 +562,7 @@ registration and start-at-login examples.
 ### Breaking change in 3.0.0: HTTP is stateless
 
 The server speaks MCP **2026-07-28** on the official MCP TypeScript SDK v2. The
-whole HTTP session lifecycle is gone. **stdio is unaffected** — if you don't set
-`GOOGLE_MCP_TRANSPORT`, nothing in your config needs to change, with one
-exception. A **Codex** stdio registration needs
-`CODEX_MCP_PROTOCOL_VERSION=2026-07-28` in its `env` block, because Codex pins
-stdio servers to the legacy lifecycle unless told otherwise. See
-[the Codex section](docs/http-mode.md#codex).
+whole HTTP session lifecycle is gone. Run setup to update a Codex stdio registration automatically.
 
 Removed, all returning `404` after the auth check:
 
@@ -602,9 +602,7 @@ expiry, also available as `structuredContent.readHandle` and
 `structuredContent.readHandleExpiresAt`. Pass the latest handle to the next
 write. After a server restart, read the resource again to obtain a fresh handle. For JSON payloads, parse `content[0].text` or use `structuredContent`. Joining all text blocks also includes the trailing JSON handle block.
 
-Full reference, including exact Claude Code and Codex reconfiguration steps (and
-the `CODEX_MCP_PROTOCOL_VERSION=2026-07-28` env entry Codex needs):
-**[docs/http-mode.md](docs/http-mode.md)**.
+See [shared HTTP mode](docs/http-mode.md) for client registration and lifecycle commands.
 
 ### Security
 

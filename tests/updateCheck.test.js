@@ -10,6 +10,7 @@ import { describe, it, expect, jest } from '@jest/globals';
 import path from 'path';
 import {
     stateFilePath,
+    createUpdateNoticeReader,
     compareVersions,
     isNewerVersion,
     shouldCheckNow,
@@ -46,8 +47,8 @@ describe('compareVersions', () => {
         expect(compareVersions('2.0.0', '1.9.9')).toBe(1);
     });
 
-    it('ignores pre-release/build suffixes', () => {
-        expect(compareVersions('1.2.12-beta.1', '1.2.12')).toBe(0);
+    it('orders prereleases before stable and ignores build metadata', () => {
+        expect(compareVersions('1.2.12-beta.1', '1.2.12')).toBe(-1);
         expect(compareVersions('1.2.12+build5', '1.2.12')).toBe(0);
     });
 
@@ -154,6 +155,15 @@ describe('checkForUpdate', () => {
     // CI=true) must never change what these assertions expect. The opt-out
     // paths themselves are covered in the "update check opt-out" block below.
     const env = {};
+
+    it('retries a recent failed lookup from an older cache', async () => {
+        const cached = { latestVersion: null, lastCheckedAt: new Date().toISOString() };
+        const result = await checkForUpdate({
+            currentVersion: '2.0.0', configDir, env, readFile: async () => JSON.stringify(cached),
+            fetchLatest: async () => '3.4.6', mkdir: jest.fn(), writeFile: jest.fn(),
+        });
+        expect(result).toEqual({ checked: true, latestVersion: '3.4.6', updateAvailable: true });
+    });
 
     it('checks the network and reports updateAvailable when behind, on a cold cache', async () => {
         const readFile = jest.fn().mockRejectedValue(new Error('ENOENT'));
@@ -466,4 +476,31 @@ describe('checkForUpdate with the production argument shape', () => {
             await rm(path.dirname(path.dirname(configDir)), { recursive: true, force: true });
         }
     });
+});
+
+it('does not persist failed lookups or reuse a different release channel', async () => {
+    let cache = null;
+    const writeFile = jest.fn(async (_, data) => { cache = data; });
+    const deps = { configDir: '.', env: {}, mkdir: jest.fn(), readFile: async () => cache, writeFile };
+    await checkForUpdate({ ...deps, currentVersion: '2.0.0', fetchLatest: async () => null });
+    expect(writeFile).not.toHaveBeenCalled();
+    for (const [currentVersion, latestVersion] of [['2.0.0', '3.4.6'], ['4.0.0-rc.9', '4.0.0-rc.10'], ['2.0.0', '3.4.6']]) {
+        expect(await checkForUpdate({ ...deps, currentVersion, fetchLatest: async () => latestVersion }))
+            .toMatchObject({ checked: true, latestVersion, updateAvailable: true });
+    }
+});
+
+it.each([true, false])('limits recurring notices for useHttp=%s', useHttp => {
+    let time = 0;
+    const create = () => createUpdateNoticeReader({ useHttp, now: () => time });
+    const read = create();
+    expect(read(undefined)).toBeUndefined();
+    expect(read('update')).toBe('update');
+    expect(read('update')).toBeUndefined();
+    time = 3599999;
+    expect(read('update')).toBeUndefined();
+    time++;
+    expect(read('update')).toBe(useHttp ? 'update' : undefined);
+    expect(read('update')).toBeUndefined();
+    expect(create()('update')).toBe('update');
 });
