@@ -38,6 +38,8 @@ jest.unstable_mockModule('../dist/auth.js', () => ({
 jest.unstable_mockModule('@googleapis/gmail', () => ({
     gmail: () => ({ users: { settings: { getImap: (...args) => getImapImpl(...args) } } }),
 }));
+const buildPeople = jest.fn();
+jest.unstable_mockModule('@googleapis/people', () => ({ people: buildPeople }));
 jest.unstable_mockModule('@googleapis/drive', () => ({ drive: () => ({}) }));
 jest.unstable_mockModule('@googleapis/docs', () => ({ docs: () => ({}) }));
 jest.unstable_mockModule('@googleapis/sheets', () => ({ sheets: () => ({}) }));
@@ -138,4 +140,19 @@ describe('Legacy alias auth-retry wrapping (issue #65 finding 3)', () => {
         expect(realHandlerCalls).toBe(2);
         expect(authorizeCallCount).toBe(2);
     });
+});
+
+it('rebuilds the Contacts client with fresh authorization after a revoked grant', async () => {
+    const stale = jest.fn().mockRejectedValue(invalidGrantError());
+    const fresh = jest.fn().mockResolvedValue({ data: { resourceName: 'people/c1' } });
+    buildPeople.mockReturnValueOnce({ people: { get: stale } }).mockReturnValueOnce({ people: { get: fresh } });
+    authorizeImpl = jest.fn().mockResolvedValueOnce({}).mockResolvedValueOnce({});
+    const server = mockServer();
+    await registerAllTools(server);
+    const result = await server.getTools().get('getContact').execute({ resourceName: 'people/c1' });
+    expect(JSON.parse(result).resourceName).toBe('people/c1');
+    expect(authorizeImpl).toHaveBeenCalledTimes(2);
+    expect(buildPeople.mock.calls[0][0].auth).not.toBe(buildPeople.mock.calls[1][0].auth);
+    expect(stale).toHaveBeenCalledTimes(1);
+    expect(fresh).toHaveBeenCalledTimes(1);
 });

@@ -29,6 +29,7 @@ export const REQUIRED_APIS = [
     'forms.googleapis.com',
     'slides.googleapis.com',
     'tasks.googleapis.com',
+    'people.googleapis.com', // Optional for Contacts; the guided setup enables APIs as one batch.
 ];
 
 const ENABLE_APIS_URL =
@@ -243,7 +244,7 @@ export async function runFirstInstallSetup() {
         chalk.green('If you don\'t have one yet, the next page (consent screen) will prompt you to create one.'),
         '',
         chalk.dim('APIs to be enabled (we\'ll do this automatically after authentication):'),
-        chalk.dim('  ') + REQUIRED_APIS.map(a => chalk.yellow(a.replace('.googleapis.com', ''))).join(chalk.dim(', ')),
+        chalk.dim('  ') + REQUIRED_APIS.map(a => chalk.yellow(a === 'people.googleapis.com' ? 'people (optional for Contacts)' : a.replace('.googleapis.com', ''))).join(chalk.dim(', ')),
     ].join('\n'));
 
     const wantManualEnable = await p.confirm({

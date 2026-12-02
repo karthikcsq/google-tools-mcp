@@ -18,9 +18,13 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
-## [4.0.0-rc.13] - 2026-12-01
+## [4.0.0-rc.14] - 2026-12-01
 
 - Surface available package updates in MCP tool responses and doctor, and add an install-aware update command (#164).
+
+## [4.0.0-rc.13] - 2026-12-01
+
+- Add read-only Google Contacts search, paginated listing, and lookup with typed email/phone details, cold-cache search retries, and opt-in People API consent (#180).
 
 ## [4.0.0-rc.12] - 2026-12-01
 

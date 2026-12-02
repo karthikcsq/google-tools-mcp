@@ -50,6 +50,15 @@ export async function createDoctorDesiredEntryResolver({ launch, transport, env 
     };
 }
 
+export function applyDoctorVersion(report, version) {
+    report.version = version;
+    if (version.majorUpdate) {
+        report.healthy = false;
+        report.problems.push('Installed package is a major version behind.');
+    }
+    return report.healthy ? 0 : 1;
+}
+
 export function formatDoctorReport(report, json = false) {
     const safe = { ...redactDiagnostic(report) };
     if (!Array.isArray(safe.problems)) safe.problems = [];

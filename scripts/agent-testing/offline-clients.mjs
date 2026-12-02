@@ -836,6 +836,7 @@ export function configureOfflineBackend({ folderId, workspaceDir }) {
         drive: new OfflineDriveClient(),
         sheets: new OfflineSheetsClient(),
         gmail: new OfflineGmailClient(),
+        contacts: unimplementedResource('contacts'),
         calendar: unimplementedResource('calendar'),
         forms: unimplementedResource('forms'),
         slides: unimplementedResource('slides'),
@@ -891,6 +892,7 @@ export async function getSheetsClient() { return getClients().sheets; }
 export async function getAuthClient() { return getClients().auth; }
 export async function getScriptClient() { return getClients().script; }
 export async function getGmailClient() { return getClients().gmail; }
+export async function getContactsClient() { return getClients().contacts; }
 export async function getCalendarClient() { return getClients().calendar; }
 export async function getFormsClient() { return getClients().forms; }
 export async function getSlidesClient() { return getClients().slides; }

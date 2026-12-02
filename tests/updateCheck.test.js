@@ -476,3 +476,15 @@ describe('checkForUpdate with the production argument shape', () => {
         }
     });
 });
+
+it('does not persist failed lookups or reuse a different release channel', async () => {
+    let cache = null;
+    const writeFile = jest.fn(async (_, data) => { cache = data; });
+    const deps = { configDir: '.', env: {}, mkdir: jest.fn(), readFile: async () => cache, writeFile };
+    await checkForUpdate({ ...deps, currentVersion: '2.0.0', fetchLatest: async () => null });
+    expect(writeFile).not.toHaveBeenCalled();
+    for (const [currentVersion, latestVersion] of [['2.0.0', '3.4.6'], ['4.0.0-rc.9', '4.0.0-rc.10'], ['2.0.0', '3.4.6']]) {
+        expect(await checkForUpdate({ ...deps, currentVersion, fetchLatest: async () => latestVersion }))
+            .toMatchObject({ checked: true, latestVersion, updateAvailable: true });
+    }
+});

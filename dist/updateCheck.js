@@ -27,7 +27,9 @@
 //     resolves to "couldn't check" rather than throwing.
 //   - Results are cached to disk and reused for `intervalMs` (default 24h),
 //     so most launches skip the network call entirely.
-import semver from 'semver';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const semver = () => require('semver');
 import * as path from 'path';
 import { readFile as fsReadFile, writeFile as fsWriteFile, mkdir as fsMkdir } from 'node:fs/promises';
 
@@ -42,23 +44,27 @@ export function stateFilePath(configDir) {
 }
 
 export function compareVersions(a, b) {
-    return semver.valid(a) && semver.valid(b) ? semver.compare(a, b) : 0;
+    return semver().valid(a) && semver().valid(b) ? semver().compare(a, b) : 0;
 }
 
 export function isNewerVersion(current, candidate) {
     return compareVersions(candidate, current) > 0 &&
-        (!semver.prerelease(candidate) || Boolean(semver.prerelease(current)));
+        (!semver().prerelease(candidate) || Boolean(semver().prerelease(current)));
 }
 
 export function versionReport(installedVersion, latestVersion) {
     const updateAvailable = latestVersion ? isNewerVersion(installedVersion, latestVersion) : null;
-    const majorUpdate = updateAvailable === true && semver.major(latestVersion) > semver.major(installedVersion);
+    const majorUpdate = updateAvailable === true && semver().major(latestVersion) > semver().major(installedVersion);
     const status = !latestVersion ? 'registry-unavailable' : updateAvailable ? 'update-available' : 'current';
     return { installedVersion, latestVersion, updateAvailable, majorUpdate, status };
 }
 
 export function versionMessage(report) {
     const { installedVersion, latestVersion, updateAvailable, majorUpdate } = report;
+    if (report.status === 'disabled') return `Installed ${installedVersion}. Update check disabled.`;
+    if (latestVersion && semver().prerelease(installedVersion) && !semver().prerelease(latestVersion) && compareVersions(installedVersion, latestVersion) > 0) {
+        return `Installed ${installedVersion}. You're on a prerelease newer than the latest stable (${latestVersion}).`;
+    }
     if (!latestVersion) return `Installed ${installedVersion}. npm registry unavailable or returned no usable version.`;
     if (!updateAvailable) return `Installed ${installedVersion}. Latest published for this channel: ${latestVersion}. No update available.`;
     return `${majorUpdate ? 'MAJOR UPDATE' : 'Update'} available: ${installedVersion} -> ${latestVersion}. Run google-tools-mcp update.`;
@@ -139,16 +145,16 @@ export async function fetchLatestVersion({
     currentVersion,
 } = {}) {
     try {
-        if (semver.prerelease(currentVersion || '0.0.0')) {
-            const response = await fetchImpl('https://registry.npmjs.org/-/package/google-tools-mcp/dist-tags', { signal: AbortSignal.timeout(timeoutMs) });
+        if (semver().prerelease(currentVersion || '0.0.0')) {
+            const response = await fetchImpl(new URL('../-/package/google-tools-mcp/dist-tags', url).href, { signal: AbortSignal.timeout(timeoutMs) });
             if (!response.ok) return null;
             const { latest, next } = await response.json();
-            return [latest, next].filter(v => typeof v === 'string' && semver.valid(v)).sort(semver.rcompare)[0] || null;
+            return [latest, next].map(v => semver().valid(v)).filter(Boolean).sort(semver().rcompare)[0] || null;
         }
         const res = await fetchImpl(url, { signal: AbortSignal.timeout(timeoutMs) });
         if (!res.ok) return null;
         const { version } = await res.json();
-        return semver.valid(version) && !semver.prerelease(version) ? version : null;
+        return semver().valid(version) && !semver().prerelease(version) ? semver().valid(version) : null;
     } catch {
         return null;
     }
@@ -190,8 +196,8 @@ export async function checkForUpdate({
     }
     try {
         const cached = await readState(configDir, { readFile });
-        const channel = semver.prerelease(currentVersion) ? 'next' : 'latest';
-        if (semver.valid(cached?.latestVersion) && (cached.channel ?? 'latest') === channel && !shouldCheckNow(cached.lastCheckedAt, now, intervalMs)) {
+        const channel = semver().prerelease(currentVersion) ? 'next' : 'latest';
+        if (semver().valid(cached?.latestVersion) && (cached.channel ?? 'latest') === channel && !shouldCheckNow(cached.lastCheckedAt, now, intervalMs)) {
             return {
                 checked: false,
                 latestVersion: cached.latestVersion ?? null,

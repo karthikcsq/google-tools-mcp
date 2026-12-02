@@ -9,6 +9,7 @@
 //   google-tools-mcp auth     Run the interactive OAuth flow
 //   google-tools-mcp setup    Guided setup: enable APIs, create credentials, authenticate
 //   google-tools-mcp doctor   Inspect setup without changing files or tokens
+import { SERVICE_SCOPES } from './authScopes.js';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -23,7 +24,7 @@ const HELP_TEXT = [
     'Usage: google-tools-mcp [command]',
     '',
     '  (no command)     Start the stdio MCP server',
-    '  auth [--service SERVICE]  Authorize docs, drive, sheets, script, gmail, gmail-delete (permanent deletion), calendar, forms, slides, tasks, or serviceusage',
+    '  auth [--service SERVICE]  Authorize ' + Object.keys(SERVICE_SCOPES).map(service => service === 'gmail-delete' ? 'gmail-delete (permanent deletion)' : service).join(', '),
     '  auth start [--service SERVICE]  Print a remote authorization URL and flow ID as JSON',
     '  auth complete FLOW_ID [--file PATH]  Read the redirect URL from a private file or piped stdin',
     '  setup [--reauth | --remove-client=codex|claude] Configure credentials and MCP clients',
@@ -80,12 +81,12 @@ const [
     { logger },
     { redactDiagnostic },
     { getConfigDir },
-    { checkForUpdate, fetchLatestVersion, versionReport, versionMessage },
+    { isUpdateCheckDisabled, checkForUpdate, fetchLatestVersion, versionReport, versionMessage },
     { assertSafeHttpBinding },
     { prepareMcpServerFactory, startV2HttpServer, startV2Stdio, installRuntimeLifecycle },
     httpLifecycle,
     { ensureHttpToken, publishHttpState, removeHttpState, removeHttpStateSync },
-    { createDoctorDesiredEntryResolver, formatDoctorReport, resolveDoctorTransport },
+    { applyDoctorVersion, createDoctorDesiredEntryResolver, formatDoctorReport, resolveDoctorTransport },
 ] = await Promise.all([
     import('./logger.js'),
     import('./errors.js'),
@@ -225,7 +226,8 @@ if (process.argv[2] === 'setup') {
 if (process.argv[2] === 'doctor') {
     const json = process.argv.slice(3).includes('--json');
     const { createClientAdapters } = await import('./clientAdapters.js');
-    const version = versionReport(packageVersion, await fetchLatestVersion({ currentVersion: packageVersion }));
+    const versionCheck = isUpdateCheckDisabled() ? Promise.resolve({ ...versionReport(packageVersion, null), status: 'disabled' })
+        : fetchLatestVersion({ currentVersion: packageVersion }).then(latest => versionReport(packageVersion, latest));
     const { inspectSetup } = await import('./setupInspect.js');
     const { readSetupManifest } = await import('./service/setupManifest.js');
     try {
@@ -243,18 +245,11 @@ if (process.argv[2] === 'doctor') {
             requiredClients: manifest?.selectedClients || [],
             httpExpected: doctorTransport === 'http',
         });
-        report.version = version;
-        if (version.majorUpdate) {
-            report.healthy = false;
-            report.problems.push('Installed package is a major version behind.');
-        }
-        if (json) process.stdout.write(formatDoctorReport(report, true));
-        else {
-            process.stdout.write(formatDoctorReport(report));
-        }
-        await exitOperationsCli(report.healthy ? 0 : 1);
+        const exitCode = applyDoctorVersion(report, await versionCheck);
+        process.stdout.write(formatDoctorReport(report, json));
+        await exitOperationsCli(exitCode);
     } catch {
-        process.stdout.write(formatDoctorReport({ version, healthy: false, inspectionError: true, problems: ['Could not inspect setup.'], clients: [] }, json));
+        process.stdout.write(formatDoctorReport({ version: await versionCheck, healthy: false, inspectionError: true, problems: ['Could not inspect setup.'], clients: [] }, json));
         await exitOperationsCli(2);
     }
 }
@@ -313,12 +308,12 @@ if (process.argv[2] === 'auth') {
 }
 
 if (subcommand === 'update') {
-    const { runUpdate } = await import('./updateCommand.js');
+    const { runUpdate, UpdateError } = await import('./updateCommand.js');
     try {
         console.log(await runUpdate({ installedVersion: packageVersion, entrypointPath }));
         await exitOperationsCli(0);
     } catch (error) {
-        console.error('Update failed:', redactDiagnostic(error.message));
+        console.error('Update failed:', error instanceof UpdateError ? error.message : 'Could not inspect or update this installation.');
         await exitOperationsCli(1);
     }
 }
@@ -403,7 +398,7 @@ try {
     let pendingNotice;
     const factory = await prepareMcpServerFactory({ logger, takeUpdateNotice() {
         const notice = pendingNotice;
-        pendingNotice = undefined;
+        if (!useHttp) pendingNotice = undefined;
         return notice;
     } });
     // process.uptime() covers the whole life of this node process, including
