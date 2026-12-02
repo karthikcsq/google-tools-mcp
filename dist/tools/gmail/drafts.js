@@ -7,10 +7,11 @@ import { processMessagePart, constructRawMessage, constructRawMessageWithAttachm
 export function register(server) {
     server.addTool({
         name: 'createDraft',
-        description: 'Create a draft email in Gmail. Note the mechanics of the raw parameter.',
+        description: 'Create a draft email in Gmail. Set quoteThread to append the prior message when composing a threaded reply (default false).',
         parameters: z.object({
             raw: z.string().optional().describe("The entire email message in base64url encoded RFC 2822 format, ignores params.to, cc, bcc, subject, body, includeBodyHtml if provided"),
             threadId: z.string().optional().describe("The thread ID to associate this draft with"),
+            quoteThread: z.boolean().optional().describe("Append a quote when composing with threadId. Defaults to false. Ignored with raw."),
             to: z.array(z.string()).optional().describe("List of recipient email addresses. Each entry must be either 'addr@example.com' or 'Display Name <addr@example.com>'; non-ASCII display names are RFC 2047 encoded automatically. Other RFC 5322 forms (groups, comments, a quoted display name containing a '<') are sent through unencoded."),
             cc: z.array(z.string()).optional().describe("List of CC recipient email addresses"),
             bcc: z.array(z.string()).optional().describe("List of BCC recipient email addresses"),
@@ -47,11 +48,12 @@ export function register(server) {
 
     server.addTool({
         name: 'updateDraft',
-        description: 'Update an existing draft\'s content. Replaces the draft message with new content.',
+        description: 'Update an existing draft\'s content. Replaces the draft message with new content. Set quoteThread to append the prior message (default false).',
         parameters: z.object({
             id: z.string().describe("The ID of the draft to update"),
             raw: z.string().optional().describe("The entire email message in base64url encoded RFC 2822 format, ignores other params if provided"),
             threadId: z.string().optional().describe("The thread ID to associate this draft with"),
+            quoteThread: z.boolean().optional().describe("Append a quote when composing with threadId. Defaults to false. Ignored with raw."),
             to: z.array(z.string()).optional().describe("List of recipient email addresses. Each entry must be either 'addr@example.com' or 'Display Name <addr@example.com>'; non-ASCII display names are RFC 2047 encoded automatically. Other RFC 5322 forms (groups, comments, a quoted display name containing a '<') are sent through unencoded."),
             cc: z.array(z.string()).optional().describe("List of CC recipient email addresses"),
             bcc: z.array(z.string()).optional().describe("List of BCC recipient email addresses"),

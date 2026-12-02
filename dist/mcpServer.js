@@ -1,3 +1,4 @@
+import { getMissingScope } from './authScopes.js';
 // Official MCP SDK v2 facade.  This file deliberately owns only the transport
 // boundary: tool modules continue to use their established addTool shape.
 import http from 'node:http';

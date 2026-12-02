@@ -53,16 +53,15 @@ export async function inspectToken({ tokenPath = getTokenPath(), readFile = fs.r
     let token;
     try { token = JSON.parse(await readFile(tokenPath, 'utf8')); }
     catch (error) { return { status: error?.code === 'ENOENT' ? 'missing' : 'invalid' }; }
-    if (!Array.isArray(token.scopes)) return { status: 'scope-mismatch', missingScopes: [...SCOPES] };
-    const missingScopes = SCOPES.filter(scope => !token.scopes.includes(scope));
-    if (missingScopes.length) return { status: 'scope-mismatch', missingScopes };
     if (!token.refresh_token) return { status: 'invalid', reason: 'missing refresh token' };
     try {
         const secrets = await credentialsLoader();
         const client = new OAuth2(secrets.client_id, secrets.client_secret);
         client.setCredentials(token);
         await client.refreshAccessToken();
-        return { status: 'valid' };
+        const granted = client.credentials?.scope?.split(/\s+/) ?? token.scopes;
+        const missingScopes = Array.isArray(granted) ? SCOPES.filter(scope => !granted.includes(scope)) : [];
+        return missingScopes.length ? { status: 'valid', missingScopes } : { status: 'valid' };
     } catch {
         return { status: 'refresh-failed' };
     }

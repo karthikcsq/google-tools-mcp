@@ -1,3 +1,4 @@
+import { getMissingScope, SERVICE_SCOPES } from '../authScopes.js';
 // Tool registration — all categories loaded eagerly at startup.
 // (Claude Code doesn't support notifications/tools/list_changed,
 //  so lazy-loading doesn't work.)
@@ -192,7 +193,7 @@ export async function executeRetrySafeTool(toolName, args, execute, {
 }
 
 function appendHintToError(error, toolName) {
-    if (HINT_EXCLUDED_TOOLS.has(toolName)) return error;
+    if (getMissingScope(error) || HINT_EXCLUDED_TOOLS.has(toolName)) return error;
     if (!error) return error;
     // Avoid double-appending if something else (or a retry) already added it.
     const publicMessage = getPublicErrorMessage(error);
@@ -408,7 +409,7 @@ export async function registerAllTools(destination) {
     server.addTool({
         name: 'logout',
         description:
-            'Log out of the current Google account by deleting the saved OAuth token. The next tool call will require re-authentication.',
+            'Log out of the current Google account by deleting the saved OAuth token. Run npx google-tools-mcp auth in a terminal before calling Google tools again.',
         parameters: z.object({}),
         execute: async () => {
             const tokenPath = getTokenPath();
@@ -420,7 +421,7 @@ export async function registerAllTools(destination) {
             resetClients();
             return JSON.stringify({
                 success: true,
-                message: 'Logged out. The next tool call will require re-authentication.',
+                message: 'Logged out. Run npx google-tools-mcp auth in a terminal before calling Google tools again.',
             });
         },
     });
@@ -441,6 +442,7 @@ export async function registerAllTools(destination) {
                 const token = JSON.parse(tokenContent);
                 report.auth.tokenFile = 'present';
                 report.auth.hasRefreshToken = !!token.refresh_token;
+                report.auth.grantedScopes = token.scopes;
                 report.auth.type = token.type || 'unknown';
             } catch (err) {
                 report.auth.tokenFile = err.code === 'ENOENT' ? 'missing' : 'unreadable';
@@ -496,7 +498,8 @@ export async function registerAllTools(destination) {
 
                 // Forms — just check scope presence
                 report.services.forms = {
-                    status: SCOPES.some(s => s.includes('forms')) ? 'configured' : 'no_scope',
+                    status: !Array.isArray(report.auth.grantedScopes) ? 'unknown' :
+                        report.auth.grantedScopes.some(s => SERVICE_SCOPES.forms.includes(s) || SERVICE_SCOPES.drive.includes(s)) ? 'configured' : 'no_scope',
                 };
 
                 // Docs/Sheets — covered by Drive auth
@@ -664,7 +667,7 @@ export async function registerAllTools(destination) {
                 `- **Node version:** ${process.version}`,
                 `- **OS:** ${process.platform} ${os.release()} (${process.arch})`,
                 `- **Auth status:** ${authStatus}`,
-                `- **Scopes:** ${enabledScopes.join(', ')}`,
+                `- **Supported scopes:** ${enabledScopes.join(', ')}`,
             ].join('\n');
 
             const recent = args.includeDiagnostics ? readRecentToolCalls() : null;

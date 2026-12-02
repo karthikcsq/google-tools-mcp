@@ -334,6 +334,15 @@ const PARAMETER_SECTION_LENGTH = 50;
 // Gmail's draft parser can otherwise select this lossy fallback over filename*.
 const MAX_FALLBACK_LENGTH = 64;
 
+// RFC 2045's `token` grammar for an unquoted parameter section. A long
+// printable ASCII name can contain spaces or semicolons, which are legal in a
+// quoted filename but would terminate an unquoted RFC 2231 continuation. The
+// previous encoder emitted those continuation sections bare, so independent
+// parsers treated the text following a semicolon as a new parameter and lost
+// the filename. Extended (percent-encoded) sections are always tokens; plain
+// sections use this predicate to decide whether they need quoted-string syntax.
+const PARAMETER_TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+
 const percentEncode = (value) => {
     let out = '';
     for (const octet of Buffer.from(String(value), 'utf8')) {
@@ -403,7 +412,7 @@ export const asciiFallbackParameter = (value) => {
 export const encodeParameter = (name, value) => {
     const raw = String(value ?? '');
     const fallback = asciiFallbackParameter(raw);
-    const requiresExtended = needsEncoding(raw) || /[\x00-\x1F\x7F"\\]/.test(raw);
+    const requiresExtended = /^\s|\s$|\s{2}/.test(raw) || (raw.length > PARAMETER_SECTION_LENGTH && /\s/.test(raw)) || needsEncoding(raw) || /[\x00-\x1F\x7F"\\]/.test(raw);
     const encoded = requiresExtended ? percentEncode(raw) : raw;
     const sections = chunkPercentEncoded(encoded, PARAMETER_SECTION_LENGTH);
     if (!requiresExtended && sections.length === 1) return [`${name}="${fallback}"`];
@@ -412,7 +421,17 @@ export const encodeParameter = (name, value) => {
         parameters.push(`${name}*=UTF-8''${sections[0]}`);
     } else {
         sections.forEach((section, index) => {
-            parameters.push(`${name}*${index}${requiresExtended ? '*' : ''}=${index === 0 && requiresExtended ? "UTF-8''" : ''}${section}`);
+            const encodedPrefix = index === 0 && requiresExtended ? "UTF-8''" : '';
+            // A plain RFC 2231 section is still a parameter value. Quote it
+            // when it contains a separator or whitespace so semicolons,
+            // spaces, and other tspecials cannot be reinterpreted by a MIME
+            // parser. Quoting each section is legal RFC 2231 syntax and keeps
+            // ordinary long ASCII names free of unnecessary percent-encoding.
+            const sectionValue = `${encodedPrefix}${section}`;
+            const serialized = requiresExtended || PARAMETER_TOKEN.test(sectionValue)
+                ? sectionValue
+                : `"${sectionValue.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+            parameters.push(`${name}*${index}${requiresExtended ? '*' : ''}=${serialized}`);
         });
     }
     return parameters;
