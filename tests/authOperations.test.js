@@ -48,6 +48,7 @@ it('offers a usable consent path for every guarded method', async () => {
             expect({ method, covered: accepted.some(scope => requestedScopes(service).includes(scope) || (service === 'gmail' && requestedScopes('gmail-delete').includes(scope))) }).toEqual({ method, covered: true });
         }
     }
+    expect(requestedScopes('gmail-delete')).toEqual(['https://www.googleapis.com/auth/gmail.messages.delete']);
     expect(() => checkServiceScope({ grantedScopes: [] }, 'gmail', methodScopes.gmail['users.messages.delete'])).toThrow('auth --service gmail-delete');
     expect(() => checkServiceScope({ grantedScopes: [] }, 'gmail', ['unsupported'])).toThrow('outside the supported');
 });

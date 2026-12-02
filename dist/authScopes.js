@@ -6,7 +6,7 @@ const names = {
     drive: ['drive'],
     sheets: ['spreadsheets'],
     script: ['script.external_request'],
-    'gmail-delete': ['https://mail.google.com/'],
+    'gmail-delete': ['gmail.messages.delete'],
     gmail: ['gmail.modify', 'gmail.compose', 'gmail.send', 'gmail.settings.basic', 'gmail.settings.sharing'],
     calendar: ['calendar'],
     forms: ['forms.body', 'forms.body.readonly', 'forms.responses.readonly'],
