@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { getContactsClient } from '../../clients.js';
 import { publicError, isPublicError } from '../../errors.js';
@@ -54,21 +55,29 @@ export function register(server, clientForCall = getContactsClient) {
         return { contacts: (data.connections ?? []).map(p => compact(p, selected)), nextPageToken: data.nextPageToken ?? null };
     });
 
-    add('searchContacts', 'Find saved contacts by name, email or phone prefix. Returns up to 30 matches. An empty search is retried once because a cold Google search cache may lag.', {
+    add('searchContacts', 'Find saved contacts by name, email or phone prefix. Returns up to 30 matches. Only the first search after warming the cache retries an empty result. The cache warms again after ten minutes or a credential change.', {
         query: z.string().trim().min(1),
         pageSize: z.number().int().min(1).max(30).optional(),
     }, async (people, { query, pageSize = 10 }, selected, readMask) => {
         // People API requires an empty warmup query before searching its cache.
-        if (!warmups.has(people)) {
-            warmups.set(people, people.searchContacts({ query: '', readMask, pageSize: 1 }).catch(error => {
-                warmups.delete(people);
-                throw error;
-            }));
+        const credentials = people.context?._options.auth?.credentials;
+        const token = credentials?.refresh_token ?? credentials?.access_token;
+        const identity = token && createHash('sha256').update(token).digest('hex');
+        let state = warmups.get(people);
+        const cold = !state || state.identity !== identity || Date.now() - state.started >= 600_000;
+        if (cold) {
+            state = { identity, started: Date.now(), ready: people.searchContacts({ query: '', readMask, pageSize: 1 }) };
+            warmups.set(people, state);
         }
-        await warmups.get(people);
+        try {
+            await state.ready;
+        } catch (error) {
+            if (warmups.get(people) === state) warmups.delete(people);
+            throw error;
+        }
         const search = () => people.searchContacts({ query, readMask, pageSize });
         let { data } = await search();
-        if (!data.results?.length) {
+        if (cold && !data.results?.length) {
             await new Promise(resolve => setTimeout(resolve, 1500));
             ({ data } = await search());
         }

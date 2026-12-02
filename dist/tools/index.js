@@ -1,3 +1,4 @@
+import { methodScopes } from '../googleMethodScopes.js';
 import { getMissingScope, SERVICE_SCOPES } from '../authScopes.js';
 // Tool registration — all categories loaded eagerly at startup.
 // (Claude Code doesn't support notifications/tools/list_changed,
@@ -21,7 +22,7 @@ import { registerLegacyAliases } from './legacyAliases.js';
 
 export function contactsScopeStatus(grantedScopes) {
     if (!Array.isArray(grantedScopes)) return 'optional';
-    return SERVICE_SCOPES.contacts.some(scope => grantedScopes.includes(scope)) ? 'configured' : 'no_scope';
+    return methodScopes.contacts['people.get'].some(scope => grantedScopes.includes(scope)) ? 'configured' : 'no_scope';
 }
 
 const REPO = 'karthikcsq/google-tools-mcp';

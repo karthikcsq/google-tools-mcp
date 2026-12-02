@@ -369,6 +369,7 @@ describe('doctor report and setup inspection', () => {
             const tools = new Map();
             await registerAllTools({ addTool: definition => tools.set(definition.name, definition) });
             const report = JSON.parse(await tools.get('troubleshoot').execute({}));
+            expect(report.services.contacts).toEqual({ status: 'optional' });
             expect(report.config.warnings).toEqual(expect.arrayContaining([
                 expect.stringContaining(`${envPath}:1`),
             ]));

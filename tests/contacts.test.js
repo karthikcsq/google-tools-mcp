@@ -4,10 +4,11 @@ import { guardMethods, requestedScopes, SCOPES } from '../dist/authScopes.js';
 
 function fixture(grantedScopes = requestedScopes('contacts')) {
     const list = jest.fn(), searchContacts = jest.fn(), get = jest.fn();
-    const api = guardMethods({ people: { connections: { list }, searchContacts, get } }, 'contacts', { grantedScopes });
+    const credentials = {};
+    const api = guardMethods({ people: { context: { _options: { auth: { credentials } } }, connections: { list }, searchContacts, get } }, 'contacts', { grantedScopes });
     const tools = {};
     register({ addTool(tool) { tools[tool.name] = tool; } }, async () => api);
-    return { list, searchContacts, get, tools, call: async (name, args) => JSON.parse(await tools[name].execute(args)) };
+    return { credentials, list, searchContacts, get, tools, call: async (name, args) => JSON.parse(await tools[name].execute(args)) };
 }
 
 it('pages through saved contacts and preserves multiple addresses and missing names', async () => {
@@ -31,7 +32,7 @@ it('uses narrow masks for lookup and search, including cache warmup', async () =
     expect(searchContacts.mock.calls.map(([args]) => [args.query, args.readMask])).toEqual([['', 'names'], ['Fix', 'names'], ['Fix', 'names']]);
     searchContacts.mockResolvedValue({ data: {} });
     expect(await call('searchContacts', { query: 'absent' })).toEqual({ contacts: [] });
-    expect(searchContacts).toHaveBeenCalledTimes(5);
+    expect(searchContacts).toHaveBeenCalledTimes(4);
 });
 
 it('requests only optional read access and gates all three tools before contacting Google', async () => {
@@ -77,6 +78,7 @@ it('preserves revoked-token errors and distinguishes disabled API from unrelated
 it('reports optional, ungranted and configured Contacts access', async () => {
     const { contactsScopeStatus } = await import('../dist/tools/index.js');
     expect(contactsScopeStatus(undefined)).toBe('optional');
+    expect(contactsScopeStatus(['https://www.googleapis.com/auth/contacts'])).toBe('configured');
     expect(contactsScopeStatus([])).toBe('no_scope');
     expect(contactsScopeStatus(requestedScopes('contacts'))).toBe('configured');
 });
@@ -98,5 +100,24 @@ it('returns structured missing-scope details for OAuth and service-account users
     } finally {
         if (previous === undefined) delete process.env.SERVICE_ACCOUNT_PATH;
         else process.env.SERVICE_ACCOUNT_PATH = previous;
+    }
+});
+
+it('warms the same People client again on refresh-token rotation and ten-minute expiry', async () => {
+    const { credentials, searchContacts, call } = fixture();
+    searchContacts.mockResolvedValue({ data: { results: [{ person: {} }] } });
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(0);
+    try {
+        credentials.refresh_token = 'fixture-a';
+        const search = () => call('searchContacts', { query: 'x' });
+        await search();
+        await search();
+        credentials.refresh_token = 'fixture-b';
+        await search();
+        clock.mockReturnValue(600_001);
+        await search();
+        expect(searchContacts.mock.calls.map(([args]) => args.query)).toEqual(['', 'x', 'x', '', 'x', '', 'x']);
+    } finally {
+        clock.mockRestore();
     }
 });

@@ -52,7 +52,7 @@ const { register: registerFindAndReplace } = await import('../dist/tools/docs/fi
 const { registerAllTools } = await import('../dist/tools/index.js');
 const { setResultHandle, setResultWarning, setResultResourceState } = await import('../dist/handleRuntime.js');
 const { register: registerAppendText } = await import('../dist/tools/docs/appendToGoogleDoc.js');
-const { registerSheetsTools } = await import('../dist/tools/sheets/index.js');
+const { registerSheetsTools, additiveExemptions } = await import('../dist/tools/sheets/index.js');
 const { register: registerGetFileInfo } = await import('../dist/tools/drive/getFileInfo.js');
 const { register: registerDeleteFile } = await import('../dist/tools/drive/deleteFile.js');
 const { beginDocsMutation } = await import('../dist/docsHandles.js');
@@ -749,6 +749,7 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
                                     columnCount: 12,
                                 },
                             },
+                            rowGroups: Array.from({ length: 101 }, (_, i) => ({ depth: 1, range: { startIndex: i, endIndex: i + 1 } })),
                             charts:
                                 index === 0
                                     ? [
@@ -776,6 +777,8 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
             expect(result.isError).toBeFalsy();
             const payload = JSON.parse(result.content[0].text);
             expect(payload.sheets).toHaveLength(8);
+            expect(payload.sheets[0].rowGroups).toHaveLength(100);
+            expect(payload.sheets[0]).toMatchObject({ rowGroupCount: 101, rowGroupsTruncated: true });
             expect(result.readHandle).toMatch(/^[A-Za-z0-9_-]{43}$/);
             expect(payload.sheets[0].charts[0]).toEqual({
                 chartId: 55,
@@ -787,15 +790,21 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
         }
     });
 
-    it.each(['deleteSheet', 'deleteColumns'])(
-        '%s requires complete fresh value authority as well as structure and consumes both handles',
-        async (tool) => {
+    it.each([['deleteSheet', true], ['deleteSheet', false], ['deleteColumns', true], ['deleteColumns', false]])(
+        '%s consumes both handles with read-back failure=%s',
+        async (tool, readbackFails) => {
             let cell = {
                 userEnteredValue: { formulaValue: '=1+1' },
                 effectiveValue: { numberValue: 2 },
                 formattedValue: '2',
             };
-            const destructiveWrite = jest.fn(async () => ({ data: {} }));
+            const destructiveWrite = jest.fn(async () => {
+                if (readbackFails) fakeSheets.spreadsheets.get.mockRejectedValueOnce(new Error('read failed'));
+                else fakeSheets.spreadsheets.get.mockResolvedValueOnce({ data: { sheets: [{
+                    properties: { sheetId: 0, title: 'Sheet1', gridProperties: { columnCount: 1, rowCount: 2 } },
+                }] } });
+                return { data: {} };
+            });
             fakeDrive = {
                 files: {
                     get: jest.fn(async () => ({ data: { version: '1' } })),
@@ -890,6 +899,8 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
                 });
                 expect(deleted.isError).toBeFalsy();
                 expect(deleted.readHandle).toBeUndefined();
+                if (readbackFails) expect(textOf(deleted)).toContain('remaining structure could not be observed');
+                else expect(deleted.structuredContent.observedResourceState.structure.sheets[0].columnCount).toBe(1);
                 expect(destructiveWrite).toHaveBeenCalledTimes(1);
                 expect(
                     (
@@ -980,12 +991,78 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
         } finally { await handler.close(); }
     });
 
+    it.each([
+        ['createTable', { name: 'NewTable', range: 'Tab!A:C' }, { range: 'Other!A1:B2' }],
+        ['renameSheet', { sheetId: 1, newName: 'Renamed' }, { sheetId: 9 }],
+        ['freezeRowsAndColumns', { frozenRows: 2 }, { sheetName: 'Missing' }],
+        ['groupRows', { groups: [{ startRowIndex: 1, endRowIndex: 2 }] }, { sheetName: 'Missing' }],
+        ['ungroupAllRows', {}, { sheetName: 'Missing' }],
+        ['ungroupAllRows', { totalRows: 5 }, { sheetName: 'Missing' }],
+        ['updateTableRange', { tableIdentifier: 'Table1', range: 'Tab!A1:B7' }, { range: 'Other!A1:B7' }],
+    ])('%s validates its target and returns observed post-write structure', async (name, args, wrong) => {
+        const properties = { sheetId: 1, title: 'Tab', gridProperties: { rowCount: 600, columnCount: 4 } };
+        const group = { depth: 1, range: { sheetId: 1, dimension: 'ROWS', startIndex: 0, endIndex: 2 } };
+        const table = { tableId: '1', name: 'Table1', range: { sheetId: 1, endRowIndex: 2, endColumnIndex: 2 } };
+        const sheet = { properties, rowGroups: name === 'ungroupAllRows' ? [{ ...group, range: { ...group.range, endIndex: 550 } }] : [], tables: [table] };
+        const batchUpdate = jest.fn(async ({ requestBody: { requests: [request] } }) => {
+            const updated = request.updateSheetProperties?.properties;
+            if (updated?.title) properties.title = updated.title;
+            if (updated?.gridProperties) Object.assign(properties.gridProperties, updated.gridProperties);
+            if (request.addTable) {
+                expect(request.addTable.table.range).toEqual({ sheetId: 1, startRowIndex: 0, endRowIndex: 600, startColumnIndex: 0, endColumnIndex: 3 });
+                const created = { ...request.addTable.table, tableId: '2' };
+                sheet.tables.push(created);
+                return { data: { replies: [{ addTable: { table: created } }] } };
+            }
+            if (request.updateTable) table.range = request.updateTable.table.range;
+            if (request.addDimensionGroup) sheet.rowGroups.push({ depth: 1, range: request.addDimensionGroup.range });
+            if (request.deleteDimensionGroup) sheet.rowGroups = args.totalRows ? [{ ...group, range: { ...group.range, startIndex: 5, endIndex: 550 } }, sheet.rowGroups[1]] : [];
+            return { data: {} };
+        });
+        fakeSheets = { spreadsheets: { get: async () => ({ data: { sheets: [sheet] } }), batchUpdate } };
+        fakeDrive = { files: { get: async () => ({ data: { version: '1' } }) } };
+        const handler = createV2HttpHandler(await buildFactory(), { auth: { token: TOKEN } });
+        const spreadsheetId = 'structural-' + name;
+        const read = () => call(handler, 'getSpreadsheetInfo', { spreadsheetId });
+        const mutate = (readHandle, overrides) => call(handler, name, { spreadsheetId, ...args, ...overrides, readHandle });
+        try {
+            const first = await read();
+            if (name === 'updateTableRange') table.range.endRowIndex++;
+            else if (name === 'freezeRowsAndColumns') properties.gridProperties.frozenColumnCount = 1;
+            else if (name === 'renameSheet') properties.title = 'Changed';
+            else sheet.rowGroups.push({ depth: 2, collapsed: true, range: { ...group.range, startIndex: 501, endIndex: 505 } });
+            expect((await mutate(first.readHandle)).isError).toBe(true);
+            const fresh = await read();
+            expect((await mutate(fresh.readHandle, { spreadsheetId: 'foreign' })).isError).toBe(true);
+            expect((await mutate(fresh.readHandle, wrong)).isError).toBe(true);
+            expect(batchUpdate).not.toHaveBeenCalled();
+            if (name === 'updateTableRange') expect((await mutate(fresh.readHandle, { range: 'Tab!A1' })).isError).toBe(true);
+            const result = await mutate(fresh.readHandle);
+            if (name === 'ungroupAllRows' && args.totalRows) expect(textOf(result)).toContain('1 original group range(s) changed; 2 group(s) remain');
+            else if (name === 'ungroupAllRows') {
+                expect(batchUpdate.mock.calls[0][0].requestBody.requests.map(r => r.deleteDimensionGroup.range.startIndex)).toEqual([501, 0]);
+                expect(textOf(result)).toContain('2 original group range(s) changed');
+            }
+            expect(result.isError).toBeFalsy();
+            expect(batchUpdate).toHaveBeenCalledTimes(1);
+            expect(result.readHandle).toEqual(expect.any(String));
+            expect(result.readHandle).not.toBe(fresh.readHandle);
+            if (name === 'freezeRowsAndColumns') expect(batchUpdate.mock.calls[0][0].requestBody.requests[0].updateSheetProperties.properties.sheetId).toBe(1);
+            expect(result.structuredContent.observedResourceState.structure.sheets[0]).toMatchObject({
+                title: properties.title, frozenRowCount: properties.gridProperties.frozenRowCount ?? 0,
+                rowGroups: sheet.rowGroups, tables: expect.arrayContaining([{ ...table, range: expect.objectContaining(table.range) }]),
+            });
+            expect((await mutate(fresh.readHandle)).isError).toBe(true);
+            expect(batchUpdate).toHaveBeenCalledTimes(1);
+        } finally { await handler.close(); }
+    });
+
     it('checks every registered Sheets mutation against the modern missing-handle contract', async () => {
-        const existingExceptions = new Set(['appendRows', 'addSheet', 'duplicateSheet', 'renameSheet',
-            'freezeRowsAndColumns', 'addConditionalFormatting', 'groupRows', 'ungroupAllRows',
-            'createTable', 'updateTableRange', 'appendTableRows', 'insertChart']);
         const readsOrNewFile = new Set(['readSpreadsheet', 'getSpreadsheetInfo', 'getTable', 'listTables', 'readCellFormat', 'createSpreadsheet']);
         const fixtures = {
+            createTable: { name: 'NewTable', range: 'A1:B3' },
+            renameSheet: { sheetId: 1, newName: 'Renamed' }, updateTableRange: { tableIdentifier: 'Table1', range: 'A1:B3' },
+            freezeRowsAndColumns: { frozenRows: 1 }, groupRows: { groups: [{ startRowIndex: 1, endRowIndex: 3 }] }, ungroupAllRows: {},
             autoResizeColumns: {}, setColumnWidths: { columnWidths: [{ column: 'A', width: 50 }] },
             writeSpreadsheet: { range: 'A1', values: [[1]] }, batchWrite: { data: [{ range: 'A1', values: [[1]] }] },
             clearRange: { range: 'A1' }, deleteChart: { chartId: 1 }, deleteSheet: { sheetId: 1 },
@@ -1003,7 +1080,7 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
         }] } }), batchUpdate } };
         const handler = createV2HttpHandler(await buildFactory(), { auth: { token: TOKEN } });
         try {
-            for (const name of names.filter(n => !readsOrNewFile.has(n) && !existingExceptions.has(n))) {
+            for (const name of names.filter(n => !readsOrNewFile.has(n) && !additiveExemptions.has(n))) {
                 expect(Object.keys(fixtures)).toContain(name);
                 const result = await call(handler, name, { spreadsheetId: 'guards', ...fixtures[name] });
                 expect([name, result.isError, textOf(result)]).toEqual([name, true, expect.stringMatching(/readHandle/i)]);

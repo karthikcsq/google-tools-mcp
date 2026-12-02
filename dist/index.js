@@ -9,8 +9,8 @@
 //   google-tools-mcp auth     Run the interactive OAuth flow
 //   google-tools-mcp setup    Guided setup: enable APIs, create credentials, authenticate
 //   google-tools-mcp doctor   Inspect setup without changing files or tokens
-import { SERVICE_SCOPES } from './authScopes.js';
 import './config.js';
+import { SERVICE_SCOPES } from './authScopes.js';
 import { createRequire } from 'module';
 import { fileURLToPath } from 'node:url';
 import { logger } from './logger.js';
