@@ -155,6 +155,9 @@ function summarizeSheetObjects(entry) {
         endColumnIndex: value.endColumnIndex ?? null,
     } : null;
     return {
+        frozenRowCount: entry?.properties?.gridProperties?.frozenRowCount ?? 0,
+        frozenColumnCount: entry?.properties?.gridProperties?.frozenColumnCount ?? 0,
+        rowGroups: entry?.rowGroups ?? [],
         charts: (entry?.charts ?? []).map((chart) => ({
             chartId: chart?.chartId ?? null,
             position: chart?.position ?? null,
@@ -179,6 +182,13 @@ function sheetsFromMetadata(data, { includeObjects = false } = {}) {
     })).filter((entry) => Number.isSafeInteger(entry.sheetId) && typeof entry.title === 'string' && entry.title.length > 0);
     if (sheets.length === 0) throw publicError('The spreadsheet has no readable sheets.');
     return sheets;
+}
+
+export function rangeOnStructureSheet(input, sheet) {
+    const { sheet: qualifier, a1 } = splitSheetAndA1(input);
+    if (qualifier !== null && parseSheetName(qualifier) !== sheet.title)
+        throw publicError('The requested range is on a different sheet from the observed table.');
+    return a1;
 }
 
 export function canonicalizeSheetRange(input, sheets) {
@@ -258,7 +268,7 @@ async function getSheetMetadata(sheets, spreadsheetId, { includeObjects = false 
         spreadsheetId,
         includeGridData: false,
         fields: includeObjects
-            ? 'spreadsheetId,properties(title),sheets(properties(sheetId,title,hidden,gridProperties(rowCount,columnCount)),charts(chartId,position,spec),tables(tableId,name,range))'
+            ? 'spreadsheetId,properties(title),sheets(properties(sheetId,title,hidden,gridProperties(rowCount,columnCount,frozenRowCount,frozenColumnCount)),rowGroups(range,depth,collapsed),charts(chartId,position,spec),tables(tableId,name,range))'
             : 'spreadsheetId,properties(title),sheets(properties(sheetId,title,hidden,gridProperties(rowCount,columnCount)))',
     });
     if (!response?.data || typeof response.data !== 'object') {
@@ -502,6 +512,9 @@ export async function readSheetsStructureBaseline({ drive, sheets, spreadsheetId
         rowCount: sheet.rowCount,
         columnCount: sheet.columnCount,
         hidden: sheet.hidden,
+        frozenRowCount: sheet.frozenRowCount,
+        frozenColumnCount: sheet.frozenColumnCount,
+        rowGroupsHash: hash(sheet.rowGroups),
         chartsHash: hash(sheet.charts),
         tablesHash: hash(sheet.tables),
     }));
@@ -513,6 +526,9 @@ export async function readSheetsStructureBaseline({ drive, sheets, spreadsheetId
             rowCount: sheet.rowCount,
             columnCount: sheet.columnCount,
             hidden: sheet.hidden,
+            frozenRowCount: sheet.frozenRowCount,
+            frozenColumnCount: sheet.frozenColumnCount,
+            rowGroups: sheet.rowGroups,
             // `structure` above fingerprints the complete chart spec. Return the
             // same bounded object to the caller so a successor never grants
             // authority over a chart configuration that the caller did not see.
@@ -789,6 +805,13 @@ export async function beginSheetsMutation({ spreadsheetId, readHandle, drive, sh
         await abort();
         throw error;
     }
+}
+
+export function resolveStructureSheet(sheets, { sheetId, sheetName }) {
+    const sheet = sheetId !== undefined ? sheets.find(item => item.sheetId === sheetId)
+        : sheetName !== undefined ? sheets.find(item => item.title === sheetName) : sheets[0];
+    if (!sheet) throw publicError('Requested sheet was not present in the observed spreadsheet.');
+    return sheet;
 }
 
 export function resizeDimensions(sheets, { sheetName, columns }) {

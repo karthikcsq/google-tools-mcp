@@ -21,6 +21,12 @@ const { register: registerCopyFormatting } = await import('../dist/tools/sheets/
 const { register: registerAutoResize } = await import('../dist/tools/sheets/autoResizeColumns.js');
 const { register: registerFormatCells } = await import('../dist/tools/sheets/formatCells.js');
 
+const { register: registerRenameSheet } = await import('../dist/tools/sheets/renameSheet.js');
+const { register: registerFreezeRowsAndColumns } = await import('../dist/tools/sheets/freezeRowsAndColumns.js');
+const { register: registerGroupRows } = await import('../dist/tools/sheets/groupRows.js');
+const { register: registerUngroupAllRows } = await import('../dist/tools/sheets/ungroupAllRows.js');
+const { register: registerUpdateTableRange } = await import('../dist/tools/sheets/updateTableRange.js');
+
 const log = { info() {}, error() {}, warn() {}, debug() {} };
 
 function serverFor(register) {
@@ -36,6 +42,7 @@ function spreadsheetMetadata() {
             sheets: [
                 {
                     properties: { sheetId: 0, title: 'Sheet1', hidden: false, gridProperties: { rowCount: 100, columnCount: 20 } },
+                    rowGroups: [{ depth: 1, range: { sheetId: 0, dimension: 'ROWS', startIndex: 0, endIndex: 2 } }],
                     charts: [{ chartId: 17, position: { newSheet: true }, spec: { title: 'Trend' } }],
                     tables: [{ tableId: 'table-1', name: 'Accounts', range: { sheetId: 0, startRowIndex: 0, endRowIndex: 5, startColumnIndex: 0, endColumnIndex: 3 } }],
                 },
@@ -75,6 +82,11 @@ describe('legacy Sheets lease metadata adapters', () => {
     });
 
     it.each([
+        ['renameSheet', registerRenameSheet, { sheetId: 0, newName: 'New' }],
+        ['freezeRowsAndColumns', registerFreezeRowsAndColumns, { frozenRows: 2 }],
+        ['groupRows', registerGroupRows, { groups: [{ startRowIndex: 1, endRowIndex: 2 }] }],
+        ['ungroupAllRows', registerUngroupAllRows, {}],
+        ['updateTableRange', registerUpdateTableRange, { tableIdentifier: 'Accounts', range: 'A1:D5' }],
         ['autoResizeColumns', registerAutoResize, { sheetName: 'Sheet2', columns: '' }],
         ['deleteSheet', registerDeleteSheet, { sheetId: 1 }],
         ['deleteChart', registerDeleteChart, { chartId: 17 }],

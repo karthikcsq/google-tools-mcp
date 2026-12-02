@@ -979,12 +979,68 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
         } finally { await handler.close(); }
     });
 
+    it.each([
+        ['renameSheet', { sheetId: 1, newName: 'Renamed' }, { sheetId: 9 }],
+        ['freezeRowsAndColumns', { frozenRows: 2 }, { sheetName: 'Missing' }],
+        ['groupRows', { groups: [{ startRowIndex: 1, endRowIndex: 2 }] }, { sheetName: 'Missing' }],
+        ['ungroupAllRows', {}, { sheetName: 'Missing' }],
+        ['updateTableRange', { tableIdentifier: 'Table1', range: 'A1:B3' }, { range: 'Other!A1:B3' }],
+    ])('%s validates its target and returns observed post-write structure', async (name, args, wrong) => {
+        const properties = { sheetId: 1, title: 'Tab', gridProperties: { rowCount: 10, columnCount: 4 } };
+        const group = { depth: 1, range: { sheetId: 1, dimension: 'ROWS', startIndex: 0, endIndex: 2 } };
+        const table = { tableId: '1', name: 'Table1', range: { sheetId: 1, endRowIndex: 2, endColumnIndex: 2 } };
+        const sheet = { properties, rowGroups: name === 'ungroupAllRows' ? [group] : [], tables: [table] };
+        const batchUpdate = jest.fn(async ({ requestBody: { requests: [request] } }) => {
+            if (request.updateSheetProperties) Object.assign(properties, request.updateSheetProperties.properties);
+            if (request.updateTable) table.range = request.updateTable.table.range;
+            if (request.addDimensionGroup) sheet.rowGroups.push({ depth: 1, range: request.addDimensionGroup.range });
+            if (request.deleteDimensionGroup) sheet.rowGroups = [];
+            return { data: {} };
+        });
+        fakeSheets = { spreadsheets: { get: async () => ({ data: { sheets: [sheet] } }), batchUpdate } };
+        fakeDrive = { files: { get: async () => ({ data: { version: '1' } }) } };
+        const handler = createV2HttpHandler(await buildFactory(), { auth: { token: TOKEN } });
+        const spreadsheetId = 'structural-' + name;
+        const read = () => call(handler, 'getSpreadsheetInfo', { spreadsheetId });
+        const mutate = (readHandle, overrides) => call(handler, name, { spreadsheetId, ...args, ...overrides, readHandle });
+        try {
+            const first = await read();
+            if (name === 'updateTableRange') table.range.endRowIndex++;
+            else if (name === 'freezeRowsAndColumns') properties.gridProperties.frozenColumnCount = 1;
+            else if (name === 'renameSheet') properties.title = 'Changed';
+            else sheet.rowGroups.push({ ...group, collapsed: true });
+            expect((await mutate(first.readHandle)).isError).toBe(true);
+            const fresh = await read();
+            expect((await mutate(fresh.readHandle, wrong)).isError).toBe(true);
+            expect(batchUpdate).not.toHaveBeenCalled();
+            const result = await mutate(fresh.readHandle);
+            expect(result.isError).toBeFalsy();
+            expect(batchUpdate).toHaveBeenCalledTimes(1);
+            expect(result.readHandle).toEqual(expect.any(String));
+            expect(result.readHandle).not.toBe(fresh.readHandle);
+            expect(result.structuredContent.observedResourceState.structure.sheets[0]).toMatchObject({
+                title: properties.title, frozenRowCount: properties.gridProperties.frozenRowCount ?? 0,
+                rowGroups: sheet.rowGroups, tables: [{ range: table.range }],
+            });
+            expect((await mutate(fresh.readHandle)).isError).toBe(true);
+            expect(batchUpdate).toHaveBeenCalledTimes(1);
+        } finally { await handler.close(); }
+    });
+
     it('checks every registered Sheets mutation against the modern missing-handle contract', async () => {
-        const existingExceptions = new Set(['appendRows', 'addSheet', 'duplicateSheet', 'renameSheet',
-            'freezeRowsAndColumns', 'addConditionalFormatting', 'groupRows', 'ungroupAllRows',
-            'createTable', 'updateTableRange', 'appendTableRows', 'insertChart']);
+        const additiveExemptions = new Set([
+            'appendRows', // Inserts rows through values.append with INSERT_ROWS.
+            'addSheet', // Creates a new tab.
+            'duplicateSheet', // Copies an existing tab into a new tab.
+            'addConditionalFormatting', // Inserts a new rule into the rule list.
+            'createTable', // Adds a table object to the sheet.
+            'appendTableRows', // Inserts rows with INSERT_ROWS after the table.
+            'insertChart', // Adds a new embedded chart.
+        ]);
         const readsOrNewFile = new Set(['readSpreadsheet', 'getSpreadsheetInfo', 'getTable', 'listTables', 'readCellFormat', 'createSpreadsheet']);
         const fixtures = {
+            renameSheet: { sheetId: 1, newName: 'Renamed' }, updateTableRange: { tableIdentifier: 'Table1', range: 'A1:B3' },
+            freezeRowsAndColumns: { frozenRows: 1 }, groupRows: { groups: [{ startRowIndex: 1, endRowIndex: 3 }] }, ungroupAllRows: {},
             autoResizeColumns: {}, setColumnWidths: { columnWidths: [{ column: 'A', width: 50 }] },
             writeSpreadsheet: { range: 'A1', values: [[1]] }, batchWrite: { data: [{ range: 'A1', values: [[1]] }] },
             clearRange: { range: 'A1' }, deleteChart: { chartId: 1 }, deleteSheet: { sheetId: 1 },
@@ -1002,7 +1058,7 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
         }] } }), batchUpdate } };
         const handler = createV2HttpHandler(await buildFactory(), { auth: { token: TOKEN } });
         try {
-            for (const name of names.filter(n => !readsOrNewFile.has(n) && !existingExceptions.has(n))) {
+            for (const name of names.filter(n => !readsOrNewFile.has(n) && !additiveExemptions.has(n))) {
                 expect(Object.keys(fixtures)).toContain(name);
                 const result = await call(handler, name, { spreadsheetId: 'guards', ...fixtures[name] });
                 expect([name, result.isError, textOf(result)]).toEqual([name, true, expect.stringMatching(/readHandle/i)]);

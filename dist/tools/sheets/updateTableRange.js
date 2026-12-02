@@ -1,12 +1,15 @@
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
-import { getSheetsClient } from '../../clients.js';
+import { beginSheetsStructureMutation, rangeOnStructureSheet, ResourceReadHandleParameter } from '../../resourceHandles.js';
+import { guardMutation } from '../../readTracker.js';
+import { getDriveClient, getSheetsClient } from '../../clients.js';
 import * as SheetsHelpers from '../../googleSheetsApiHelpers.js';
 export function register(server) {
     server.addTool({
         name: 'updateTableRange',
         description: "Modifies a table's dimensions (add/remove rows and columns) by updating its range. The new range must include the original table range.",
         parameters: z.object({
+            readHandle: ResourceReadHandleParameter,
             spreadsheetId: z
                 .string()
                 .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
@@ -20,15 +23,19 @@ export function register(server) {
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
             log.info(`Updating table range for "${args.tableIdentifier}": ${args.range}`);
+            let lease;
             try {
-                // Resolve the table to get its current info
-                const { table, sheetName } = await SheetsHelpers.resolveTableIdentifier(sheets, args.spreadsheetId, args.tableIdentifier);
-                // Parse the new range
-                const { a1Range } = SheetsHelpers.parseRange(args.range);
-                const sheetId = await SheetsHelpers.resolveSheetId(sheets, args.spreadsheetId, sheetName || undefined);
-                const newRange = SheetsHelpers.parseA1ToGridRange(a1Range, sheetId);
-                // Update the table range
-                const updatedTable = await SheetsHelpers.updateTableRangeHelper(sheets, args.spreadsheetId, table.tableId || '', newRange);
+                lease = await beginSheetsStructureMutation({
+                    spreadsheetId: args.spreadsheetId, readHandle: args.readHandle,
+                    sheets, drive: await getDriveClient(), legacyGuard: () => guardMutation(args.spreadsheetId),
+                });
+                const matches = table => table.tableId === args.tableIdentifier ||
+                    table.name?.toLowerCase() === args.tableIdentifier.toLowerCase();
+                const sheet = lease.structure.find(sheet => sheet.tables.some(matches));
+                if (!sheet) throw new UserError('The requested table was not present in the observed spreadsheet.');
+                const table = sheet.tables.find(matches);
+                const newRange = SheetsHelpers.parseA1ToGridRange(rangeOnStructureSheet(args.range, sheet), sheet.sheetId);
+                const updatedTable = await lease.write(() => SheetsHelpers.updateTableRangeHelper(sheets, args.spreadsheetId, table.tableId, newRange));
                 return JSON.stringify({
                     url: `https://docs.google.com/spreadsheets/d/${args.spreadsheetId}/edit`,
                     tableId: updatedTable.tableId,
@@ -42,6 +49,7 @@ export function register(server) {
                 }, null, 2);
             }
             catch (error) {
+                await lease?.abort();
                 log.error(`Error updating table range: ${error.message || error}`);
                 if (error instanceof UserError)
                     throw error;
