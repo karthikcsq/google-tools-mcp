@@ -5,6 +5,7 @@ import { getTasksClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'completeTask',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
         description: 'Marks a task as completed.',
         parameters: z.object({
             taskListId: z.string().describe('ID of the task list containing the task'),

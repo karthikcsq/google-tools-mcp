@@ -4,7 +4,8 @@ import { getMapsApiKey, mapsFetch } from './mapsClient.js';
 export function register(server) {
     server.addTool({
         name: 'mapsReverseGeocode',
-        description: 'Convert coordinates to the nearest formatted street address.',
+        annotations: { readOnlyHint: true, openWorldHint: true },
+        description: 'Convert coordinates to the nearest formatted street address. Use mapsGeocode when starting with an address.',
         parameters: z.object({
             latitude: z.number().min(-90).max(90).describe('Latitude in degrees'),
             longitude: z.number().min(-180).max(180).describe('Longitude in degrees'),

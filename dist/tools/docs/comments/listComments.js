@@ -38,6 +38,7 @@ function isUnanswered(comment) {
 export function register(server) {
     server.addTool({
         name: 'listComments',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description: 'Lists comments in a document with accurate reply metadata, resolved status, and quoted text. Supports incremental polling (updatedAfter), pagination (maxResults/pageToken), and an unansweredOnly filter. Returns data needed to call getComment, replyToComment, resolveComment, updateComment, or deleteComment. Comment/reply/quoted text over 2,000 characters is truncated with a "…[truncated]" marker.',
         parameters: DocumentIdParameter.extend({
             maxResults: z

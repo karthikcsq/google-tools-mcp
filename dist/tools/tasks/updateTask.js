@@ -5,6 +5,7 @@ import { getTasksClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'updateTask',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
         description:
             'Updates fields on an existing task. Only provided fields are changed; omitted fields are left as-is.',
         parameters: z.object({

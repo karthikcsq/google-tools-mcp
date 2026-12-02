@@ -5,6 +5,7 @@ import * as SheetsHelpers from '../../googleSheetsApiHelpers.js';
 export function register(server) {
     server.addTool({
         name: 'listTables',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description: 'Lists all tables in a spreadsheet or specific sheet. Use this to discover table names and IDs before performing table operations.',
         parameters: z.object({
             spreadsheetId: z

@@ -5,6 +5,7 @@ import { getFormsClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'create_form',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         description:
             'Creates a new Google Form with a title and optional description. Returns the form ID, edit URL, and responder URL.',
         parameters: z.object({

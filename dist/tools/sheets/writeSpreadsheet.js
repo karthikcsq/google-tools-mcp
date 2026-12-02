@@ -1,3 +1,4 @@
+import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getDriveClient, getSheetsClient } from '../../clients.js';
@@ -7,7 +8,10 @@ import { beginSheetsMutation, prepareSheetValueTargets, ResourceReadHandleParame
 export function register(server) {
     server.addTool({
         name: 'writeSpreadsheet',
-        description: 'Writes data to a range in a spreadsheet, overwriting existing values. Use appendRows to add data without overwriting.',
+        annotations: sheetWriteAnnotations('writeSpreadsheet', true),
+        description: "Write values to one spreadsheet range. " +
+            "Use batchWrite for several ranges. " +
+            "Use appendRows to add data without overwriting.",
         parameters: z.object({
             spreadsheetId: z
                 .string()

@@ -4,6 +4,7 @@ import { getDriveClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'moveFile',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
         description: 'Moves a file or folder to a different Drive folder. By default adds the new parent while keeping existing parents; set removeFromAllParents=true for a true move.',
         parameters: z.object({
             fileId: z

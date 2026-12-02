@@ -43,8 +43,9 @@ const ListHeadingsParameters = DocumentIdParameter.extend({
 export function register(server) {
     server.addTool({
         name: 'listHeadings',
-        description: 'Lists a document\'s headings — text, headingId, level, and start index — using a narrow field mask, so the response is proportional to the number of headings rather than to the size of the document. ' +
-            'Use this to see a document\'s outline, to pick a section to edit (the start index feeds modifyText, deleteRange, and replaceRangeWithMarkdown; the headingId feeds replaceRangeWithMarkdown\'s headingId target), and to look up the heading ids that in-document links point at. ' +
+        annotations: { readOnlyHint: true, openWorldHint: true },
+        description: "Get just the heading text, IDs, levels, and edit indices. " +
+            "Use readDocument for a broader structural map. " +
             'TITLE counts as level 1 and SUBTITLE as level 2, matching the markdown export. ' +
             'headingId is null when Google Docs has not assigned one yet — it only assigns an id once a heading has been used as a link target — and this tool never invents one, because a made-up id would not resolve. ' +
             'Headings inside table cells are excluded: they are not part of the document outline. ' +

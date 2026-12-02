@@ -12,6 +12,7 @@ const GOOGLE_SHEET_MIME_TYPE = 'application/vnd.google-apps.spreadsheet';
 export function register(server) {
     server.addTool({
         name: 'copyFile',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         description: "Creates a copy of a file or document in Google Drive. Returns the new copy's ID and URL.",
         parameters: z.object({
             fileId: z

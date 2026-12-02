@@ -6,6 +6,7 @@ import * as GDocsHelpers from '../../googleDocsApiHelpers.js';
 export function register(server) {
     server.addTool({
         name: 'listTabs',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description: "Lists all tabs in a document with their IDs and hierarchy. Use the returned tab IDs with other tools' tabId parameter to target a specific tab.",
         parameters: DocumentIdParameter.extend({
             includeContent: z

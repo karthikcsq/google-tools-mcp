@@ -6,10 +6,12 @@ import { getCalendarClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'getBusy',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description:
-            'Returns busy time blocks for one or more people in a given time range. ' +
-            'Works across your Google Workspace org without needing calendar sharing — you see when people are busy but not event details. ' +
-            'Pass email addresses as calendar_ids to check other people.',
+            "List occupied calendar intervals. " +
+            "Use getFree to find available slots. " +
+            "Works across your Google Workspace org without needing calendar sharing — you see when people are busy but not event details. " +
+            "Pass email addresses as calendar_ids to check other people.",
         parameters: z.object({
             time_min: z
                 .string()

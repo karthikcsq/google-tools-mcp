@@ -5,6 +5,7 @@ import { getCalendarClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'moveEvent',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
         description:
             'Moves an event from one calendar to another. The event is removed from the source calendar and added to the destination.',
         parameters: z.object({

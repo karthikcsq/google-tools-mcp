@@ -7,6 +7,7 @@ import { ReadHandleParameter, beginDocsMutation } from '../../docsHandles.js';
 export function register(server) {
     server.addTool({
         name: 'renameTab',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
         description: 'Renames a tab in a Google Docs document. Use listDocumentTabs to get tab IDs first.',
         parameters: DocumentIdParameter.extend({
             tabId: z

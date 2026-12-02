@@ -39,6 +39,7 @@ function formatTransitDetails(details) {
 export function register(server) {
     server.addTool({
         name: 'mapsDirections',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description: 'Get a route summary and turn-by-turn instructions between addresses or coordinates.',
         parameters: z.object({
             origin: waypoint.describe('Route start: address string or {latitude, longitude}'),

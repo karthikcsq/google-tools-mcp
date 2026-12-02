@@ -1,3 +1,4 @@
+import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getSheetsClient } from '../../clients.js';
@@ -5,7 +6,10 @@ import * as SheetsHelpers from '../../googleSheetsApiHelpers.js';
 export function register(server) {
     server.addTool({
         name: 'appendTableRows',
-        description: 'Appends rows to the end of a table using table-aware insertion. This method respects footers and automatically inserts rows before the footer if one exists.',
+        annotations: sheetWriteAnnotations('appendTableRows'),
+        description: "Append rows to a Sheets table. " +
+            "Use appendRows for a sheet range. " +
+            "This method respects footers and automatically inserts rows before the footer if one exists.",
         parameters: z.object({
             spreadsheetId: z
                 .string()

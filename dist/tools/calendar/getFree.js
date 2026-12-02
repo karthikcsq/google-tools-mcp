@@ -6,10 +6,12 @@ import { getCalendarClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'getFree',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description:
-            'Finds available time slots where all specified people are free. ' +
-            'Takes a duration and working hours as boundaries, then returns open slots. ' +
-            'Uses the freebusy API under the hood — works across your org without calendar sharing.',
+            "Find available calendar time slots. " +
+            "Use getBusy for occupied intervals. " +
+            "Takes a duration and working hours as boundaries, then returns open slots. " +
+            "Uses the freebusy API under the hood — works across your org without calendar sharing.",
         parameters: z.object({
             time_min: z
                 .string()

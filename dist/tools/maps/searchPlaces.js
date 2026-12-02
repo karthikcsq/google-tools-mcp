@@ -4,7 +4,8 @@ import { dedupePlaces, formatPlace, placesRequest, SEARCH_FIELD_MASK } from './m
 export function register(server) {
     server.addTool({
         name: 'mapsSearchPlaces',
-        description: 'Search Google Places with free text and an optional circular location bias.',
+        annotations: { readOnlyHint: true, openWorldHint: true },
+        description: 'Search Google Places with free text and an optional circular location bias. Use mapsSearchNearby for a search centered on known coordinates.',
         parameters: z.object({
             query: z.string().min(1).describe('Free-text place search, e.g. "vegan restaurants in Lafayette IN"'),
             locationBias: z.object({

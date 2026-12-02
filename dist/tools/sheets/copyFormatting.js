@@ -1,3 +1,4 @@
+import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getDriveClient, getSheetsClient } from '../../clients.js';
@@ -22,6 +23,7 @@ function effectiveCopyDestination(source, destination) {
 export function register(server) {
     server.addTool({
         name: 'copyFormatting',
+        annotations: sheetWriteAnnotations('copyFormatting', true),
         description: 'Copies formatting (not values) from a source range to a destination range within the same spreadsheet. Copies bold, colors, borders, number formats, etc. CopyPaste expands a smaller destination to the source size, so on modern runtimes readCellFormat must cover that complete effective destination range.',
         parameters: z.object({
             spreadsheetId: z

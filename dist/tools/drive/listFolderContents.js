@@ -45,7 +45,16 @@ function isRateLimitStatus(error) {
 export function register(server) {
     server.addTool({
         name: 'listFolderContents',
-        description: "Lists files and subfolders within a Drive folder. Use folderId='root' to browse the top-level of the Drive. With depth omitted or 1, returns a single {folders, files, truncated, truncationReason?} page capped by maxResults; truncated reports when Drive has more pages. With depth 2 through 10 or 'all', returns a flat breadth-first {entries, count, truncated, truncationReason?, unreadable, apiCalls} tree; each entry has path and parentIds. A node is listed once, using its first-discovered BFS path, while parentIds preserves multiple discovered parent edges. Shortcuts include shortcutDetails.targetId but are never expanded. Recursive calls cap output with maxItems (default 500, maximum 5000), report every truncation, and use maxResults only for the single depth-1 page. Use getFilePath for the inverse, upward path lookup.",
+        annotations: { readOnlyHint: true, openWorldHint: true },
+        description: "Browse the children of one Drive folder. " +
+            "Use listDriveFiles to search across folders. " +
+            "Use folderId='root' to browse the top-level of the Drive. " +
+            "With depth omitted or 1, returns a single {folders, files, truncated, truncationReason?} page capped by maxResults; truncated reports when Drive has more pages. " +
+            "With depth 2 through 10 or 'all', returns a flat breadth-first {entries, count, truncated, truncationReason?, unreadable, apiCalls} tree; each entry has path and parentIds. " +
+            "A node is listed once, using its first-discovered BFS path, while parentIds preserves multiple discovered parent edges. " +
+            "Shortcuts include shortcutDetails.targetId but are never expanded. " +
+            "Recursive calls cap output with maxItems (default 500, maximum 5000), report every truncation, and use maxResults only for the single depth-1 page. " +
+            "Use getFilePath for the inverse, upward path lookup.",
         parameters: z.object({
             folderId: z.string().describe('ID of the folder to list contents of. Use "root" for the root Drive folder.'),
             includeSubfolders: z.boolean().optional().default(true).describe('Whether to include subfolders in results.'),

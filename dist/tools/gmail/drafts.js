@@ -7,6 +7,7 @@ import { processMessagePart, constructRawMessage, constructRawMessageWithAttachm
 export function register(server) {
     server.addTool({
         name: 'createDraft',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         description: 'Create a draft email in Gmail. Set quoteThread to append the prior message when composing a threaded reply (default false).',
         parameters: z.object({
             raw: z.string().optional().describe("The entire email message in base64url encoded RFC 2822 format, ignores params.to, cc, bcc, subject, body, includeBodyHtml if provided"),
@@ -48,6 +49,7 @@ export function register(server) {
 
     server.addTool({
         name: 'updateDraft',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
         description: 'Update an existing draft\'s content. Replaces the draft message with new content. Set quoteThread to append the prior message (default false).',
         parameters: z.object({
             id: z.string().describe("The ID of the draft to update"),
@@ -90,6 +92,7 @@ export function register(server) {
 
     server.addTool({
         name: 'deleteDraft',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
         description: 'Delete a draft',
         parameters: z.object({
             id: z.string().describe("The ID of the draft to delete"),
@@ -103,6 +106,7 @@ export function register(server) {
 
     server.addTool({
         name: 'getDraft',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description: 'Get a specific draft by ID',
         parameters: z.object({
             id: z.string().describe("The ID of the draft to retrieve"),
@@ -120,6 +124,7 @@ export function register(server) {
 
     server.addTool({
         name: 'listDrafts',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description: 'List drafts in the user\'s mailbox',
         parameters: z.object({
             maxResults: z.number().optional().describe("Maximum number of drafts to return (1-500)"),
@@ -150,7 +155,8 @@ export function register(server) {
 
     server.addTool({
         name: 'sendDraft',
-        description: 'Send an existing draft',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+        description: 'Send an existing draft. Use sendMessage to compose and deliver a new message.',
         parameters: z.object({
             id: z.string().describe("The ID of the draft to send"),
         }),

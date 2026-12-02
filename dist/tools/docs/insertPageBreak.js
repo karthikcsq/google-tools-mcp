@@ -7,6 +7,7 @@ import { ReadHandleParameter, beginDocsMutation } from '../../docsHandles.js';
 export function register(server) {
     server.addTool({
         name: 'insertPageBreak',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         description: 'Inserts a page break at a character index in the document.',
         parameters: DocumentIdParameter.extend({
             index: z

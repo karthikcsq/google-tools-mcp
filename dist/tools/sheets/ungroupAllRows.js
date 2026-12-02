@@ -1,3 +1,4 @@
+import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { beginSheetsStructureMutation, resolveStructureSheet, ResourceReadHandleParameter } from '../../resourceHandles.js';
@@ -6,6 +7,7 @@ import { getDriveClient, getSheetsClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'ungroupAllRows',
+        annotations: sheetWriteAnnotations('ungroupAllRows'),
         description: 'Removes all row groupings from a sheet by deleting the entire row dimension group. Use before re-running groupRows to prevent duplicate collapse widgets from accumulating across report refreshes.',
         parameters: z.object({
             readHandle: ResourceReadHandleParameter,

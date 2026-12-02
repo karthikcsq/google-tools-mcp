@@ -7,7 +7,9 @@ import { ReadHandleParameter, beginDocsMutation } from '../../docsHandles.js';
 export function register(server) {
     server.addTool({
         name: 'insertTable',
-        description: 'Inserts an empty table with the specified number of rows and columns at a character index in the document.',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+        description: "Insert an empty table into a Google Doc. " +
+            "Use insertTableWithData to populate it during insertion.",
         parameters: DocumentIdParameter.extend({
             rows: z.number().int().min(1).describe('Number of rows for the new table.'),
             columns: z.number().int().min(1).describe('Number of columns for the new table.'),

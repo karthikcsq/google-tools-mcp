@@ -5,7 +5,9 @@ import { getDriveClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'getFilePath',
-        description: 'Returns the full folder path of a Drive file from root to the file itself (e.g. "My Drive/Projects/Docs/report.pdf"). Walks up the parent chain to reconstruct the complete path.',
+        annotations: { readOnlyHint: true, openWorldHint: true },
+        description: "Trace a Drive item through its parent folders. " +
+            "Use getFileInfo for file metadata.",
         parameters: z.object({
             fileId: z.string().describe('The ID of the file or folder to get the path for.'),
         }),

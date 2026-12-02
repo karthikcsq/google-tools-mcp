@@ -41,10 +41,10 @@ const CAPABILITIES = {
 export function register(server) {
     server.addTool({
         name: 'readDriveFile',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description:
-            'Unified read tool: accepts any Google Drive file ID, auto-detects the file type (Google Doc, Sheet, Word .docx, PDF), ' +
-            'and routes to the appropriate reader. Returns content along with metadata about available capabilities. ' +
-            'Use this when you have a file ID but don\'t know the file type, or when readDocument fails with a 400 error.',
+            "Read content by Drive ID when the file type is unknown. " +
+            "Use getFileInfo for metadata or downloadFile to save a copy.",
         parameters: z.object({
             fileId: z
                 .string()

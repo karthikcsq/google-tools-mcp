@@ -5,6 +5,7 @@ import { getTasksClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'deleteTaskList',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
         description: 'Permanently deletes a task list and all tasks within it.',
         parameters: z.object({
             taskListId: z.string().describe('ID of the task list to delete'),

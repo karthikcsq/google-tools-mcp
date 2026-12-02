@@ -5,6 +5,7 @@ import { getFormsClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'set_publish_settings',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
         description:
             'Updates the publish settings of a Google Form. Controls whether the form is published as a template and whether respondents must be authenticated.',
         parameters: z.object({

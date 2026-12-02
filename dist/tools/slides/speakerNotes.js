@@ -6,6 +6,7 @@ export function register(server) {
     // --- Get speaker notes ---
     server.addTool({
         name: 'getSpeakerNotes',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description: 'Get the speaker notes from a specific slide in a Google Slides presentation.',
         parameters: z.object({
             presentationId: z.string().describe('Presentation ID'),
@@ -51,6 +52,7 @@ export function register(server) {
     // --- Update speaker notes ---
     server.addTool({
         name: 'updateSpeakerNotes',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
         description: 'Update the speaker notes for a specific slide in a Google Slides presentation.',
         parameters: z.object({
             presentationId: z.string().describe('Presentation ID'),

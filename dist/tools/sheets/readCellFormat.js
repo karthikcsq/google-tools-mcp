@@ -94,7 +94,8 @@ function simplifyFormat(fmt) {
 export function register(server) {
     server.addTool({
         name: 'readCellFormat',
-        description: 'Reads cell formatting, dropdown validation, and column pixel widths in a bounded range. On modern runtimes its readHandle authorizes autoResizeColumns for observed columns, or a later formatCells, setDropdownValidation, or copyFormatting destination overwrite in that same range.',
+        annotations: { readOnlyHint: true, openWorldHint: true },
+        description: 'Reads cell formatting, dropdown validation, and column pixel widths in a bounded range. Use readSpreadsheet for cell values. On modern runtimes its readHandle authorizes autoResizeColumns for observed columns, or a later formatCells, setDropdownValidation, or copyFormatting destination overwrite in that same range.',
         parameters: z.object({
             spreadsheetId: z
                 .string()

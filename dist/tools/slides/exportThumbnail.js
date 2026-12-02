@@ -5,6 +5,7 @@ import { getSlidesClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'exportSlideThumbnail',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description: 'Export a slide as a thumbnail image URL (PNG or JPEG) from a Google Slides presentation.',
         parameters: z.object({
             presentationId: z.string().describe('Presentation ID'),

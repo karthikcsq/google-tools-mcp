@@ -5,8 +5,9 @@ import { getFormsClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'list_form_responses',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description:
-            'Lists responses submitted to a Google Form. Returns a paginated list of responses with timestamps and answers.',
+            'Lists responses submitted to a Google Form. Use get_form_response when you know the response ID. Returns a paginated list of responses with timestamps and answers.',
         parameters: z.object({
             formId: z.string().describe('The ID of the Google Form'),
             pageSize: z

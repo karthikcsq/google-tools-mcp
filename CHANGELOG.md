@@ -18,6 +18,10 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
+## [4.0.0-rc.17] - 2026-12-01
+
+- Clarify overlapping tools in the tool picker and publish MCP operation hints for every tool, including legacy aliases.
+
 ## [4.0.0-rc.16] - 2026-12-01
 
 PR [#214](https://github.com/karthikcsq/google-tools-mcp/pull/214) by

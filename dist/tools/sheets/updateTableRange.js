@@ -1,3 +1,4 @@
+import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { beginSheetsStructureMutation, rangeOnStructureSheet, ResourceReadHandleParameter } from '../../resourceHandles.js';
@@ -7,6 +8,7 @@ import * as SheetsHelpers from '../../googleSheetsApiHelpers.js';
 export function register(server) {
     server.addTool({
         name: 'updateTableRange',
+        annotations: sheetWriteAnnotations('updateTableRange', true),
         description: "Modifies a table's dimensions (add/remove rows and columns) by updating its range. The new range must include the original table range.",
         parameters: z.object({
             readHandle: ResourceReadHandleParameter,

@@ -6,10 +6,10 @@ import { isDocx, isPdf, downloadBuffer, extractText } from './readFile.js';
 export function register(server) {
     server.addTool({
         name: 'searchFileContents',
+        annotations: { readOnlyHint: true, openWorldHint: true },
         description:
-            'Search Google Drive for files whose content or name matches a query. ' +
-            'For .docx and .pdf files, extracts and returns matching text snippets. ' +
-            'Use this to find information inside Office documents and PDFs.',
+            "Search inside Word and PDF content and return matching text snippets. " +
+            "Use searchDocuments for document discovery.",
         parameters: z.object({
             query: z.string().describe('Text to search for'),
             maxResults: z

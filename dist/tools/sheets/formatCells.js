@@ -1,3 +1,4 @@
+import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { z } from 'zod';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { getDriveClient, getSheetsClient } from '../../clients.js';
@@ -8,6 +9,7 @@ import { beginSheetsCellStateMutation, prepareSheetRangeTargets, ResourceReadHan
 export function register(server) {
     server.addTool({
         name: 'formatCells',
+        annotations: sheetWriteAnnotations('formatCells', true),
         description: "Applies formatting to a range of cells in a spreadsheet. Supports bold, italic, font size, text color, background color, alignment, and number format. Modern runtimes require a bounded readCellFormat handle for the exact overwritten range. Use a bounded range such as 'A1:D1' for header cells. Direct legacy callers retain whole-row and whole-column formatting through the tracker fallback. Use numberFormat to control how values are displayed (e.g. as numbers, text, dates) or to clear a format by setting type to 'TEXT'.",
         parameters: z
             .object({

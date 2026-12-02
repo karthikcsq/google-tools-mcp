@@ -24,11 +24,13 @@ const FindAndReplaceParameters = DocumentIdParameter.extend({
 export function register(server) {
     server.addTool({
         name: 'findAndReplace',
-        description: 'Replaces all occurrences of a text string throughout the document (or a specific tab). ' +
-            'Returns the number of replacements made. Use an empty replaceText to delete all matches. ' +
-            'This only changes VISIBLE text — it cannot change a hyperlink target. Renaming a mismatched link ' +
-            '(e.g. readDocument flagged a LINK MISMATCH) with findAndReplace reports success but leaves the wrong ' +
-            'URL/mailto in place; use modifyText with style.linkUrl on that range instead.',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+        description: "Replace matching text throughout a Google Doc or tab. " +
+            "Use modifyText to target one occurrence. " +
+            "Returns the number of replacements made. " +
+            "Use an empty replaceText to delete all matches. " +
+            "This only changes VISIBLE text — it cannot change a hyperlink target. " +
+            "Renaming a mismatched link (e.g. readDocument flagged a LINK MISMATCH) with findAndReplace reports success but leaves the wrong URL/mailto in place; use modifyText with style.linkUrl on that range instead.",
         parameters: FindAndReplaceParameters,
         execute: async (args, { log }) => {
             const docs = await getDocsClient();

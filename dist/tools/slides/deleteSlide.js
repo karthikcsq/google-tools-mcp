@@ -5,6 +5,7 @@ import { getSlidesClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'deleteSlide',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
         description: 'Delete a slide from a Google Slides presentation.',
         parameters: z.object({
             presentationId: z.string().describe('Presentation ID'),

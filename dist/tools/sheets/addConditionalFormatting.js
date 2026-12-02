@@ -1,3 +1,4 @@
+import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getSheetsClient } from '../../clients.js';
@@ -21,6 +22,7 @@ const ALL_CONDITION_TYPES = [
 export function register(server) {
     server.addTool({
         name: 'addConditionalFormatting',
+        annotations: sheetWriteAnnotations('addConditionalFormatting'),
         description: 'Adds a conditional formatting rule to one or more ranges in a spreadsheet. Applies a format (background color, bold, text color, etc.) when cells meet a specified condition. Use CUSTOM_FORMULA for complex conditions like "=$A1>$B1". Note: each call appends a new rule — use deleteConditionalFormatting to remove existing rules before re-adding.',
         parameters: z
             .object({

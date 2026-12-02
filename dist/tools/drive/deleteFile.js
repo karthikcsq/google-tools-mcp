@@ -6,6 +6,7 @@ import { beginDriveDeletion, ResourceReadHandleParameter } from '../../resourceH
 export function register(server) {
     server.addTool({
         name: 'deleteFile',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
         description: 'Moves a file or folder to the trash, or permanently deletes it. Set permanent=true for irreversible deletion.',
         parameters: z.object({
             fileId: z

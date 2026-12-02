@@ -7,6 +7,7 @@ import { getGmailClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'manageLabel',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
         description:
             'Manage Gmail labels. action: create | patch | delete | get | list. ' +
             'create requires name. patch/delete/get require id.',
