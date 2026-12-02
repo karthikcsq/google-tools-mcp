@@ -20,7 +20,7 @@ into one release.
 
 ## [4.0.0-rc.8] - 2026-12-01
 
-- Add read-only Google Contacts search, paginated listing, and lookup with opt-in People API consent (#180).
+- Add read-only Google Contacts search, paginated listing, and lookup with typed email/phone details, cold-cache search retries, and opt-in People API consent (#180).
 
 ## [4.0.0-rc.7] - 2026-12-01
 

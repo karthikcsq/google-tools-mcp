@@ -19,6 +19,11 @@ import { gmail as gmailApi } from '@googleapis/gmail';
 import { calendar as calendarApi } from '@googleapis/calendar';
 import { registerLegacyAliases } from './legacyAliases.js';
 
+export function contactsScopeStatus(grantedScopes) {
+    if (!Array.isArray(grantedScopes)) return 'optional';
+    return SERVICE_SCOPES.contacts.some(scope => grantedScopes.includes(scope)) ? 'configured' : 'no_scope';
+}
+
 const REPO = 'karthikcsq/google-tools-mcp';
 
 // feedback's review step and its publish step are two independent tool calls
@@ -417,6 +422,8 @@ export async function registerAllTools(destination) {
             } else {
                 report.services = { note: 'Skipped — auth not available' };
             }
+
+            report.services.contacts = { status: contactsScopeStatus(report.auth.grantedScopes) };
 
             // --- Config summary ---
             const configDir = getConfigDir();

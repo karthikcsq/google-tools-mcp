@@ -14,7 +14,7 @@ import { forms } from '@googleapis/forms';
 import { slides } from '@googleapis/slides';
 import { tasks } from '@googleapis/tasks';
 import { publicError, isPublicError, wrapOperationError } from './errors.js';
-import { guardMethods } from './authScopes.js';
+import { guardMethods, isInvalidGrantError } from './authScopes.js';
 import { authorize } from './auth.js';
 import { logger } from './logger.js';
 import { openBrowser } from './shellSafe.js';
@@ -178,16 +178,6 @@ async function reauthorize() {
         reauthInFlight = flow;
     }
     return reauthInFlight;
-}
-
-/**
- * Check if an error is an invalid_grant error (expired/revoked refresh token).
- */
-function isInvalidGrantError(error) {
-    if (!error) return false;
-    const msg = error.message || '';
-    const code = error.response?.data?.error || error.code || '';
-    return msg.includes('invalid_grant') || code === 'invalid_grant';
 }
 
 /**
