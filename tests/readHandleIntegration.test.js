@@ -195,6 +195,15 @@ function stdioMessages(output) {
     return () => (messages.length ? Promise.resolve(messages.shift()) : new Promise((resolve) => pending.push(resolve)));
 }
 
+async function listWorkspaceEntries() {
+    try {
+        return (await fs.readdir(WORKSPACE_ROOT, { recursive: true })).sort();
+    } catch (error) {
+        if (error.code === 'ENOENT') return [];
+        throw error;
+    }
+}
+
 async function listBaselines() {
     try {
         return (await fs.readdir(BASELINE_DIR)).sort();
@@ -1399,6 +1408,26 @@ describe('v2 stdio: implicit state is pinned to one connection', () => {
         return { runtime, send };
     }
 
+    it('keeps full and diff reads in memory when editable files are disabled', async () => {
+        const client = await stdioClient(await buildFactory(), 'no-editable-file');
+        const args = { documentId: DOC_ID, format: 'markdown', writeLocalFile: false };
+        try {
+            const before = await listWorkspaceEntries();
+            const full = await client.send('readDocument', args);
+            documentsGet.mockResolvedValue(docPayload('Changed text\n'));
+            const diff = await client.send('readDocument', { ...args, diffFromLastRead: true });
+            expect(textOf(full)).toContain('Hello world');
+            expect(textOf(diff)).toContain('+Changed text');
+            for (const result of [full, diff]) {
+                expect(result.structuredContent.readHandle).toEqual(expect.any(String));
+                expect(textOf(result)).not.toMatch(/Local file:|Edit this file|filePath=/);
+            }
+            expect(await listWorkspaceEntries()).toEqual(before);
+            const write = await client.send('probeWrite', { documentId: DOC_ID, readHandle: diff.readHandle });
+            expect(textOf(write)).toContain('probe-ok');
+        } finally { await client.runtime.close(); }
+    });
+
     it('chains three findAndReplace successors and explains a lost handle after restart', async () => {
         const factory = await buildFactory();
         const client = await stdioClient(factory, 'first-epoch');
@@ -1563,6 +1592,34 @@ describe('workspace ownership: unique editable copies over shared immutable base
         } finally { await handler.close(); }
     });
 
+    it('returns a usable HTTP handle without writing a local file', async () => {
+        const handler = createV2HttpHandler(await buildFactory(), { auth: { token: TOKEN } });
+        try {
+            const before = await listWorkspaceEntries();
+            const read = await call(handler, 'readDocument', {
+                documentId: DOC_ID, format: 'markdown', writeLocalFile: false,
+            });
+            expect(textOf(read)).not.toMatch(/Local file:|Edit this file|filePath=/);
+            expect(await listWorkspaceEntries()).toEqual(before);
+            const rejected = await call(handler, 'replaceDocumentWithMarkdown', {
+                documentId: DOC_ID, readHandle: read.readHandle, filePath: path.join(WORKSPACE_ROOT, 'content.md'),
+            });
+            expect(rejected.isError).toBe(true);
+            expect(textOf(rejected)).toContain('has no working copy');
+            const write = await call(handler, 'findAndReplace', {
+                documentId: DOC_ID, readHandle: read.readHandle, findText: 'Hello', replaceText: 'Updated',
+            });
+            expect(write.isError).toBeFalsy();
+            expect(batchUpdate).toHaveBeenCalledTimes(1);
+            expect(write.readHandle).toEqual(expect.any(String));
+            expect(write.readHandle).not.toBe(read.readHandle);
+            expect(await listWorkspaceEntries()).toEqual(before);
+            const expired = await cleanupHandleWorkspaces({ now: write.structuredContent.readHandleExpiresAt + 1 });
+            expect(expired.removed).toHaveLength(1);
+            expect((await cleanupHandleWorkspaces({ all: true })).removed).toHaveLength(0);
+        } finally { await handler.close(); }
+    });
+
     it('gives two identical reads distinct editable files backed by one baseline', async () => {
         const factory = await buildFactory();
         const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
@@ -1574,6 +1631,7 @@ describe('workspace ownership: unique editable copies over shared immutable base
             const pathA = localPathFrom(readA);
             const pathB = localPathFrom(readB);
 
+            expect(textOf(readA)).toContain(`Local file: ${pathA}`);
             expect(pathA).toBeTruthy();
             expect(pathB).toBeTruthy();
             expect(pathA).not.toBe(pathB);
