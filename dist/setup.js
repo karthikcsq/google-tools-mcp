@@ -3,6 +3,7 @@
 import * as p from '@clack/prompts';
 import chalk from 'chalk';
 import * as fs from 'fs/promises';
+import { MCP_PROTOCOL_VERSION } from './protocolVersion.js';
 import * as path from 'path';
 import * as os from 'os';
 import { exec, execSync } from 'child_process';
@@ -559,7 +560,7 @@ export async function runFirstInstallSetup() {
             '',
             chalk.dim('Codex:'),
             chalk.cyan(transport.transport === 'stdio'
-                ? `  codex mcp add google --env CODEX_MCP_PROTOCOL_VERSION=2026-07-28 -- ${launch.shellDisplay}`
+                ? `  codex mcp add google --env CODEX_MCP_PROTOCOL_VERSION=${MCP_PROTOCOL_VERSION} -- ${launch.shellDisplay}`
                 : `  codex mcp add google --url ${transport.url} --bearer-token-env-var GOOGLE_MCP_HTTP_TOKEN`),
             '',
             chalk.dim('Claude Code:'),
@@ -578,7 +579,7 @@ export async function runFirstInstallSetup() {
     // setup will keep starting while its /sse and session routes now 404.
     p.log.message([
         chalk.dim('Upgrading and using GOOGLE_MCP_TRANSPORT=http?'),
-        chalk.dim('  HTTP is now stateless (MCP 2026-07-28). Removed: /sse, /messages,'),
+        chalk.dim('  HTTP is now stateless (MCP ' + MCP_PROTOCOL_VERSION + '). Removed: /sse, /messages,'),
         chalk.dim('  /ping, DELETE session termination, and the Mcp-Session-Id header.'),
         chalk.dim(`  Point clients at the plain POST endpoint; see ${HTTP_OPERATIONS_DOC_URL}.`),
         chalk.dim(`  Configured transport: ${transport.transport}.`),
@@ -739,7 +740,7 @@ export async function configureTransport(launch, {
     env.GOOGLE_MCP_TRANSPORT = 'http';
     return Object.freeze({ transport: 'http', url: service.state.url || config.url, token: tokenInfo.token,
         noAuth: config.noAuth, tokenPath: tokenInfo.path || null,
-        tokenSource: tokenInfo.source, serviceStatus: service.status });
+        tokenSource: tokenInfo.source, servicePid: service.state.pid, serviceStatus: service.status });
 }
 
 export async function registerClients(launch, transport = { transport: 'stdio' }, {

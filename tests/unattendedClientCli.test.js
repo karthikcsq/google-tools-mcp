@@ -38,7 +38,7 @@ it('reconciles both client CLIs, reports partial failures and refuses a live por
     }
     const args = ['--client', 'claude', '--client', 'codex'];
     const partial = run(args, { BAD_ENTRY: '1' });
-    expect(JSON.parse(partial.stderr).error).toMatch(/claude.*unknown/i);
+    expect(JSON.parse(partial.stderr)).toMatchObject({ error: expect.stringMatching(/unknown/), changes: expect.arrayContaining(['claude']) });
     const result = run(args);
     expect(result.stderr).toBe('');
     expect(JSON.parse(result.stdout).clients).toEqual({ claude: 'unchanged', codex: 'added' });
@@ -51,6 +51,12 @@ it('reconciles both client CLIs, reports partial failures and refuses a live por
     await new Promise(resolve => socket.close(resolve));
     const httpArgs = ['--client', 'codex', '--transport', 'http', '--port', String(port)];
     try {
+        const profileDir = path.join(env.XDG_CONFIG_HOME, 'google-tools-mcp', 'fixture');
+        const before = await readFile(path.join(profileDir, '.env'), 'utf8');
+        const failed = run(httpArgs, { BAD_ENTRY: '1' });
+        expect(JSON.parse(failed.stderr).error).toMatch(/unknown/);
+        expect(await readFile(path.join(profileDir, '.env'), 'utf8')).toBe(before);
+        await expect(readFile(path.join(profileDir, 'http-server.json'))).rejects.toMatchObject({ code: 'ENOENT' });
         const http = run(httpArgs);
         expect(http.stderr).toBe('');
         expect(JSON.parse(http.stdout).clients.codex).toBe('replaced');
@@ -59,8 +65,17 @@ it('reconciles both client CLIs, reports partial failures and refuses a live por
         const config = path.join(env.XDG_CONFIG_HOME, 'google-tools-mcp', 'fixture', '.env');
         const previous = await readFile(config, 'utf8');
         const refused = run([...httpArgs.slice(0, -1), String(port === 65535 ? 65534 : port + 1)]);
-        expect(JSON.parse(refused.stderr).error).toMatch(/Stop the shared HTTP service/);
+        expect(JSON.parse(refused.stderr).error).toMatch(/google-tools-mcp stop/);
         expect(await readFile(config, 'utf8')).toBe(previous);
+        const statePath = path.join(profileDir, 'http-server.json');
+        const stale = JSON.parse(await readFile(statePath, 'utf8'));
+        const stop = spawnSync(process.execPath, ['dist/index.js', 'stop'], { env: { ...env, GOOGLE_MCP_PROFILE: 'fixture' } });
+        expect(stop.status).toBe(0);
+        stale.port = port === 65535 ? 65534 : port + 1;
+        await writeFile(statePath, JSON.stringify(stale), { mode: 0o600 });
+        const restarted = run(httpArgs);
+        expect(restarted.stderr).toBe('');
+        expect(JSON.parse(restarted.stdout).ok).toBe(true);
     } finally {
         spawnSync(process.execPath, ['dist/index.js', 'stop'], { env: { ...env, GOOGLE_MCP_PROFILE: 'fixture' } });
     }

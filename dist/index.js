@@ -8,6 +8,7 @@
 //   google-tools-mcp auth     Run the interactive OAuth flow
 //   google-tools-mcp setup    Guided setup: enable APIs, create credentials, authenticate
 //   google-tools-mcp doctor   Inspect setup without changing files or tokens
+import { MCP_PROTOCOL_VERSION } from './protocolVersion.js';
 import { SERVICE_SCOPES } from './authScopes.js';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -28,6 +29,7 @@ const HELP_TEXT = [
     '  auth complete FLOW_ID [--file PATH]  Read the redirect URL from a private file or piped stdin',
     '  setup [--reauth | --remove-client=codex|claude] Configure credentials and MCP clients',
     '  setup --non-interactive --oauth-client PATH --client codex|claude --transport stdio|http [--profile NAME] [--service contacts] [--port PORT] [--json] (or --client-id ID --client-secret SECRET)',
+    '  update           Update this installation and show restart instructions',
     '  doctor [--json]  Inspect credentials, clients, and shared HTTP health',
     '  serve            Run the managed shared HTTP service in the foreground',
     '  start [--json]   Start or attach to the shared HTTP service',
@@ -80,7 +82,7 @@ if (unattendedSetup) {
         process.exitCode = 0;
     } catch (error) {
         const { redactDiagnostic } = await import('./errors.js');
-        const detail = { ok: false, error: redactDiagnostic(error.message), ...(error.input && { input: error.input }) };
+        const detail = { ok: false, error: redactDiagnostic(error.message), ...(error.input && { input: error.input }), ...(error.changes && { changes: error.changes }) };
         console.error(JSON.stringify(detail));
         process.exitCode = 1;
     }
@@ -114,12 +116,12 @@ if (startingRuntime) {
 const [
     { redactDiagnostic },
     { getConfigDir },
-    { checkForUpdate },
+    { createUpdateNoticeReader, isUpdateCheckDisabled, checkForUpdate, fetchLatestVersion, versionReport, versionMessage },
     { assertSafeHttpBinding },
     { prepareMcpServerFactory, startV2HttpServer, startV2Stdio, installRuntimeLifecycle },
     httpLifecycle,
     { ensureHttpToken, publishHttpState, removeHttpState, removeHttpStateSync },
-    { createDoctorDesiredEntryResolver, formatDoctorReport, resolveDoctorTransport },
+    { applyDoctorVersion, createDoctorDesiredEntryResolver, formatDoctorReport, resolveDoctorTransport },
 ] = await Promise.all([
     import('./errors.js'),
     import('./config.js'),
@@ -258,6 +260,8 @@ if (process.argv[2] === 'setup') {
 if (process.argv[2] === 'doctor') {
     const json = process.argv.slice(3).includes('--json');
     const { createClientAdapters } = await import('./clientAdapters.js');
+    const versionCheck = isUpdateCheckDisabled() ? Promise.resolve({ ...versionReport(packageVersion, null), status: 'disabled' })
+        : fetchLatestVersion({ currentVersion: packageVersion }).then(latest => versionReport(packageVersion, latest));
     const { inspectSetup } = await import('./setupInspect.js');
     const { readSetupManifest } = await import('./service/setupManifest.js');
     try {
@@ -275,14 +279,12 @@ if (process.argv[2] === 'doctor') {
             requiredClients: manifest?.selectedClients || [],
             httpExpected: doctorTransport === 'http',
         });
-        if (json) process.stdout.write(formatDoctorReport(report, true));
-        else {
-            process.stdout.write(formatDoctorReport(report));
-        }
-        process.exit(report.healthy ? 0 : 1);
+        const exitCode = applyDoctorVersion(report, await versionCheck);
+        process.stdout.write(formatDoctorReport(report, json));
+        await exitOperationsCli(exitCode);
     } catch {
-        process.stdout.write(formatDoctorReport({ healthy: false, inspectionError: true, problems: ['Could not inspect setup.'], clients: [] }, json));
-        process.exit(2);
+        process.stdout.write(formatDoctorReport({ version: await versionCheck, healthy: false, inspectionError: true, problems: ['Could not inspect setup.'], clients: [] }, json));
+        await exitOperationsCli(2);
     }
 }
 
@@ -339,12 +341,15 @@ if (process.argv[2] === 'auth') {
     }
 }
 
-// setupCommand.js and updateCommand.js are lightweight command seams. They
-// are integrated by the setup/update implementation pass; keep update from
-// ever falling through to a long-lived stdio server until that wiring lands.
-if (process.argv[2] === 'update') {
-    process.stderr.write('The update command is not available in this build.\n');
-    process.exit(1);
+if (subcommand === 'update') {
+    const { runUpdate, UpdateError } = await import('./updateCommand.js');
+    try {
+        console.log(await runUpdate({ installedVersion: packageVersion, entrypointPath }));
+        await exitOperationsCli(0);
+    } catch (error) {
+        console.error('Update failed:', error instanceof UpdateError ? error.message : 'Could not inspect or update this installation.');
+        await exitOperationsCli(1);
+    }
 }
 
 // --- Transport selection ---
@@ -425,7 +430,9 @@ try {
         }
     }
     logger.info('Starting google-tools-mcp server...');
-    const factory = await prepareMcpServerFactory({ logger });
+    let pendingNotice;
+    const readNotice = createUpdateNoticeReader({ useHttp });
+    const factory = await prepareMcpServerFactory({ logger, takeUpdateNotice: () => readNotice(pendingNotice) });
     // process.uptime() covers the whole life of this node process, including
     // module load time, so a slow number here means the server itself is
     // slow to boot. If this is fast (~1s) but the MCP client still reports a
@@ -471,7 +478,7 @@ try {
         // "Bearer [REDACTED] required".
         logger.info("Auth:", `${httpConfig.noAuth ? 'DISABLED (GOOGLE_MCP_HTTP_NO_AUTH) — do not use on a shared machine' : `bearer-token required (${httpTokenInfo.source})`}; bound to ${httpConfig.host}.`);
         logger.info('Shared mode: point every client at this URL instead of spawning one stdio server per client.');
-        logger.info("index diagnostic:", 'HTTP is stateless (MCP 2026-07-28): no Mcp-Session-Id, no /sse, and read state is never carried ' +
+        logger.info("index diagnostic:", 'HTTP is stateless (MCP ' + MCP_PROTOCOL_VERSION + '): no Mcp-Session-Id, no /sse, and read state is never carried ' +
             'between requests. Docs edits over HTTP need the readHandle returned by readDocument; guarded Sheets and ' +
             'Drive edits are stdio-only in this release.');
         logger.info("index diagnostic:", 'One process serves one configured Google profile and one effective service principal. ' +
@@ -507,10 +514,8 @@ try {
     checkForUpdate({ currentVersion: packageVersion, configDir: getConfigDir() })
         .then((result) => {
             if (result?.updateAvailable) {
-                logger.warn(
-                    "index diagnostic:", `A newer version of google-tools-mcp is available: ${result.latestVersion} ` +
-                    `(currently running ${packageVersion}). Update with: npm install -g google-tools-mcp@latest`
-                );
+                pendingNotice = versionMessage(versionReport(packageVersion, result.latestVersion));
+                logger.warn('Package update:', pendingNotice);
             }
         })
         .catch(() => {

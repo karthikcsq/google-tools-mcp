@@ -16,23 +16,21 @@ export function parseSetupOptions(args, env = process.env) {
         client: { ...string, multiple: true }, service: { ...string, multiple: true },
     } });
     const list = value => (value || []).flatMap(item => item.split(','));
-    const missing = [];
-    if (!values.client && !env.GOOGLE_MCP_CLIENTS) missing.push('--client');
-    if (!values.transport && !env.GOOGLE_MCP_TRANSPORT) missing.push('--transport');
-    if (missing.length) {
-        if (!(values['oauth-client'] || env.GOOGLE_MCP_OAUTH_CLIENT || ((values['client-id'] || env.GOOGLE_CLIENT_ID) && (values['client-secret'] || env.GOOGLE_CLIENT_SECRET)))) missing.push('--oauth-client');
-        invalid(missing, 'Missing setup inputs: ' + missing.join(', '));
-    }
+    const issues = {};
     const clients = list(values.client ?? [env.GOOGLE_MCP_CLIENTS || '']).map(name => name === 'claude-code' ? 'claude' : name);
-    if (!clients.every(name => ['claude', 'codex'].includes(name))) invalid('--client', 'Choose --client codex or --client claude (repeat to select both).');
+    if (!clients.every(name => ['claude', 'codex'].includes(name))) issues['--client'] = 'Choose --client codex or --client claude (repeat to select both).';
     const transport = values.transport ?? env.GOOGLE_MCP_TRANSPORT;
-    if (!['http', 'stdio'].includes(transport)) invalid('--transport', 'Choose --transport stdio or http.');
+    if (!['http', 'stdio'].includes(transport)) issues['--transport'] = 'Choose --transport stdio or http.';
     const profile = values.profile ?? env.GOOGLE_MCP_PROFILE;
-    if (profile !== undefined && (!/^[a-z\d_.-]{1,80}$/i.test(profile) || ['.', '..'].includes(profile))) invalid('--profile', 'Choose a plain profile name.');
+    if (profile !== undefined && (!/^[a-z\d_.-]{1,80}$/i.test(profile) || ['.', '..'].includes(profile))) issues['--profile'] = 'Choose a plain profile name.';
     const services = list(values.service ?? (env.GOOGLE_MCP_SERVICES ? [env.GOOGLE_MCP_SERVICES] : []));
-    if (services.some(name => name !== 'contacts')) invalid('--service', 'Supported optional service: contacts.');
+    if (services.some(name => name !== 'contacts')) issues['--service'] = 'Supported optional service: contacts.';
     const port = values.port ?? env.GOOGLE_MCP_PORT;
-    if (port !== undefined && (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535)) invalid('--port', 'Choose a port from 1 through 65535.');
+    if (port !== undefined && (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535)) issues['--port'] = 'Choose a port from 1 through 65535.';
+    if (Object.keys(issues).length) {
+        if (!(values['oauth-client'] || env.GOOGLE_MCP_OAUTH_CLIENT || ((values['client-id'] || env.GOOGLE_CLIENT_ID) && (values['client-secret'] || env.GOOGLE_CLIENT_SECRET)))) issues['--oauth-client'] = 'Supply Desktop OAuth credentials.';
+        invalid(Object.keys(issues), Object.values(issues).join(' '));
+    }
     return { clients: [...new Set(clients)], transport, profile, port, services, json: values.json ?? env.GOOGLE_MCP_JSON === '1',
         file: values['oauth-client'] ?? env.GOOGLE_MCP_OAUTH_CLIENT, id: values['client-id'] ?? env.GOOGLE_CLIENT_ID,
         secret: values['client-secret'] ?? env.GOOGLE_CLIENT_SECRET };
@@ -81,46 +79,77 @@ export async function configure(options, { adapters: suppliedAdapters } = {}) {
         else env[key] = value;
     }
     if (options.transport === 'http') {
-        const { readHttpState } = await import('./httpState.js');
+        const { readHttpState, isProcessAlive } = await import('./httpState.js');
         const { resolveHttpServiceConfig } = await import('./httpLifecycle.js');
         const state = await readHttpState({ configDir });
-        if (state && state.port !== resolveHttpServiceConfig(env).port) {
-            throw new Error('Stop the shared HTTP service before changing its port, then rerun setup.');
+        if (state && isProcessAlive(state.pid) && state.port !== resolveHttpServiceConfig(env).port) {
+            throw new Error('Run google-tools-mcp stop before changing the shared HTTP port, then rerun setup.');
         }
     }
+    const snapshot = await readFile(envPath, 'utf8').catch(error => {
+        if (error.code === 'ENOENT') return null;
+        throw error;
+    });
     const transport = await configureTransport(launch, {
         env, select: async () => options.transport, persistTransport: async () => {},
     });
-    values.GOOGLE_MCP_TRANSPORT = transport.transport;
-    if (await mergeCredentialEnv(envPath, values)) changes.push('profile configuration');
-    if (transport.serviceStatus === 'started') changes.push('shared HTTP service');
-    const previous = await readSetupManifest({ configDir });
-    const selectedClients = new Set(previous?.selectedClients || []);
-    const clients = {};
-    const replacedProfile = {};
-    for (const adapter of selected) {
-        const desired = buildClientEntry(adapter.name, { launch, ...transport });
-        const result = await reconcileClientEntry(adapter, desired, {
-            ...transport, registerHttpBearer: true, backup: current => backupClientEntry(adapter, current.entry),
-        });
-        if (!result.ok) throw new Error(adapter.name + ' registration failed after changes to ' + (changes.join(', ') || 'no clients') + ' (' + result.status + '). Inspect its existing google entry and rerun setup.');
-        const name = adapter.name === 'Codex' ? 'codex' : 'claude';
-        if (result.status === 'replaced' && !result.current.entry.url) {
-            const old = result.current.entry.env?.GOOGLE_MCP_PROFILE || 'default';
-            if (old !== (options.profile || 'default')) replacedProfile[name] = old;
+    let configChanged = false;
+    try {
+        values.GOOGLE_MCP_TRANSPORT = transport.transport;
+        configChanged = await mergeCredentialEnv(envPath, values);
+        if (configChanged) changes.push('profile configuration');
+        if (transport.serviceStatus === 'started') changes.push('shared HTTP service');
+        const previous = await readSetupManifest({ configDir });
+        const selectedClients = new Set(previous?.selectedClients || []);
+        const clients = {};
+        const replacedProfile = {};
+        for (const adapter of selected) {
+            const desired = buildClientEntry(adapter.name, { launch, ...transport });
+            const result = await reconcileClientEntry(adapter, desired, {
+                ...transport, registerHttpBearer: true, backup: current => backupClientEntry(adapter, current.entry),
+            });
+            if (!result.ok) {
+                throw new Error(adapter.name + ' registration failed (' + result.status + '). Inspect its existing google entry and rerun setup.');
+            }
+            const name = adapter.name === 'Codex' ? 'codex' : 'claude';
+            if (result.status === 'replaced' && !result.current.entry.url) {
+                const old = result.current.entry.env?.GOOGLE_MCP_PROFILE || 'default';
+                if (old !== (options.profile || 'default')) replacedProfile[name] = old;
+            }
+            clients[name] = result.status;
+            if (result.status !== 'unchanged') changes.push(name);
+            const newSelection = !selectedClients.has(name);
+            selectedClients.add(name);
+            if (newSelection || previous?.transport !== transport.transport) {
+                await writeSetupManifest({ configDir, profile: options.profile || 'default', transport: transport.transport,
+                    selectedClients: [...selectedClients], supervisor: transport.transport === 'http' ? previous?.supervisor : null });
+                if (!changes.includes('manifest')) changes.push('manifest');
+            }
         }
-        clients[name] = result.status;
-        if (result.status !== 'unchanged') changes.push(name);
-        const newSelection = !selectedClients.has(name);
-        selectedClients.add(name);
-        if (newSelection || previous?.transport !== transport.transport) {
-            await writeSetupManifest({ configDir, profile: options.profile || 'default', transport: transport.transport,
-                selectedClients: [...selectedClients], supervisor: transport.transport === 'http' ? previous?.supervisor : null });
-            if (!changes.includes('manifest')) changes.push('manifest');
+        const next = ['Authorize the profile with auth start, then run doctor --json.'];
+        for (const [client, profile] of Object.entries(replacedProfile)) next.push(client + ' previously used profile ' + profile + '.');
+        if (clients.codex && transport.token) next.unshift('Provide GOOGLE_MCP_HTTP_TOKEN in the environment that launches Codex.');
+        return { ok: true, changes, clients, replacedProfile, next, summary: [changes.length ? 'Updated ' + changes.join(', ') + '.' : 'Already configured.', ...next].join(' ') };
+    } catch (error) {
+        try {
+            if (transport.serviceStatus === 'started') {
+                const { stopHttpService } = await import('./httpLifecycle.js');
+                const { readHttpState } = await import('./httpState.js');
+                const state = await readHttpState({ configDir });
+                if (state && state.pid === transport.servicePid) {
+                    const stopped = await stopHttpService({ configDir, env });
+                    if (!['stopped', 'not-running', 'stale-state-removed'].includes(stopped.status)) {
+                        throw new Error(error.message + ' Cleanup failed (' + stopped.status + '). Run google-tools-mcp stop.');
+                    }
+                }
+            }
+        } finally {
+            if (configChanged) {
+                const { restoreEffectiveTransport } = await import('./service/setupManifest.js');
+                await restoreEffectiveTransport({ target: envPath, previous: snapshot });
+            }
         }
+        error.changes = changes.filter(change => change !== 'profile configuration' && change !== 'shared HTTP service');
+        throw error;
     }
-    const next = ['Authorize the profile with auth start, then run doctor --json.'];
-    for (const [client, profile] of Object.entries(replacedProfile)) next.push(client + ' previously used profile ' + profile + '.');
-    if (clients.codex && transport.token) next.unshift('Provide GOOGLE_MCP_HTTP_TOKEN in the environment that launches Codex.');
-    return { ok: true, changes, clients, replacedProfile, next, summary: [changes.length ? 'Updated ' + changes.join(', ') + '.' : 'Already configured.', ...next].join(' ') };
 }

@@ -24,6 +24,15 @@ describe('unattended setup', () => {
         for (const flag of book.match(/--[a-z]+(?:-[a-z]+)*/g)) expect(help).toContain(flag);
     });
 
+    it('reports invalid options and missing credentials together', () => {
+        try {
+            parseSetupOptions(['--client', 'unknown', '--transport', 'remote', '--port', '70000'], {});
+            throw new Error('expected invalid options');
+        } catch (error) {
+            expect(error.input).toEqual(['--client', '--transport', '--port', '--oauth-client']);
+        }
+    });
+
     it('redacts credentials in CLI parser errors', () => {
         const value = 'Bearer ya29.fixtureOnlySecretToken999';
         const result = spawnSync(process.execPath, ['dist/index.js', 'setup', '--non-interactive', value], { encoding: 'utf8' });

@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 const ENTRYPOINT = fileURLToPath(new URL('../dist/index.js', import.meta.url));
 const PACKAGE_VERSION = createRequire(import.meta.url)('../package.json').version;
 
-async function runCommand(args, { env = {}, config = '' } = {}) {
+async function runCommand(args, { env = {}, config = '', timeoutMs = 3000 } = {}) {
     const configRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'google-tools-mcp-cli-bootstrap-'));
     const configDir = path.join(configRoot, 'google-tools-mcp');
     await fs.mkdir(configDir, { recursive: true });
@@ -32,7 +32,7 @@ async function runCommand(args, { env = {}, config = '' } = {}) {
     child.stderr.on('data', (chunk) => { stderr += chunk; });
     try {
         const code = await new Promise((resolve, reject) => {
-            const timer = setTimeout(() => reject(new Error(`command did not exit: ${args.join(' ')}`)), 3000);
+            const timer = setTimeout(() => reject(new Error(`command did not exit: ${args.join(' ')}`)), timeoutMs);
             child.once('error', (error) => { clearTimeout(timer); reject(error); });
             child.once('exit', (exitCode) => { clearTimeout(timer); resolve(exitCode); });
         });
@@ -90,4 +90,12 @@ describe('early CLI bootstrap', () => {
             oauth: { status: 'not-inspected', reason: 'run-doctor' },
         });
     });
+});
+
+it.each([false, true])('doctor reports the explicit notifier opt-out (json=%s)', async json => {
+    const { stdout } = await runCommand(json ? ['doctor', '--json'] : ['doctor'], {
+        env: { CI: undefined, NO_UPDATE_NOTIFIER: undefined, GOOGLE_MCP_NO_UPDATE_CHECK: '1' }, timeoutMs: 20000,
+    });
+    if (json) expect(JSON.parse(stdout).version.status).toBe('disabled');
+    else expect(stdout).toContain('Update check disabled.');
 });

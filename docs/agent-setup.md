@@ -23,7 +23,7 @@ google-tools-mcp setup --non-interactive --oauth-client /private/desktop.json \
 
 Omitting optional port or Contacts inputs removes their stored overrides. Each client CLI owns its config formatting. Switching profiles replaces its google entry and reports the former stdio profile in `replacedProfile`.
 
-Setup exits 0 with `{ok,changes,clients,next,summary}` on success. A converged rerun has an empty `changes` array. It exits 1 on failure and writes `{ok:false,error,input?}` to stderr. Correct the named input and rerun. Consent is separate. For authenticated Codex HTTP, make the profile's private bearer token available to the Codex launcher as `GOOGLE_MCP_HTTP_TOKEN`. See [shared HTTP setup](http-mode.md#codex).
+Setup exits 0 with `{ok,changes,clients,replacedProfile,next,summary}` on success. A converged rerun has an empty `changes` array. It exits 1 on failure and writes `{ok:false,error,input?,changes?}` to stderr. A registration failure restores the previous profile settings and stops a service started by that attempt. The error lists completed changes, including clients already registered. Correct the named inputs and rerun. Consent is separate. For authenticated Codex HTTP, make the profile's private bearer token available to the Codex launcher as `GOOGLE_MCP_HTTP_TOKEN`. See [shared HTTP setup](http-mode.md#codex).
 
 Keep the same profile for the remaining commands (PowerShell uses `$env:GOOGLE_MCP_PROFILE = 'work'`).
 
