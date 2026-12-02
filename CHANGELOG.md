@@ -18,6 +18,10 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
+## [4.0.0-rc.8] - 2026-12-01
+
+- Add split OAuth consent for remote hosts with profile-scoped PKCE and private redirect input (#181).
+
 ## [4.0.0-rc.7] - 2026-12-01
 
 ### Fixed

@@ -1,4 +1,20 @@
-# Remote OAuth with a persistent SSH tunnel
+# Remote OAuth
+
+On the MCP host, run `google-tools-mcp auth start` (optionally with `--service SERVICE`). It prints JSON containing `authorizationUrl` and `flowId`. Open the authorization URL on your own computer and approve Google's consent screen.
+
+Google redirects to a loopback address on your browser machine. A connection error is expected. Copy the **entire URL from the address bar**, including its query string. It is a short-lived credential. Keep it out of chat, logs, shell arguments and shell history.
+
+For example, on a Mac with the redirect on the clipboard, pipe it directly over SSH:
+
+```sh
+pbpaste | ssh YOUR_REMOTE_SSH_HOST google-tools-mcp auth complete FLOW_ID
+```
+
+Replace `FLOW_ID` with the value from start. Alternatively, supply a privately transferred file on the MCP host with `google-tools-mcp auth complete FLOW_ID --file PATH`. Restrict the file to your account (mode `0600` on Unix), then remove it after completion. Clear the clipboard. Run both commands under the same account and `GOOGLE_MCP_PROFILE`. Each flow expires after ten minutes and allows one exchange attempt. Start a fresh flow if it expires or the exchange fails.
+
+Google's seven-day refresh-token expiry for external apps in Testing still applies. See [production OAuth setup](production-oauth.md).
+
+## Alternative: persistent SSH tunnel
 
 `google-tools-mcp` normally creates a temporary OAuth callback listener on a random loopback port. That works when the browser and MCP server run on the same computer.
 
