@@ -4,7 +4,7 @@ import { applyResultAnnotations, runWithResultAnnotations } from '../../dist/han
 export const name = 'issue-218-create-spreadsheet-handle';
 export const issue = '218';
 export const description = 'Write one cell using the handle from a populated spreadsheet creation.';
-export const expectedOnBase = 'fail';
+export const expectedOnBase = 'pass';
 
 export async function run(ctx) {
     const connection = createStdioConnectionContext({
