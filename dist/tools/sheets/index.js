@@ -30,6 +30,15 @@ import { register as appendTableRows } from './appendTableRows.js';
 import { register as insertChart } from './insertChart.js';
 import { register as deleteChart } from './deleteChart.js';
 import { register as deleteColumns } from './deleteColumns.js';
+export const additiveExemptions = new Set([
+    'appendRows', // Inserts rows through values.append with INSERT_ROWS.
+    'addSheet', // Creates a new tab.
+    'duplicateSheet', // Copies an existing tab into a new tab.
+    'addConditionalFormatting', // Inserts a new rule into the rule list.
+    'appendTableRows', // Inserts rows with INSERT_ROWS after the table.
+    'insertChart', // Adds a new embedded chart.
+]);
+
 export function registerSheetsTools(server) {
     readSpreadsheet(server);
     writeSpreadsheet(server);
