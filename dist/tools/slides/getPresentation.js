@@ -13,7 +13,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const slidesApi = await getSlidesClient();
-            log.info(`Reading presentation: ${args.presentationId}`);
+            log.info("Reading presentation:", args.presentationId);
 
             try {
                 const presentation = await slidesApi.presentations.get({
@@ -79,7 +79,7 @@ export function register(server) {
                 return JSON.stringify(result, null, 2);
             } catch (error) {
                 if (error instanceof UserError) throw error;
-                log.error(`Error reading presentation: ${error.message || error}`);
+                log.error("Error reading presentation:", error.message || error);
                 throw wrapOperationError('read presentation', error, { status: error?.code });
             }
         },

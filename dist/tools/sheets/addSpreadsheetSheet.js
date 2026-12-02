@@ -14,7 +14,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
-            log.info(`Adding sheet "${args.sheetTitle}" to spreadsheet ${args.spreadsheetId}`);
+            log.info("Adding sheet \"", `${args.sheetTitle}" to spreadsheet ${args.spreadsheetId}`);
             try {
                 const response = await SheetsHelpers.addSheet(sheets, args.spreadsheetId, args.sheetTitle);
                 const addedSheet = response.replies?.[0]?.addSheet?.properties;
@@ -25,7 +25,7 @@ export function register(server) {
                 return `${sheetUrl}\nSuccessfully added sheet "${addedSheet.title}" (Sheet ID: ${addedSheet.sheetId}) to spreadsheet.`;
             }
             catch (error) {
-                log.error(`Error adding sheet to spreadsheet ${args.spreadsheetId}: ${error.message || error}`);
+                log.error("Error adding sheet to spreadsheet", `${args.spreadsheetId}: ${error.message || error}`);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('add sheet', error, { status: error?.code });

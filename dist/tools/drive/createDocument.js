@@ -27,7 +27,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
-            log.info(`Creating new document "${args.title}"`);
+            log.info("Creating new document \"", `${args.title}"`);
             try {
                 const documentMetadata = {
                     name: args.title,
@@ -86,7 +86,7 @@ export function register(server) {
                                 if (error) {
                                     contentWarnings = [
                                         ...(contentWarnings ?? []),
-                                        `Could not determine document default text color: ${error.message}`,
+                                        'Could not determine the document default text color. Initial content may use the inherited color.',
                                     ];
                                 }
                                 const colorRequest = buildDefaultColorStyleRequest(1, 1 + args.initialContent.length, color, undefined);
@@ -98,10 +98,10 @@ export function register(server) {
                                 }
                             }
                             catch (colorError) {
-                                log.warn(`Document created but failed to set default text color: ${colorError.message}`);
+                                log.warn("Document created but failed to set default text color:", colorError.message);
                                 contentWarnings = [
                                     ...(contentWarnings ?? []),
-                                    `Could not apply default text color to initial content: ${colorError.message}`,
+                                    'Could not apply the document default text color to initial content.',
                                 ];
                             }
                         }
@@ -110,7 +110,7 @@ export function register(server) {
                                 startIndex: 1,
                                 firstHeadingAsTitle: true,
                             });
-                            log.info(formatInsertResult(result));
+                            log.info("Markdown insert result:", formatInsertResult(result));
                             // Surface dropped-content warnings in the tool response itself —
                             // logging alone leaves the caller believing the initial content
                             // rendered faithfully (the same failure mode this warnings
@@ -127,7 +127,7 @@ export function register(server) {
                         // that document unreported (#87-style orphan). Degrade to a
                         // named warning instead. The caught API error stays
                         // server-side; only the shaped text below reaches the caller.
-                        log.warn(`Document ${document.id} created but failed to add initial content: ${contentError.message}`);
+                        log.warn("Document", `${document.id} created but failed to add initial content: ${contentError.message}`);
                         // insertMarkdown's markdown path is NOT atomic: it sends
                         // delete/insert/format requests across separate
                         // documents.batchUpdate calls (and splits each phase into
@@ -200,10 +200,10 @@ export function register(server) {
                     // reported as a named warning, and the next mutation must
                     // call readDocument first (fail closed) rather than this
                     // call throwing.
-                    log.warn(`Document ${document.id} created but read state could not be seeded: ${seedError.message}`);
+                    log.warn("Document", `${document.id} created but read state could not be seeded: ${seedError.message}`);
                     contentWarnings = [
                         ...(contentWarnings ?? []),
-                        `Document ${document.id} was created, but its read state could not be seeded (${seedError.message}). ` +
+                        `Document ${document.id} was created, but its read state could not be seeded. ` +
                             'Call readDocument before the next mutation on this document.',
                     ];
                 }
@@ -222,11 +222,11 @@ export function register(server) {
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error creating document: ${error.message || error}`);
+                log.error("Error creating document:", error.message || error);
                 if (error.code === 404)
-                    throw publicError('Parent folder not found. Check the folder ID.');
+                    throw publicError('Parent folder not found. Check the folder ID.', error);
                 if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have write access to the destination folder.');
+                    throw publicError('Permission denied. Make sure you have write access to the destination folder.', error);
 throw wrapOperationError('create document', error, { status: error?.code });
             }
         },

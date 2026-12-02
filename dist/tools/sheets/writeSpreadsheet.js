@@ -28,7 +28,7 @@ export function register(server) {
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
             const drive = await getDriveClient();
-            log.info(`Writing to spreadsheet ${args.spreadsheetId}, range: ${args.range}`);
+            log.info("Writing to spreadsheet", `${args.spreadsheetId}, range: ${args.range}`);
             try {
                 const targets = await prepareSheetValueTargets(sheets, args.spreadsheetId, [{ range: args.range, values: args.values }]);
                 const lease = await beginSheetsMutation({
@@ -45,7 +45,7 @@ export function register(server) {
                 return `${sheetUrl}\nSuccessfully wrote ${updatedCells} cells (${updatedRows} rows, ${updatedColumns} columns) to range ${args.range}.`;
             }
             catch (error) {
-                log.error(`Error writing to spreadsheet ${args.spreadsheetId}: ${error.message || error}`);
+                log.error("Error writing to spreadsheet", `${args.spreadsheetId}: ${error.message || error}`);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('write to spreadsheet', error, { status: error?.code });

@@ -78,7 +78,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
-            log.info(`Inserting ${args.chartType} chart into spreadsheet ${args.spreadsheetId}`);
+            log.info("Inserting", `${args.chartType} chart into spreadsheet ${args.spreadsheetId}`);
             try {
                 const sheetId = await SheetsHelpers.resolveSheetId(sheets, args.spreadsheetId, args.sheetName);
                 const { a1Range } = SheetsHelpers.parseRange(args.dataRange);
@@ -216,7 +216,7 @@ export function register(server) {
                 return `${sheetUrl}\nChart created successfully${chartId ? ` (Chart ID: ${chartId})` : ''}.`;
             }
             catch (error) {
-                log.error(`Error inserting chart: ${error.message || error}`);
+                log.error("Error inserting chart:", error.message || error);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('insert chart', error, { status: error?.code });

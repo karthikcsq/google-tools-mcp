@@ -31,7 +31,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const docs = await getDocsClient();
-            log.info(`Adding new tab to doc ${args.documentId}`);
+            log.info("Adding new tab to doc", args.documentId);
             try {
                 // If parentTabId is provided, verify it exists
                 if (args.parentTabId) {
@@ -85,13 +85,13 @@ export function register(server) {
                 return 'Tab created successfully, but could not retrieve the new tab details.';
             }
             catch (error) {
-                log.error(`Error adding tab to doc ${args.documentId}: ${error.message || error}`);
+                log.error("Error adding tab to doc", `${args.documentId}: ${error.message || error}`);
                 if (isPublicError(error))
                     throw error;
                 if (error.code === 404)
-                    throw publicError(`Document not found (ID: ${args.documentId}).`);
+                    throw publicError(`Document not found (ID: ${args.documentId}).`, error);
                 if (error.code === 403)
-                    throw publicError(`Permission denied for document (ID: ${args.documentId}).`);
+                    throw publicError(`Permission denied for document (ID: ${args.documentId}).`, error);
 throw wrapOperationError('add document tab', error, { status: error?.code });
             }
         },

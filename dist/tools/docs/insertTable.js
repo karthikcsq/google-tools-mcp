@@ -24,7 +24,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const docs = await getDocsClient();
-            log.info(`Inserting ${args.rows}x${args.columns} table in doc ${args.documentId} at index ${args.index}${args.tabId ? ` (tab: ${args.tabId})` : ''}`);
+            log.info("Inserting", `${args.rows}x${args.columns} table in doc ${args.documentId} at index ${args.index}${args.tabId ? ` (tab: ${args.tabId})` : ''}`);
             try {
                 // If tabId is specified, verify the tab exists
                 if (args.tabId) {
@@ -53,7 +53,7 @@ export function register(server) {
                 return `${docUrl}\nSuccessfully inserted a ${args.rows}x${args.columns} table at index ${args.index}${args.tabId ? ` in tab ${args.tabId}` : ''}.`;
             }
             catch (error) {
-                log.error(`Error inserting table in doc ${args.documentId}: ${error.message || error}`);
+                log.error("Error inserting table in doc", `${args.documentId}: ${error.message || error}`);
                 if (isPublicError(error))
                     throw error;
 throw wrapOperationError('insert document table', error, { status: error?.code });

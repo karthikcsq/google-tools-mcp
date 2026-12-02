@@ -31,7 +31,7 @@ export function register(server) {
             const sheets = await getSheetsClient();
             const drive = await getDriveClient();
             const rangeNames = args.data.map((d) => d.range).join(', ');
-            log.info(`Batch writing to ${args.data.length} range(s) in spreadsheet ${args.spreadsheetId}: ${rangeNames}`);
+            log.info("Batch writing to", `${args.data.length} range(s) in spreadsheet ${args.spreadsheetId}: ${rangeNames}`);
             try {
                 const targets = await prepareSheetValueTargets(sheets, args.spreadsheetId, args.data);
                 const lease = await beginSheetsMutation({
@@ -53,14 +53,14 @@ export function register(server) {
                 return `${sheetUrl}\nSuccessfully batch-wrote ${totalCells} cells (${totalRows} rows, ${totalColumns} columns) across ${totalSheets} sheet(s) in ${args.data.length} range(s).`;
             }
             catch (error) {
-                log.error(`Error batch writing to spreadsheet ${args.spreadsheetId}: ${error.message || error}`);
+                log.error("Error batch writing to spreadsheet", `${args.spreadsheetId}: ${error.message || error}`);
                 if (error instanceof UserError)
                     throw error;
                 if (error.code === 404) {
-                    throw new UserError(`Spreadsheet not found (ID: ${args.spreadsheetId}). Check the ID.`);
+                    throw new UserError(`Spreadsheet not found (ID: ${args.spreadsheetId}). Check the ID.`, error);
                 }
                 if (error.code === 403) {
-                    throw new UserError(`Permission denied for spreadsheet (ID: ${args.spreadsheetId}). Ensure you have write access.`);
+                    throw new UserError(`Permission denied for spreadsheet (ID: ${args.spreadsheetId}). Ensure you have write access.`, error);
                 }
                 throw wrapOperationError('batch write to spreadsheet', error, { status: error?.code });
             }

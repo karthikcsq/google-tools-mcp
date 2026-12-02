@@ -20,7 +20,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
-            log.info(`Deleting file ${args.fileId} ${args.permanent ? '(permanent)' : '(to trash)'}`);
+            log.info("Deleting file", `${args.fileId} ${args.permanent ? '(permanent)' : '(to trash)'}`);
             try {
                 const lease = await beginDriveDeletion({
                     fileId: args.fileId, readHandle: args.readHandle, drive,
@@ -65,11 +65,11 @@ export function register(server) {
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error deleting file: ${error.message || error}`);
+                log.error("Error deleting file:", error.message || error);
                 if (error.code === 404)
-                    throw publicError('File not found. Check the file ID.');
+                    throw publicError('File not found. Check the file ID.', error);
                 if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have delete access to this file.');
+                    throw publicError('Permission denied. Make sure you have delete access to this file.', error);
 throw wrapOperationError('delete file', error, { status: error?.code });
             }
         },

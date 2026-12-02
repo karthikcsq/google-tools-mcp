@@ -31,7 +31,7 @@ export function register(server) {
             const sheets = await getSheetsClient();
             const drive = await getDriveClient();
             let lease;
-            log.info(`Deleting table "${args.tableIdentifier}" from spreadsheet: ${args.spreadsheetId}`);
+            log.info("Deleting table \"", `${args.tableIdentifier}" from spreadsheet: ${args.spreadsheetId}`);
             try {
                 // Resolve the actual table range before reserving a value
                 // handle. deleteData overwrites those cells, so a structure
@@ -90,7 +90,7 @@ export function register(server) {
             }
             catch (error) {
                 await lease?.abort();
-                log.error(`Error deleting table: ${error.message || error}`);
+                log.error("Error deleting table:", error.message || error);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('delete table', error, { status: error?.code });

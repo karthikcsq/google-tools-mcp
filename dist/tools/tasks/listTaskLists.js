@@ -17,9 +17,9 @@ export function register(server) {
                 return JSON.stringify(lists.map((l) => ({ id: l.id, title: l.title })), null, 2);
             } catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error listing task lists: ${error.message || error}`);
+                log.error("Error listing task lists:", error.message || error);
                 if (error.code === 401)
-                    throw publicError('Authentication failed. Try logging out and re-authenticating.');
+                    throw publicError('Authentication failed. Try logging out and re-authenticating.', error);
 throw wrapOperationError('list task lists', error, { status: error?.code });
             }
         },

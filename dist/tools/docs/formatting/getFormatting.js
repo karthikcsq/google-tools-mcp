@@ -107,7 +107,7 @@ export function register(server) {
         parameters: GetFormattingParameters,
         execute: async (args, { log }) => {
             const docs = await getDocsClient();
-            log.info(`getFormatting on doc ${args.documentId}: target=${JSON.stringify(args.target)}` +
+            log.info("getFormatting diagnostic:", `getFormatting on doc ${args.documentId}: target=${JSON.stringify(args.target)}` +
                 `${args.tabId ? `, tab=${args.tabId}` : ''}`);
             try {
                 // Resolve target to numeric indices
@@ -162,7 +162,7 @@ export function register(server) {
                     paragraphStyles: result.paragraphStyles,
                 }, null, 2);
             } catch (error) {
-                log.error(`Error in getFormatting for doc ${args.documentId}: ${error.message || error}`);
+                log.error("Error in getFormatting for doc", `${args.documentId}: ${error.message || error}`);
                 if (isPublicError(error)) throw error;
 throw wrapOperationError('get document formatting', error, { status: error?.code });
             }

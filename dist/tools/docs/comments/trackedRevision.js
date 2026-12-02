@@ -46,7 +46,7 @@ export async function refreshTrackedRevisionAfterComment(documentId, log, before
     if (!hasBeenRead(documentId)) return;
     if (!before) {
         requireRereadBeforeMutation(documentId, 'a comment changed the document revision, but the prior read did not capture a complete projection to verify the body stayed unchanged.');
-        log?.warn?.(`Could not safely re-arm the tracked revision of ${documentId} after the comment change: ` +
+        log?.warn?.("Could not safely re-arm the tracked revision:", `${documentId} after the comment change: ` +
             'the prior read did not capture a complete document projection. Read the document again before editing.');
         return;
     }
@@ -56,14 +56,14 @@ export async function refreshTrackedRevisionAfterComment(documentId, log, before
         const after = captureDocsRevisionProjection(res?.data);
         if (!after || after !== before || typeof res?.data?.revisionId !== 'string' || res.data.revisionId.length === 0) {
             requireRereadBeforeMutation(documentId, 'a comment changed the document revision and the current body projection could not be proven identical to the prior read.');
-            log?.warn?.(`Could not safely re-arm the tracked revision of ${documentId} after the comment change: ` +
+            log?.warn?.("Could not safely re-arm the tracked revision:", `${documentId} after the comment change: ` +
                 'the document body projection changed or was unavailable. Read the document again before editing.');
             return;
         }
         refreshRevision(documentId, res.data.revisionId);
     } catch {
         requireRereadBeforeMutation(documentId, 'the complete current document projection could not be fetched after a comment changed its revision.');
-        log?.warn?.(`Could not safely re-arm the tracked revision of ${documentId} after the comment change; ` +
+        log?.warn?.("Could not safely re-arm the tracked revision:", `${documentId} after the comment change; ` +
             'read the document again before editing.');
     }
 }

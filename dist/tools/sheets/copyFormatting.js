@@ -44,7 +44,7 @@ export function register(server) {
             const sheets = await getSheetsClient();
             const drive = await getDriveClient();
             let lease;
-            log.info(`Copying formatting from ${args.sourceSheetName}!${args.sourceRange} to ${args.destinationSheetName}!${args.destinationRange} in spreadsheet ${args.spreadsheetId}`);
+            log.info("Copying formatting from", `${args.sourceSheetName}!${args.sourceRange} to ${args.destinationSheetName}!${args.destinationRange} in spreadsheet ${args.spreadsheetId}`);
             try {
                 const source = `'${args.sourceSheetName.replace(/'/g, "''")}'!${args.sourceRange}`;
                 const destination = `'${args.destinationSheetName.replace(/'/g, "''")}'!${args.destinationRange}`;
@@ -92,7 +92,7 @@ export function register(server) {
             }
             catch (error) {
                 await lease?.abort();
-                log.error(`Error copying formatting in spreadsheet ${args.spreadsheetId}: ${error.message || error}`);
+                log.error("Error copying formatting in spreadsheet", `${args.spreadsheetId}: ${error.message || error}`);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('copy formatting', error, { status: error?.code });

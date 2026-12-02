@@ -103,7 +103,7 @@ async function safeDiscardWorkspace(workspaceId, { context: label }) {
         return true;
     } catch (error) {
         logger.warn(
-            `[docsHandles] failed to discard handle workspace after a committed write (${label}); ` +
+            "docsHandles diagnostic:", `[docsHandles] failed to discard handle workspace after a committed write (${label}); ` +
             'it remains registered for a later cleanup pass to retry:',
             error?.message || error,
         );
@@ -706,7 +706,7 @@ async function openV2Lease(documentId, { tabId, readHandle, expectedRevisionId }
                         // caller knows to pass the handle explicitly next time
                         // instead of silently resolving the stale predecessor.
                         logger.warn(
-                            '[docsHandles] failed to update the stdio implicit read-handle slot after a ' +
+                            "docsHandles diagnostic:", '[docsHandles] failed to update the stdio implicit read-handle slot after a ' +
                             'committed write:',
                             error?.message || error,
                         );

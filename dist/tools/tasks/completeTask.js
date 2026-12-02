@@ -12,7 +12,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const tasks = await getTasksClient();
-            log.info(`Completing task ${args.taskId} in list: ${args.taskListId}`);
+            log.info("Completing task", `${args.taskId} in list: ${args.taskListId}`);
 
             try {
                 const response = await tasks.tasks.patch({
@@ -32,11 +32,11 @@ export function register(server) {
                 }, null, 2);
             } catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error completing task: ${error.message || error}`);
+                log.error("Error completing task:", error.message || error);
                 if (error.code === 404)
-                    throw publicError(`Task not found (taskId: ${args.taskId}, listId: ${args.taskListId}).`);
+                    throw publicError(`Task not found (taskId: ${args.taskId}, listId: ${args.taskListId}).`, error);
                 if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have access to this task.');
+                    throw publicError('Permission denied. Make sure you have access to this task.', error);
 throw wrapOperationError('complete task', error, { status: error?.code });
             }
         },

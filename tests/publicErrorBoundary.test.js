@@ -48,6 +48,7 @@ const { executeBatchUpdate } = await import('../dist/googleDocsApiHelpers.js');
 const { readRange, createTableHelper } = await import('../dist/googleSheetsApiHelpers.js');
 const { register: registerGetPresentation } = await import('../dist/tools/slides/getPresentation.js');
 const { register: registerAddPermission } = await import('../dist/tools/drive/addPermission.js');
+const { wrapOperationError } = await import('../dist/errors.js');
 
 const log = { info() {}, error() {}, warn() {}, debug() {} };
 
@@ -103,6 +104,17 @@ describe('auth failures surface a fixed template, never the caught text', () => 
         expect(error.message).toContain('expired or been revoked');
     });
 
+    it('classifies a known auth failure through an OperationError cause', async () => {
+        authorizeImpl = async () => {
+            throw wrapOperationError('authorize', new Error(`invalid_grant from ${LEAKY_PATH}`));
+        };
+
+        const error = await capture(initializeGoogleClient());
+
+        expect(error.message).toContain('expired or been revoked');
+        expect(error.message).not.toContain(LEAKY_PATH);
+    });
+
     it('maps a callback-port collision by Node error code, not by message text', async () => {
         authorizeImpl = async () => {
             throw Object.assign(new Error(`listen EADDRINUSE: address already in use 127.0.0.1:${43117}`), {
@@ -148,7 +160,7 @@ describe('Sheets helpers keep raw API failures internal', () => {
         const error = await capture(createTableHelper(sheets, 'sheet-1', { name: 'my table' }));
 
         expect(error.message).toContain('Invalid table definition');
-        expect(error.message).toContain('Invalid table name: names must not contain spaces.');
+        expect(error.message).not.toContain('Invalid table name: names must not contain spaces.');
         // The validated field crosses; the raw thrown message does not.
         expect(error.message).not.toContain(LEAKY_PATH);
     });
@@ -181,7 +193,7 @@ describe('Docs batchUpdate keeps its validated detail and drops the fallback', (
         const error = await capture(executeBatchUpdate(docs, 'doc-1', [{ insertText: {} }]));
 
         expect(error.message).toContain('Invalid request sent to Google Docs API');
-        expect(error.message).toContain('Index 500 must be less than the end index of the body.');
+        expect(error.message).not.toContain('Index 500 must be less than the end index of the body.');
         expect(error.message).not.toContain(LEAKY_PATH);
     });
 
@@ -236,7 +248,7 @@ describe('Drive permission tools show the structured detail and nothing else', (
         const error = await addPermission();
 
         expect(error.message).toContain('Failed to add permission');
-        expect(error.message).toContain('Sharing outside of your organization is disabled by policy.');
+        expect(error.message).not.toContain('Sharing outside of your organization is disabled by policy.');
         // The validated field crosses the boundary; the raw thrown text does not.
         expect(error.message).not.toContain(LEAKY_PATH);
         expect(error.message).not.toContain('Bad Request while reading client secret');
@@ -286,7 +298,9 @@ it('keeps delete and backfill diagnostics server-side while reporting recovery d
     const gmail = { users: { settings: { filters }, messages: { list: fail } } };
     const log = { error: jest.fn() };
     const params = { action: 'update', id: 'old', criteria: { from: 'A' }, applyToExisting: true };
-    const deletion = await writeFilter(gmail, params, log).catch(e => e.message);
+    const { toolFailure } = await import('../dist/mcpServer.js');
+    const deletion = await writeFilter(gmail, params, log).catch(e => toolFailure(e, 'manageFilter', null, params).content[0].text);
+    expect(deletion).toContain('HTTP 429');
     expect(deletion).toMatch(/new.*old.*rate limit.*skipped/);
     expect(deletion).not.toContain(LEAKY_PATH);
     filters.delete = async () => ({});

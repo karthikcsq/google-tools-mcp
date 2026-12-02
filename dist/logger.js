@@ -1,6 +1,7 @@
 // Centralized logger with LOG_LEVEL support.
 // All log output goes to stderr (stdout reserved for MCP protocol).
 // Plain logs and structured tool-call records are both persisted by default.
+import { getRequestContext } from './requestContext.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import { redactDiagnostic } from './errors.js';
@@ -275,9 +276,13 @@ export function getArgumentShape(args) {
 
 /** Persist one redacted, content-free record for an executed MCP tool call. */
 export function logToolCall(record) {
+    if (record.outcome !== 'ok') {
+        log('error', [{ tool: record.tool, reqId: record.reqId, code: record.errCode, status: record.errStatus,
+            reason: safeFailureReason(record.errMsg) }], true);
+    }
     const filePath = initStructuredLogFile();
     if (!filePath) return;
-    const safe = redactDiagnostic(record);
+    const safe = redactDiagnostic(record.outcome === 'ok' ? record : { ...record, errMsg: safeFailureReason(record.errMsg) });
     try {
         const line = `${JSON.stringify(safe)}\n`;
         if (structuredBytes + Buffer.byteLength(line) >= rotationLimit) {
@@ -308,15 +313,26 @@ export function logToolCall(record) {
         }
         fs.appendFileSync(filePath, line, 'utf8');
         structuredBytes += Buffer.byteLength(line);
-        if (shouldLog('debug')) console.error(`${timestamp()} [DEBUG] ${JSON.stringify(safe)}`);
+        if (!getRequestContext() && shouldLog('debug')) console.error(`${timestamp()} [DEBUG] ${JSON.stringify(safe)}`);
     } catch {
         warnFileFailure(filePath);
     }
 }
 
+const FAILURE_REASONS = new Set(['rate-limit', 'quota-exhausted', 'authentication-required', 'permission-denied',
+    'not-found', 'conflict', 'precondition-failed', 'service-unavailable', 'invalid-request', 'upstream-failure',
+    'outcome-unknown', 'internal-error', 'caller-visible error']);
+function safeFailureReason(value) {
+    return FAILURE_REASONS.has(value) ? value : 'unclassified';
+}
+
 function parseToolCallRecords(filePath) {
     const lines = fs.readFileSync(filePath, 'utf8').trimEnd().split('\n').filter(Boolean);
-    return lines.map((line) => JSON.parse(line)).filter((record) => record?.event === 'tool_call');
+    return lines.map((line) => JSON.parse(line)).filter(record => record?.event === 'tool_call'
+        && typeof record.tool === 'string' && !Object.hasOwn(Object.prototype, record.tool) && /^[A-Za-z][A-Za-z0-9_-]{0,127}$/.test(record.tool)
+        && Number.isSafeInteger(record.reqId) && record.reqId >= 0
+        && (record.errCode === null || (typeof record.errCode === 'string' && /^[A-Z][A-Z0-9_:-]{0,79}$/.test(record.errCode))))
+        .map(record => record.outcome === 'ok' ? record : { ...record, errMsg: safeFailureReason(record.errMsg) });
 }
 
 export function readRecentToolCalls(limit = 200) {
@@ -371,13 +387,16 @@ function formatArgs(args) {
     }).join(' ');
 }
 
-function log(level, args) {
+function log(level, args, metadataOnly = false) {
     if (!shouldLog(level)) return;
     initLogFile();
     const tag = level.toUpperCase();
     const ts = timestamp();
-    const msg = formatArgs(args);
-    console.error(`${ts} [${tag}] ${msg}`);
+    const diagnostic = formatArgs(args);
+    if (!getRequestContext() || level === 'warn' || level === 'error') {
+        console.error(`${ts} [${tag}] ${diagnostic}`);
+    }
+    const msg = metadataOnly ? diagnostic : typeof args[0] === 'string' ? redactDiagnostic(args[0]) : '';
     if (logStream) {
         try {
             const bytes = Buffer.byteLength(`${ts} [${tag}] ${msg}\n`);

@@ -23,7 +23,7 @@ export function register(server) {
             const truncated = matches.length > limit;
             if (truncated) matches.pop();
             const payload = { documentId: args.documentId, tabId: args.tabId ?? null, revisionId: response.data?.revisionId ?? null, matches, truncated };
-            log.info(`Found ${matches.length} match(es) in ${args.documentId}.`);
+            log.info('Found document text matches:', matches.length, args.documentId);
             return JSON.stringify(payload, null, 2);
         },
     });

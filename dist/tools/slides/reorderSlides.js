@@ -33,7 +33,7 @@ export function register(server) {
                     message: `Reordered ${args.slideObjectIds.length} slide(s) to index ${args.insertionIndex}`,
                 });
             } catch (error) {
-                log.error(`Error reordering slides: ${error.message || error}`);
+                log.error("Error reordering slides:", error.message || error);
                 throw wrapOperationError('reorder slides', error, { status: error?.code });
             }
         },

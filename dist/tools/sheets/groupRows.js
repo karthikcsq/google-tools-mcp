@@ -32,7 +32,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
-            log.info(`Grouping rows in spreadsheet ${args.spreadsheetId}`);
+            log.info("Grouping rows in spreadsheet", args.spreadsheetId);
             let lease;
             try {
                 lease = await beginSheetsStructureMutation({
@@ -61,7 +61,7 @@ export function register(server) {
             }
             catch (error) {
                 await lease?.abort();
-                log.error(`Error grouping rows: ${error.message || error}`);
+                log.error("Error grouping rows:", error.message || error);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('group rows', error, { status: error?.code });

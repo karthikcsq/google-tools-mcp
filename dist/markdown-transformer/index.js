@@ -102,7 +102,7 @@ export async function insertMarkdown(docs, documentId, markdown, options) {
     if (defaultColorError) {
         // Operational problem (previously swallowed silently) — proceed
         // without an explicit color rather than failing the insertion.
-        logger.warn(`insertMarkdown: could not fetch document default text color for ${documentId}: ${defaultColorError.message}`);
+        logger.warn("insertMarkdown: could not fetch document default text color for", `${documentId}: ${defaultColorError.message}`);
     }
     const parseStart = performance.now();
     const conversionOptions = {

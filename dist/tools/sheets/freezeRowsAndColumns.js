@@ -36,7 +36,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
-            log.info(`Freezing rows=${args.frozenRows ?? 'unchanged'}, cols=${args.frozenColumns ?? 'unchanged'} in spreadsheet ${args.spreadsheetId}`);
+            log.info("Freezing rows=", `${args.frozenRows ?? 'unchanged'}, cols=${args.frozenColumns ?? 'unchanged'} in spreadsheet ${args.spreadsheetId}`);
             let lease;
             try {
                 lease = await beginSheetsStructureMutation({
@@ -59,7 +59,7 @@ export function register(server) {
             }
             catch (error) {
                 await lease?.abort();
-                log.error(`Error freezing rows/columns: ${error.message || error}`);
+                log.error("Error freezing rows/columns:", error.message || error);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('freeze rows/columns', error, { status: error?.code });

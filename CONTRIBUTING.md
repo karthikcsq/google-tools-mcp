@@ -93,12 +93,12 @@ Tests: `tests/createAndCopyReadSeeding.test.js` and `tests/createFlowsReadSeedin
 
 - `publicError(message)` (and its alias `UserError`) marks a message as safe for an MCP caller. The message is frozen at construction.
 - `wrapOperationError(operation, cause, { code, status })` is for everything else. The caller sees `The <operation> operation failed.`; the cause is kept privately in a `WeakMap` for server-side logging.
-- `getApiErrorDetail(error)` returns the structured `error.response.data.error.message` a googleapis client attaches to a rejected request. That validated field is the only part of a caught API error that may cross the boundary. A `null` result means fall through to `wrapOperationError`, not to `error.message`.
+- `getApiErrorDetail(error)` returns the structured `error.response.data.error.message` a googleapis client attaches to a rejected request. Only the transport formatter may expose that field, after matching a recognized sentence. Public and recovery errors contain server-authored guidance. Pass the caught API error as their private cause to retain its status, recognized reason codes and structural field names. A `null` result means fall through to `wrapOperationError`, not to `error.message`.
 - `redactDiagnostic(value)` produces the bounded, secret-redacted shape used for logs and persisted diagnostics.
 
 The rule: **caught error text never reaches a caller-visible error or a persisted diagnostic.** Do not interpolate `error.message` into `publicError`, `UserError`, a `warnings` field, or anything written to disk. The redactor removes registered secrets and labeled credential patterns; it cannot recognize a filesystem path, a resolved host, or a project number as sensitive, so the only way those stay server-side is never to put them in a public string in the first place.
 
-The shape every catch block in `dist/tools/` follows (`dist/tools/drive/copyFile.js` is a clean example): rethrow when `isPublicError(error)`, `log.error` the caught text server-side, map known status codes to fixed sentences, and `wrapOperationError` for the rest. `tests/publicErrorBoundary.test.js` pins the rule with a path-shaped diagnostic; a new catch block that maps errors gets a case there.
+The shape every catch block in `dist/tools/` follows (`dist/tools/drive/copyFile.js` is a clean example): rethrow when `isPublicError(error)`, `log.error` the caught text server-side, preserve the private cause when mapping known statuses to fixed sentences (for example, `publicError(message, error)`), and `wrapOperationError` for the rest. `tests/publicErrorBoundary.test.js` pins the rule with a path-shaped diagnostic; a new catch block that maps errors gets a case there.
 
 ## Running the tests
 

@@ -421,7 +421,7 @@ export function register(server) {
                     reresolve: () => resolved.map((op) => ({ startIndex: op.startIndex, endIndex: op.endIndex })),
                 });
                 if (guarded.changed && guarded.classified) {
-                    log.info(`batchModifyText: document changed since the read; ${resolved.length} target(s) ` +
+                    log.info("batchModifyText diagnostic:", `batchModifyText: document changed since the read; ${resolved.length} target(s) ` +
                         `re-resolved against revision ${guarded.revisionId}`);
                 }
 
@@ -453,7 +453,7 @@ export function register(server) {
                     const { color, error: colorError } = await GDocsHelpers.getDefaultTextColor(docs, args.documentId);
                     defaultColor = color;
                     if (colorError) {
-                        log.warn(`batchModifyText: could not fetch document default text color for ${args.documentId}: ${colorError.message}`);
+                        log.warn("batchModifyText: could not fetch document default text color for", `${args.documentId}: ${colorError.message}`);
                     }
                 }
                 const requests = [];
@@ -524,7 +524,7 @@ export function register(server) {
                     ].join('\n');
                 }
 
-                log.info(`batchModifyText on doc ${args.documentId}: ${ordered.length} operation(s), ` +
+                log.info("batchModifyText diagnostic:", `batchModifyText on doc ${args.documentId}: ${ordered.length} operation(s), ` +
                     `${requests.length} request(s)${tabId ? ` in tab ${tabId}` : ''}`);
 
                 // --- the single guarded write -------------------------------
@@ -551,7 +551,7 @@ export function register(server) {
                     successorWarning = 'The edits were applied, but a follow-on read handle could not be issued for the new ' +
                         'revision. Do NOT retry this call — it would apply the edits a second time. Call readDocument again ' +
                         'to get a fresh handle before your next edit.';
-                    log.error(`batchModifyText: lease.complete failed after a successful write on ${args.documentId}: ` +
+                    log.error("batchModifyText diagnostic:", `batchModifyText: lease.complete failed after a successful write on ${args.documentId}: ` +
                         `${error?.message ?? error}`);
                 }
 
@@ -578,7 +578,7 @@ export function register(server) {
                     // corrected retry.
                     await lease.abort();
                 }
-                log.error(`Error in batchModifyText for doc ${args.documentId}: ${error.message || error}`);
+                log.error("Error in batchModifyText for doc", `${args.documentId}: ${error.message || error}`);
                 if (isPublicError(error)) throw error;
                 throw wrapOperationError('apply batched document text edits', error, { status: error?.code });
             }

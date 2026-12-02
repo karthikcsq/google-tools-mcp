@@ -28,7 +28,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
-            log.info(`Setting column widths in spreadsheet ${args.spreadsheetId}`);
+            log.info("Setting column widths in spreadsheet", args.spreadsheetId);
             let lease;
             try {
                 const targets = args.columnWidths.map(({ column }) => {
@@ -51,7 +51,7 @@ export function register(server) {
             }
             catch (error) {
                 await lease?.abort();
-                log.error(`Error setting column widths: ${error.message || error}`);
+                log.error("Error setting column widths:", error.message || error);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('set column widths', error, { status: error?.code });

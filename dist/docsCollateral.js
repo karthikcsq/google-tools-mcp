@@ -331,7 +331,7 @@ export async function gatherCollateral(docs, drive, documentId, { tabId = null, 
         links = snapshot.links;
     } catch (error) {
         structureScanError = 'the document structure could not be re-read for the link scan.';
-        logger.warn(`Heading-link collateral scan failed for ${documentId}: ${error?.message ?? error}`);
+        logger.warn("Heading-link collateral scan failed for", `${documentId}: ${error?.message ?? error}`);
     }
 
     try {
@@ -348,7 +348,7 @@ export async function gatherCollateral(docs, drive, documentId, { tabId = null, 
             : classifyCommentAnchors(listed.comments, { removed: '', preserved: '' });
     } catch (error) {
         commentScanError = 'the document\'s comments could not be listed.';
-        logger.warn(`Comment-anchor collateral scan failed for ${documentId}: ${error?.message ?? error}`);
+        logger.warn("Comment-anchor collateral scan failed for", `${documentId}: ${error?.message ?? error}`);
     }
 
     return { links, comments, commentScanError, commentsTruncated, structureScanError, snapshot };

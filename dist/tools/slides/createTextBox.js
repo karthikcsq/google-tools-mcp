@@ -74,7 +74,7 @@ export function register(server) {
                 });
                 return JSON.stringify({ success: true, objectId: elementId, message: `Created text box: ${elementId}` });
             } catch (error) {
-                log.error(`Error creating text box: ${error.message || error}`);
+                log.error("Error creating text box:", error.message || error);
                 throw wrapOperationError('create text box', error, { status: error?.code });
             }
         },

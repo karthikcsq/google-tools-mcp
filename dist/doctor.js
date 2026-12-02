@@ -2,6 +2,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { buildClientEntry } from './clientAdapters.js';
 import { getConfigDir, getLoadedConfigKeys } from './config.js';
+import { SCOPES } from './authScopes.js';
 import { redactDiagnostic } from './errors.js';
 
 export async function resolveDoctorTransport({ env = process.env, getHttpStatus } = {}) {
@@ -9,7 +10,7 @@ export async function resolveDoctorTransport({ env = process.env, getHttpStatus 
     if (configured === 'http' || configured === 'httpstream') return 'http';
     if (configured) return 'stdio';
     const status = await getHttpStatus?.();
-    return status?.healthy ? 'http' : 'stdio';
+    return status?.healthy || status?.state ? 'http' : 'stdio';
 }
 
 export async function readPersistedHttpToken({ configDir = getConfigDir(), lstat = fs.lstat, readFile = fs.readFile } = {}) {
@@ -49,7 +50,24 @@ export async function createDoctorDesiredEntryResolver({ launch, transport, env 
 }
 
 export function formatDoctorReport(report, json = false) {
-    const safe = redactDiagnostic(report);
+    const safe = { ...redactDiagnostic(report) };
+    if (!Array.isArray(safe.problems)) safe.problems = [];
+    const status = report.token?.status;
+    if (['valid', 'missing', 'invalid', 'scope-mismatch', 'refresh-failed', 'not-applicable'].includes(status)) {
+        safe.token = { status };
+        if (Array.isArray(report.token.missingScopes)) safe.token.missingScopes = report.token.missingScopes.filter(scope => SCOPES.includes(scope));
+        if (report.token.reason === 'missing refresh token') safe.token.reason = report.token.reason;
+        safe.problems = (Array.isArray(report.problems) ? report.problems : []).map((problem, i) => problem === `OAuth token: ${status}` ? problem : safe.problems[i]);
+    }
+    if (typeof report.credentials?.configured === 'boolean') safe.credentials = { ...redactDiagnostic(report.credentials), configured: report.credentials.configured };
+    if (['environment', 'file', 'missing', 'none'].includes(report.http?.tokenSource)) {
+        safe.http = { ...safe.http, tokenSource: report.http.tokenSource };
+    }
+    if (Array.isArray(safe.clients)) {
+        safe.clients = safe.clients.map(client => typeof client.raw === 'string'
+            ? { ...client, raw: client.raw.replace(/[\r\n\u0085\u2028\u2029]+/g, ' ').slice(0, 200) }
+            : client);
+    }
     if (json) return `${JSON.stringify(safe, null, 2)}\n`;
     return [safe.healthy ? 'Setup is healthy.' : 'Setup problems found:',
         ...(safe.problems || []).map(problem => `- ${problem}`),

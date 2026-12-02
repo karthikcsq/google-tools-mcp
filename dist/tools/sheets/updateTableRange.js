@@ -22,7 +22,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
-            log.info(`Updating table range for "${args.tableIdentifier}": ${args.range}`);
+            log.info("Updating table range for \"", `${args.tableIdentifier}": ${args.range}`);
             let lease;
             try {
                 lease = await beginSheetsStructureMutation({
@@ -56,7 +56,7 @@ export function register(server) {
             }
             catch (error) {
                 await lease?.abort();
-                log.error(`Error updating table range: ${error.message || error}`);
+                log.error("Error updating table range:", error.message || error);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('update table range', error, { status: error?.code });

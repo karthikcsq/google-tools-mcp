@@ -34,7 +34,7 @@ export function register(server) {
             const sheets = await getSheetsClient();
             const drive = await getDriveClient();
             const isClearing = !args.values || args.values.length === 0;
-            log.info(isClearing
+            log.info("Updating dropdown validation:", isClearing
                 ? `Clearing dropdown validation on "${args.range}" in spreadsheet ${args.spreadsheetId}`
                 : `Setting dropdown validation on "${args.range}" with ${args.values.length} options in spreadsheet ${args.spreadsheetId}`);
             try {
@@ -54,7 +54,7 @@ export function register(server) {
                 return `${sheetUrl}\nSuccessfully added dropdown validation to range "${args.range}" with ${args.values.length} options: ${args.values.join(', ')}.`;
             }
             catch (error) {
-                log.error(`Error setting dropdown validation: ${error.message || error}`);
+                log.error("Error setting dropdown validation:", error.message || error);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('set dropdown validation', error, { status: error?.code });

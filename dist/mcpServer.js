@@ -6,10 +6,10 @@ import { createRequire } from 'node:module';
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import { serveStdio, StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { toNodeHandler } from '@modelcontextprotocol/node';
-import { registerAllTools } from './tools/index.js';
+import { retryAfterDelayMs, hasUncertainLocalOutput, isRetrySafeReadTool, registerAllTools } from './tools/index.js';
 import { getArgumentShape, logger as defaultLogger, logToolCall } from './logger.js';
 import { checkHttpAuth, extractBearerToken, isOriginAllowed } from './httpAuth.js';
-import { getPublicErrorMessage, isPublicError, registerSecret, redactDiagnostic } from './errors.js';
+import { classifyUpstreamError, formatGoogleFailure, getRecoveryMessage, getPublicErrorMessage, isPublicError, registerSecret, redactDiagnostic } from './errors.js';
 import { createHttpRequestContext, createStdioConnectionContext, fingerprintCredential, runWithRequestContext, closeStdioConnection } from './requestContext.js';
 import { applyResultAnnotations, runWithResultAnnotations, shutdownReadHandleRuntime } from './handleRuntime.js';
 import { randomBytes } from 'node:crypto';
@@ -19,7 +19,7 @@ export const MCP_INSTRUCTIONS = 'Google Workspace tools for Drive, Docs, Sheets,
 const require = createRequire(import.meta.url);
 const DEFAULT_SERVER_INFO = Object.freeze({ name: 'google-tools-mcp', version: require('../package.json').version });
 const CACHE_HINT = Object.freeze({ ttlMs: 60_000, cacheScope: 'private' });
-const GENERIC_TOOL_FAILURE = 'The tool could not complete safely. Call troubleshoot for diagnostics.';
+const GENERIC_TOOL_FAILURE = 'The tool failed. Call troubleshoot for diagnostics.';
 // The draft schema's HEADER_MISMATCH (SEP-2243) code, confirmed against the
 // installed SDK's own emitter for every other header/body mismatch cell:
 // node_modules/@modelcontextprotocol/server/dist/src-CX2iR2pK.mjs
@@ -58,26 +58,75 @@ function normalizeResult(result) {
     return { content: [{ type: 'text', text: String(result) }] };
 }
 
-function toolFailure(error, toolName, logger) {
+function failureForTool(error, toolName, args) {
+    const failure = classifyUpstreamError(error) || {
+        code: 'INTERNAL_ERROR', status: 500, retryable: false, reason: 'internal-error', message: GENERIC_TOOL_FAILURE,
+    };
+    // A confirmed throttle says the API rejected this request. Preserve its
+    // backoff guidance, while executeRetrySafeTool still never replays writes.
+    const isConfirmedRateLimit = failure.code === 'RATE_LIMITED' && (failure.status === 403 || failure.status === 429);
+    if (isConfirmedRateLimit && !isRetrySafeReadTool(toolName, args) && toolName !== 'modifyMessage') {
+        return { ...failure, retryable: false, message: 'The change may be partially applied. Inspect its current state before retrying after a delay.' };
+    }
+    if (failure.retryable && hasUncertainLocalOutput(toolName) && !isConfirmedRateLimit) {
+        return {
+            ...failure,
+            retryable: false,
+            reason: 'outcome-unknown',
+            message: 'The download was interrupted after local output may have been written. Inspect the destination before retrying.',
+        };
+    }
+    if (failure.retryable && !isRetrySafeReadTool(toolName, args) && !isConfirmedRateLimit) {
+        return {
+            ...failure,
+            retryable: false,
+            reason: 'outcome-unknown',
+            message: 'Google did not confirm whether this change completed. Inspect the current and any partial tool state before retrying; a rejected multi-step operation may have applied earlier steps.',
+        };
+    }
+    return failure;
+}
+
+export function toolFailure(error, toolName, logger, args) {
     const scope = getMissingScope(error);
     if (scope) return { isError: true, structuredContent: scope, content: [{ type: 'text', text: getPublicErrorMessage(error) }] };
     const publicMessage = getPublicErrorMessage(error);
-    if (publicMessage !== undefined) {
+    const classifiedFailure = classifyUpstreamError(error);
+    if (publicMessage !== undefined && !classifiedFailure) {
         return { content: [{ type: 'text', text: String(redactDiagnostic(publicMessage)) }], isError: true };
     }
-    logger?.error?.(`MCP tool ${toolName} failed.`, redactDiagnostic(error));
-    return { content: [{ type: 'text', text: GENERIC_TOOL_FAILURE }], isError: true };
+    const failure = failureForTool(error, toolName, args);
+    if (logger !== defaultLogger) logger?.error?.("MCP tool failed:", { tool: toolName, code: failure.code, status: failure.status, reason: failure.reason });
+    // Keep the ordinary text content usable by clients that have not adopted
+    // structured outputs, while exposing a closed error contract to clients
+    // that can act on retryability.  Every field is fixed by errors.js; caught
+    // upstream messages, paths, request URLs, and stacks stay server-side.
+    const delay = retryAfterDelayMs(error);
+    const toolDetail = getRecoveryMessage(error) ?? publicMessage ?? '';
+    return {
+        content: [{ type: 'text', text: [formatGoogleFailure(error, failure), redactDiagnostic(toolDetail), delay !== null && `Retry-After: ${Math.ceil(delay / 1000)} seconds.`].filter(Boolean).join('\n') }],
+        structuredContent: { error: {
+            code: failure.code,
+            status: failure.status,
+            retryable: failure.retryable,
+            reason: failure.reason,
+        } },
+        isError: true,
+    };
 }
 
-function classifyToolError(error) {
+function classifyToolError(error, toolName, args) {
     // Public errors can deliberately include caller-provided identifiers or
     // text. Keep the JSONL diagnostic useful without turning it into a copy of
     // the caller-visible response, which is persisted by default.
-    if (isPublicError(error)) return { outcome: 'user_error', errCode: 'USER_ERROR', errMsg: 'caller-visible error' };
-    const status = Number.isInteger(error?.status) ? error.status : undefined;
-    const code = typeof error?.code === 'string' && /^[A-Z][A-Z0-9_:-]{0,79}$/.test(error.code)
-        ? error.code : status ? `HTTP_${status}` : 'INTERNAL_ERROR';
-    return { outcome: 'error', errCode: code, errMsg: 'The tool could not complete safely.' };
+    if (isPublicError(error) && !classifyUpstreamError(error)) {
+        return { outcome: 'user_error', errCode: 'USER_ERROR', errMsg: 'caller-visible error' };
+    }
+    const failure = failureForTool(error, toolName, args);
+    return {
+        outcome: 'error', errCode: failure.code, errMsg: failure.reason,
+        errStatus: failure.status, retryable: failure.retryable,
+    };
 }
 
 function makeServer(definitions, { logger = defaultLogger, serverInfo = DEFAULT_SERVER_INFO, requestContext = null } = {}) {
@@ -108,8 +157,8 @@ function makeServer(definitions, { logger = defaultLogger, serverInfo = DEFAULT_
                 return result;
             } catch (error) {
                 logToolCall({ ts: new Date().toISOString(), event: 'tool_call', tool: definition.name, reqId,
-                    durationMs: Date.now() - startedAt, ...classifyToolError(error), argShape: getArgumentShape(args) });
-                return toolFailure(error, definition.name, logger);
+                    durationMs: Date.now() - startedAt, ...classifyToolError(error, definition.name, args), argShape: getArgumentShape(args) });
+                return toolFailure(error, definition.name, logger, args);
             }
         });
     }
@@ -342,7 +391,7 @@ export function createV2HttpHandler(factory, {
         const respond = (res) => withCors(res, corsHeaders);
         const result = checkHttpAuth(Object.fromEntries(request.headers), auth);
         if (!result.ok) {
-            logger?.warn?.(result.reason);
+            logger?.warn?.("HTTP auth rejected:", result.reason);
             return respond(json(result.status, { error: result.message }));
         }
         if (path === '/healthz' && request.method === 'GET') {

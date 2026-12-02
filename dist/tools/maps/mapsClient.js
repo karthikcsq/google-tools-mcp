@@ -1,4 +1,4 @@
-import { UserError, redactDiagnostic, registerSecret, wrapOperationError } from '../../errors.js';
+import { UserError, recoveryError, redactDiagnostic, registerSecret, wrapOperationError } from '../../errors.js';
 
 let registeredMapsKey = null;
 let unregisterMapsKey = null;
@@ -57,16 +57,21 @@ export async function mapsFetch(url, options = {}) {
     }
     const apiStatusError = data?.status && !['OK', 'ZERO_RESULTS'].includes(data.status);
     if (!response.ok || apiStatusError) {
-        const status = data?.error?.status || data?.status || response.status;
-        const message = data?.error?.message || data?.error_message || response.statusText || 'Unknown error';
-        const authorizationFailure = data?.error?.status === 'PERMISSION_DENIED'
-            || data?.status === 'REQUEST_DENIED'
-            || response.status === 403;
-        const displayMessage = authorizationFailure && !/[.!?]$/.test(message) ? `${message}.` : message;
+        const codes = new Map([
+            ['PERMISSION_DENIED', 403], ['REQUEST_DENIED', 403], ['OVER_QUERY_LIMIT', 429],
+            ['OVER_DAILY_LIMIT', 403], ['INVALID_REQUEST', 400], ['NOT_FOUND', 404], ['UNKNOWN_ERROR', 503],
+        ]);
+        const applicationStatus = data?.error?.status ?? data?.status;
+        const httpStatus = response.ok ? codes.get(applicationStatus) ?? 502 : response.status;
+        const status = codes.has(applicationStatus) ? applicationStatus : httpStatus;
+        const authorizationFailure = httpStatus === 403 && applicationStatus !== 'OVER_DAILY_LIMIT';
         const guidance = authorizationFailure
             ? ` This usually means the ${mapsApiNameForUrl(url)} is not enabled on the Google Cloud project for GOOGLE_MAPS_API_KEY, or the key has API restrictions that exclude it. Enable it at https://console.cloud.google.com/apis/library and check the key's restrictions at https://console.cloud.google.com/apis/credentials. This key is separate from Google OAuth, so other working tools do not confirm it is configured.`
             : '';
-        throw new UserError(redactSecrets(`Google Maps API error (${status}): ${displayMessage}${guidance}`));
+        const publicMessage = `Google Maps API error (${status}).${guidance}`;
+        const reason = applicationStatus === 'OVER_DAILY_LIMIT' ? 'dailyLimitExceeded' : applicationStatus;
+        throw recoveryError(publicMessage, { response: { status: httpStatus, data: { error: { reason } } } });
+
     }
     return data;
 }

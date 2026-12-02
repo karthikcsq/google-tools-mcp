@@ -24,7 +24,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
-            log.info(`Appending rows to spreadsheet ${args.spreadsheetId}, starting at: ${args.range}`);
+            log.info("Appending rows to spreadsheet", `${args.spreadsheetId}, starting at: ${args.range}`);
             try {
                 const response = await SheetsHelpers.appendValues(sheets, args.spreadsheetId, args.range, args.values, args.valueInputOption);
                 const updatedCells = response.updates?.updatedCells || 0;
@@ -34,7 +34,7 @@ export function register(server) {
                 return `${sheetUrl}\nSuccessfully appended ${updatedRows} row(s) (${updatedCells} cells) to spreadsheet. Updated range: ${updatedRange}`;
             }
             catch (error) {
-                log.error(`Error appending to spreadsheet ${args.spreadsheetId}: ${error.message || error}`);
+                log.error("Error appending to spreadsheet", `${args.spreadsheetId}: ${error.message || error}`);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('append to spreadsheet', error, { status: error?.code });

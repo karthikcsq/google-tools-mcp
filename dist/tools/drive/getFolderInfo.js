@@ -10,7 +10,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
-            log.info(`Getting folder info: ${args.folderId}`);
+            log.info("Getting folder info:", args.folderId);
             try {
                 const response = await drive.files.get({
                     fileId: args.folderId,
@@ -37,11 +37,11 @@ export function register(server) {
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error getting folder info: ${error.message || error}`);
+                log.error("Error getting folder info:", error.message || error);
                 if (error.code === 404)
-                    throw publicError(`Folder not found (ID: ${args.folderId}).`);
+                    throw publicError(`Folder not found (ID: ${args.folderId}).`, error);
                 if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have access to this folder.');
+                    throw publicError('Permission denied. Make sure you have access to this folder.', error);
 throw wrapOperationError('get folder info', error, { status: error?.code });
             }
         },

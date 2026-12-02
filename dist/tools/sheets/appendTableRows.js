@@ -25,7 +25,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
-            log.info(`Appending ${args.values.length} rows to table "${args.tableIdentifier}"`);
+            log.info("Appending", `${args.values.length} rows to table "${args.tableIdentifier}"`);
             try {
                 // Resolve the table to get its ID
                 const { table } = await SheetsHelpers.resolveTableIdentifier(sheets, args.spreadsheetId, args.tableIdentifier);
@@ -41,7 +41,7 @@ export function register(server) {
                 }, null, 2);
             }
             catch (error) {
-                log.error(`Error appending table rows: ${error.message || error}`);
+                log.error("Error appending table rows:", error.message || error);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('append table rows', error, { status: error?.code });

@@ -50,7 +50,7 @@ export function register(server) {
                 throw publicError("Role 'owner' requires transferOwnership=true.");
             }
             const drive = await getDriveClient();
-            log.info(`Adding permission to ${args.fileId}: type=${args.type}, role=${args.role}`);
+            log.info("Adding permission to", `${args.fileId}: type=${args.type}, role=${args.role}`);
             const requestBody = {
                 type: args.type,
                 role: args.role,
@@ -76,18 +76,18 @@ export function register(server) {
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error adding permission: ${error.message || error}`);
+                log.error("Error adding permission:", error.message || error);
                 if (error.code === 404)
-                    throw publicError(`File not found (ID: ${args.fileId}).`);
+                    throw publicError(`File not found (ID: ${args.fileId}).`, error);
                 if (error.code === 403)
-                    throw publicError('Permission denied. You need writer+ access (or be the owner) to share this file.');
+                    throw publicError('Permission denied. You need writer+ access (or be the owner) to share this file.', error);
                 // Drive's structured message explains sharing rejections the
                 // status code alone cannot (domain policy, ownership transfer
                 // rules, invalid target). It is validated upstream detail and
                 // stays caller-visible; without it there is nothing safe to say.
                 const detail = getApiErrorDetail(error);
                 if (!detail) throw wrapOperationError('add Drive permission', error, { status: error?.code });
-                throw publicError(`Failed to add permission: ${detail.description}`);
+                throw publicError('Failed to add permission.', error);
             }
         },
     });

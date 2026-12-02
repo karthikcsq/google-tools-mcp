@@ -40,17 +40,18 @@ describe('Maps tools', () => {
             { ok: false, status: 403, statusText: 'Forbidden' },
         ));
         await expect(mapsFetch('https://places.googleapis.com/v1/places:searchText')).rejects.toThrow(
-            'Google Maps API error (PERMISSION_DENIED): API not enabled. This usually means the Places API (New) is not enabled on the Google Cloud project for GOOGLE_MAPS_API_KEY, or the key has API restrictions that exclude it. Enable it at https://console.cloud.google.com/apis/library and check the key\'s restrictions at https://console.cloud.google.com/apis/credentials. This key is separate from Google OAuth, so other working tools do not confirm it is configured.',
+            'Google Maps API error (PERMISSION_DENIED). This usually means the Places API (New) is not enabled on the Google Cloud project for GOOGLE_MAPS_API_KEY, or the key has API restrictions that exclude it. Enable it at https://console.cloud.google.com/apis/library and check the key\'s restrictions at https://console.cloud.google.com/apis/credentials. This key is separate from Google OAuth, so other working tools do not confirm it is configured.',
         );
     });
 
     it('guides a legacy Geocoding API request denial', async () => {
         global.fetch = jest.fn().mockResolvedValue(response(
-            { status: 'REQUEST_DENIED', error_message: 'API key is not authorized' },
-            { ok: false, status: 403, statusText: 'Forbidden' },
+            { status: 'REQUEST_DENIED', error_message: 'private upstream payload' },
         ));
-        await expect(mapsFetch('https://maps.googleapis.com/maps/api/geocode/json?address=123+Main')).rejects.toThrow(
-            'Google Maps API error (REQUEST_DENIED): API key is not authorized. This usually means the Geocoding API is not enabled on the Google Cloud project for GOOGLE_MAPS_API_KEY, or the key has API restrictions that exclude it. Enable it at https://console.cloud.google.com/apis/library and check the key\'s restrictions at https://console.cloud.google.com/apis/credentials. This key is separate from Google OAuth, so other working tools do not confirm it is configured.',
+        const denied = mapsFetch('https://maps.googleapis.com/maps/api/geocode/json?address=123+Main');
+        await expect(denied).rejects.not.toThrow('private upstream payload');
+        await expect(denied).rejects.toThrow(
+            'Google Maps API error (REQUEST_DENIED). This usually means the Geocoding API is not enabled on the Google Cloud project for GOOGLE_MAPS_API_KEY, or the key has API restrictions that exclude it. Enable it at https://console.cloud.google.com/apis/library and check the key\'s restrictions at https://console.cloud.google.com/apis/credentials. This key is separate from Google OAuth, so other working tools do not confirm it is configured.',
         );
     });
 
@@ -62,7 +63,7 @@ describe('Maps tools', () => {
             json: jest.fn().mockRejectedValue(new SyntaxError('Unexpected end of JSON input')),
         });
         await expect(mapsFetch('https://routes.googleapis.com/directions/v2:computeRoutes')).rejects.toThrow(
-            'Google Maps API error (403): Forbidden. This usually means the Routes API is not enabled on the Google Cloud project for GOOGLE_MAPS_API_KEY, or the key has API restrictions that exclude it. Enable it at https://console.cloud.google.com/apis/library and check the key\'s restrictions at https://console.cloud.google.com/apis/credentials. This key is separate from Google OAuth, so other working tools do not confirm it is configured.',
+            'Google Maps API error (403). This usually means the Routes API is not enabled on the Google Cloud project for GOOGLE_MAPS_API_KEY, or the key has API restrictions that exclude it. Enable it at https://console.cloud.google.com/apis/library and check the key\'s restrictions at https://console.cloud.google.com/apis/credentials. This key is separate from Google OAuth, so other working tools do not confirm it is configured.',
         );
     });
 
@@ -74,10 +75,10 @@ describe('Maps tools', () => {
             ))
             .mockResolvedValueOnce(response(null, { ok: false, status: 500, statusText: 'Internal Server Error' }));
         await expect(mapsFetch('https://places.googleapis.com/v1/places:searchText')).rejects.toThrow(
-            'Google Maps API error (OVER_QUERY_LIMIT): Daily quota exceeded',
+            'Google Maps API error (OVER_QUERY_LIMIT).',
         );
         await expect(mapsFetch('https://places.googleapis.com/v1/places:searchText')).rejects.toThrow(
-            'Google Maps API error (500): Internal Server Error',
+            'Google Maps API error (500).',
         );
     });
 
@@ -92,7 +93,7 @@ describe('Maps tools', () => {
         } catch (error) {
             thrown = error;
         }
-        expect(thrown.message).toContain('[REDACTED]');
+        expect(thrown.message).toContain('Google Maps API error');
         expect(thrown.message).not.toContain('key=test-key');
     });
 
@@ -122,7 +123,7 @@ describe('Maps tools', () => {
     it('maps Google error status and message to UserError', async () => {
         process.env.GOOGLE_MAPS_API_KEY = 'test-key';
         global.fetch = jest.fn().mockResolvedValue(response({ error: { status: 'PERMISSION_DENIED', message: 'API not enabled' } }, { ok: false, status: 403, statusText: 'Forbidden' }));
-        await expect(tools.get('mapsSearchPlaces').execute({ query: 'coffee', maxResults: 10 })).rejects.toThrow('Google Maps API error (PERMISSION_DENIED): API not enabled');
+        await expect(tools.get('mapsSearchPlaces').execute({ query: 'coffee', maxResults: 10 })).rejects.toThrow('Google Maps API error (PERMISSION_DENIED).');
     });
 
     it('shapes geocode query parameters', async () => {
@@ -352,7 +353,7 @@ describe('Maps tools', () => {
             thrown = error;
         }
         expect(thrown).toBeDefined();
-        expect(thrown.message).toContain('[REDACTED]');
+        expect(thrown.message).toContain('Google Maps API error');
         expect(thrown.message).not.toContain('key=test-key');
         expect(thrown.message).not.toContain('test-key');
     });

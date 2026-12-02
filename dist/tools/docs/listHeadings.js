@@ -84,7 +84,7 @@ export function register(server) {
                     endIndex: heading.endIndex,
                 }));
 
-                log.info(`listHeadings on doc ${args.documentId}${tabId ? ` (tab ${tabId})` : ''}: ${all.length} heading(s)`);
+                log.info("listHeadings on doc", `${args.documentId}${tabId ? ` (tab ${tabId})` : ''}: ${all.length} heading(s)`);
 
                 const payload = {
                     documentId: args.documentId,
@@ -109,9 +109,9 @@ export function register(server) {
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error listing headings for doc ${args.documentId}: ${error.message || error}`);
-                if (error?.code === 404) throw publicError(`Document not found (ID: ${args.documentId}). Check the ID.`);
-                if (error?.code === 403) throw publicError(`Permission denied for document (ID: ${args.documentId}).`);
+                log.error("Error listing headings for doc", `${args.documentId}: ${error.message || error}`);
+                if (error?.code === 404) throw publicError(`Document not found (ID: ${args.documentId}). Check the ID.`, error);
+                if (error?.code === 403) throw publicError(`Permission denied for document (ID: ${args.documentId}).`, error);
                 throw wrapOperationError('list document headings', error, { status: error?.code });
             }
         },

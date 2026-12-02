@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { createV2HttpHandler, MCP_PROTOCOL_VERSION, prepareMcpServerFactory } from '../dist/mcpServer.js';
-import { getArgumentShape, getLogFilePath, getStructuredLogFilePath, logToolCall, logger, readRecentToolCalls, resetLoggerForTests, resolveLogDirectoryAction, setLogRotationThresholdForTests, setRotationLockTimingForTests, withRotationLock } from '../dist/logger.js';
+import { getArgumentShape, getLogFilePath, getStructuredLogFilePath, logToolCall, logger, refreshLogLevel, readRecentToolCalls, resetLoggerForTests, resolveLogDirectoryAction, setLogRotationThresholdForTests, setRotationLockTimingForTests, withRotationLock } from '../dist/logger.js';
 import { publicError, registerSecret } from '../dist/errors.js';
 
 const LOGGER_MODULE_URL = pathToFileURL(fileURLToPath(new URL('../dist/logger.js', import.meta.url))).href;
@@ -31,6 +31,34 @@ function request(name, args) {
 }
 
 describe('structured diagnostics', () => {
+    it('limits request stderr to redacted warnings and errors at debug level', async () => {
+        process.env.LOG_LEVEL = 'debug';
+        refreshLogLevel();
+        const factory = await prepareMcpServerFactory({ registerTools: async server => {
+            server.addTool({ name: 'levels', parameters: z.object({}), execute() {
+                logger.debug('Debug event:', 'private-debug');
+                logger.info('Calendar event:', 'private-title');
+                logger.warn('Calendar warning:', 'token=private-token');
+                logger.error('Calendar failure:', 'MY_API_KEY=private-key');
+                return 'done';
+            } });
+        } });
+        const handler = createV2HttpHandler(factory, { auth: { token: 'diagnostic-test-token' } });
+        const stderr = jest.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            await handler.fetch(request('levels', {}));
+            const output = stderr.mock.calls.flat().join(' ');
+            expect(output).toContain('Calendar warning:');
+            expect(output).toContain('Calendar failure:');
+            expect(output).not.toMatch(/private-debug|private-title|private-key|private-token/);
+        } finally {
+            stderr.mockRestore();
+            await handler.close();
+            delete process.env.LOG_LEVEL;
+            refreshLogLevel();
+        }
+    });
+
     it('keeps caller-supplied public-error text out of JSONL while retaining the classified failure', async () => {
         const directory = await mkdtemp(join(tmpdir(), 'google-tools-mcp-jsonl-'));
         process.env.GOOGLE_MCP_LOG_FILE = join(directory, 'server.log');

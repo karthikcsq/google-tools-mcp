@@ -1,3 +1,4 @@
+import { freeBusyError } from './freeBusyError.js';
 import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getCalendarClient } from '../../clients.js';
@@ -24,7 +25,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const calendar = await getCalendarClient();
-            log.info(`Checking busy times for ${args.calendar_ids.join(', ')}`);
+            log.info("Checking busy times for", args.calendar_ids.join(', '));
 
             try {
                 const response = await calendar.freebusy.query({
@@ -41,7 +42,7 @@ export function register(server) {
                 for (const [calId, data] of Object.entries(calendars)) {
                     if (data.errors?.length) {
                         results[calId] = {
-                            error: data.errors[0].reason,
+                            error: freeBusyError(data.errors[0]?.reason),
                             busy: [],
                         };
                     } else {
@@ -57,7 +58,7 @@ export function register(server) {
                 return JSON.stringify(results, null, 2);
             } catch (error) {
                 if (isPublicError(error)) throw error;
-                log.error(`Error querying freebusy: ${error.message || error}`);
+                log.error("Error querying freebusy:", error.message || error);
 throw wrapOperationError('query busy calendar times', error, { status: error?.code });
             }
         },

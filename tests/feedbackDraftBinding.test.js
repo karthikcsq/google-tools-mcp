@@ -49,6 +49,31 @@ beforeEach(async () => {
 });
 
 describe('feedback draft binding (finding 13)', () => {
+    it('keeps gh issue-create stderr out of the published HTTP result', async () => {
+        const { createV2HttpHandler, prepareMcpServerFactory, MCP_PROTOCOL_VERSION } = await import('../dist/mcpServer.js');
+        const factory = await prepareMcpServerFactory({ registerTools: async server => server.addTool(feedback) });
+        const handler = createV2HttpHandler(factory, { auth: { token: 'feedback-test' } });
+        const call = async args => {
+            const response = await handler.fetch(new Request('http://localhost/mcp', {
+                method: 'POST',
+                headers: { authorization: 'Bearer feedback-test', 'content-type': 'application/json', 'mcp-protocol-version': MCP_PROTOCOL_VERSION, 'mcp-method': 'tools/call', 'mcp-name': 'feedback' },
+                body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: {
+                    name: 'feedback', arguments: args, _meta: { 'io.modelcontextprotocol/protocolVersion': MCP_PROTOCOL_VERSION, 'io.modelcontextprotocol/clientCapabilities': {} },
+                } }),
+            }));
+            return JSON.parse((await response.json()).result.content[0].text);
+        };
+        try {
+            const args = { type: 'bug', title: 'Synthetic feedback', description: 'Regression test' };
+            const review = await call(args);
+            runArgvMock.mockResolvedValueOnce('gh version').mockResolvedValueOnce('signed in')
+                .mockRejectedValueOnce(Object.assign(new Error('private process message'), { stderr: 'private stderr' }));
+            const result = await call({ ...args, draftId: review.draftId, confirmPublicPost: true });
+            expect(result.ghCliUnavailableReason).toBe('gh CLI failed');
+            expect(JSON.stringify(result)).not.toMatch(/private stderr|private process message/);
+        } finally { await handler.close(); }
+    });
+
     it('review returns a draftId and never publishes', async () => {
         const raw = await feedback.execute({
             type: 'bug', title: 'Title A', description: 'Description A', includeDiagnostics: false,

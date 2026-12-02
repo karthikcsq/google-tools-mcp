@@ -29,7 +29,7 @@ export function register(server) {
                     message: `Duplicated slide ${args.slideObjectId}${newId ? ` -> ${newId}` : ''}`,
                 });
             } catch (error) {
-                log.error(`Error duplicating slide: ${error.message || error}`);
+                log.error("Error duplicating slide:", error.message || error);
                 throw wrapOperationError('duplicate slide', error, { status: error?.code });
             }
         },

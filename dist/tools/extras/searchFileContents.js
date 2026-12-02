@@ -24,7 +24,7 @@ export function register(server) {
         }),
         execute: async ({ query, maxResults = 5, folderId }, { log }) => {
             const drive = await getDriveClient();
-            log.info(`Searching file contents for: "${query}"`);
+            log.info("Searching file contents for: \"", `${query}"`);
 
             try {
                 const escaped = query.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
@@ -65,7 +65,7 @@ export function register(server) {
                             // Same boundary as a thrown public error: this string is
                             // returned to the caller, so the caught text is logged
                             // rather than embedded in the result.
-                            log.error(`Could not read file ${file.id} while searching contents: ${e.message || e}`);
+                            log.error("Could not read file", `${file.id} while searching contents: ${e.message || e}`);
                             results.push(`**${file.name}** (ID: \`${file.id}\`)\n\n[Could not read this file's contents.]`);
                         }
                     } else {
@@ -75,9 +75,9 @@ export function register(server) {
 
                 return results.join('\n\n---\n\n');
             } catch (error) {
-                log.error(`Error searching files: ${error.message}`);
+                log.error("Error searching files:", error.message);
                 if (error.code === 403)
-                    throw new UserError('Permission denied. Check Drive access.');
+                    throw new UserError('Permission denied. Check Drive access.', error);
                 throw wrapOperationError('search files', error, { status: error?.code });
             }
         },

@@ -23,7 +23,7 @@ export function register(server) {
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
-            log.info(`Auto-resizing columns in spreadsheet ${args.spreadsheetId}`);
+            log.info("Auto-resizing columns in spreadsheet", args.spreadsheetId);
             let lease;
             try {
                 lease = await beginSheetsCellStateMutation({
@@ -50,7 +50,7 @@ export function register(server) {
             }
             catch (error) {
                 await lease?.abort();
-                log.error(`Error auto-resizing columns: ${error.message || error}`);
+                log.error("Error auto-resizing columns:", error.message || error);
                 if (error instanceof UserError)
                     throw error;
                 throw wrapOperationError('auto-resize columns', error, { status: error?.code });
