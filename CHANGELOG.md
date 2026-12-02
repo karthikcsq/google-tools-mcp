@@ -18,6 +18,21 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
+## [4.0.0] - 2026-12-01
+
+### Breaking changes and migration from 3.x
+
+- On HTTP and stdio, pass the latest `readHandle` to guarded Sheets edits and Drive deletions. Read the target ranges with `readSpreadsheet` before writing values, use `getSpreadsheetInfo` for structure, and use `readCellFormat` for formatting or column widths. Deleting sheets or columns requires both structure and value handles. Read Drive metadata with `getFileInfo` before `deleteFile`. Use the successor handle after a write, or read again after expiry, a conflict, or a server restart. Row appends remain exempt. See the [operation-by-operation guide](docs/http-mode.md#the-readhandle-contract-on-http).
+- For Docs file-based edits over HTTP, use the editable file associated with the read handle. Stdio also supports explicit local drafts. Markdown now folds ordinary line breaks into spaces. Use two trailing spaces, a backslash, or `<br>` for a soft return.
+- Gmail drafts and sends with `threadId` now quote the original only when you set `quoteThread: true`.
+- Existing 3.x installations can keep Node 20 or later, their transport, and their environment settings. Stdio remains the default and shared HTTP uses stateless `POST /mcp`. Use a client supporting MCP `2026-07-28`. For manual Codex stdio registration, set `CODEX_MCP_PROTOCOL_VERSION=2026-07-28`. Existing tool names carry forward, including opt-in snake_case aliases via `GOOGLE_MCP_ENABLE_LEGACY_ALIASES=true`.
+- Existing profiles and grants carry forward. For unattended setup, specify the client and transport. Run `google-tools-mcp auth` in a terminal when consent is required. Remote hosts can use `auth start` and `auth complete`. Contacts requires the People API and additional consent. See the [setup runbook](docs/agent-setup.md).
+
+### Added
+
+- Search and list Google Contacts, find text in Docs, preview Gmail filters against existing messages, and count Gmail matches without fetching message bodies.
+- Configure clients unattended, inspect profile health with `doctor`, and update the active installation with `update`.
+
 ## [4.0.0-rc.20] - 2026-12-01
 
 PR [#223](https://github.com/karthikcsq/google-tools-mcp/pull/223) by [@ElliotDrel](https://github.com/ElliotDrel), with Codex implementation.
@@ -33,6 +48,8 @@ PR [#222](https://github.com/karthikcsq/google-tools-mcp/pull/222) by
 - Live smoke scenarios register their own HTTP tools with per-resource ownership checks. The Docs stale-handle probe refreshes the external editor's read before changing the document.
 
 ## [4.0.0-rc.18] - 2026-12-01
+
+PR [#220](https://github.com/karthikcsq/google-tools-mcp/pull/220) by [@ElliotDrel](https://github.com/ElliotDrel), with Claude implementation.
 
 - Honor `writeLocalFile: false` on SDK v2 Markdown reads and diffs. They return a read handle for guarded edits without creating an editable file or suggesting a file-based push ([#219](https://github.com/karthikcsq/google-tools-mcp/issues/219)).
 

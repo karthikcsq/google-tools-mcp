@@ -10,7 +10,9 @@ npx -y google-tools-mcp setup
 
 ## Protocol support
 
-The supported MCP revision is `2026-07-28`. Older handshakes may work through the SDK compatibility path. Upgrade older clients for supported operation. Setup registers Codex automatically. See the [agent setup runbook](docs/agent-setup.md).
+The supported MCP revision is `2026-07-28`. Older handshakes may work through the SDK compatibility path. Upgrade older clients for supported operation. Setup can register Codex when selected. See the [agent setup runbook](docs/agent-setup.md).
+
+Upgrading from 3.x? See the [4.0.0 migration notes](CHANGELOG.md#400---2026-12-01) before issuing writes.
 
 ## Contents
 

@@ -5,9 +5,7 @@ share over a loopback URL, instead of every client spawning its own stdio
 process. This page is the reference for that mode, including the breaking
 changes in 3.0.0.
 
-stdio is still the default and is unaffected by everything below. If you run
-the server the normal way (one process per client, no `GOOGLE_MCP_TRANSPORT`),
-nothing in your config needs to change.
+Stdio remains the default. Both transports use the [4.0.0 read-handle requirements](#the-readhandle-contract-on-http) for guarded Sheets edits and Drive deletions.
 
 ## Breaking changes in 3.0.0
 
