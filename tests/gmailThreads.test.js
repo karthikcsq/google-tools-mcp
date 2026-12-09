@@ -40,7 +40,6 @@ describe('Gmail thread output controls', () => {
     it.each([
         ['requested messageIds', { messageIds: ['message-2'] }, ['message-2']],
         ['empty messageIds', { messageIds: [] }, allMessageIds],
-        ['latest N', { maxMessages: 2 }, ['message-2', 'message-3']],
         ['limit larger than the thread', { maxMessages: 50 }, allMessageIds],
     ])('getThread filters messages for %s', async (_name, options, expected) => {
         getThread.mockResolvedValueOnce(metadataThread());

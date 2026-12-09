@@ -82,7 +82,7 @@ describe.each([
     it.each([
         ['without warnings', [], '.', false],
         ['with dropped content', warnings, ' ' + warningNote, true],
-    ])('keeps the success prefix %s', async (scenario, reportedWarnings, suffix, hasWarnings) => {
+    ])('keeps the success prefix %s', async (_scenario, reportedWarnings, suffix, hasWarnings) => {
         insertMarkdownMock.mockReset().mockResolvedValue({
             totalElapsedMs: 1,
             parseElapsedMs: 1,
