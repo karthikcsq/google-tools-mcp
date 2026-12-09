@@ -32,10 +32,6 @@ export function claudeUserConfigPath({ env = process.env, homedir = os.homedir }
     return path.join(configDir, '.claude.json');
 }
 
-export function launchDisplay(entry) {
-    return formatShellCommand([entry.command, ...(entry.args || [])]);
-}
-
 // The fields a google-tools-mcp registration is allowed to carry. Everything
 // else a client reports about itself is its own bookkeeping.
 const SUPPORTED_ENTRY_FIELDS = ['command', 'args', 'env', 'url', 'bearer_token_env_var', 'headers'];

@@ -9,8 +9,6 @@ import { trackRead } from '../../readTracker.js';
 // Google-native MIME types
 const GOOGLE_DOC = 'application/vnd.google-apps.document';
 const GOOGLE_SHEET = 'application/vnd.google-apps.spreadsheet';
-const GOOGLE_SLIDES = 'application/vnd.google-apps.presentation';
-
 // Capabilities by file type category
 const CAPABILITIES = {
     googleDoc: {

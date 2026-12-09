@@ -1,6 +1,6 @@
 // End-to-end coverage for issue #14 (explicit default text color on inserted
 // text) across every insertion path that emits its own batchUpdate requests,
-// per docs/plans/issue-14-explicit-font-color.md.
+// per https://github.com/karthikcsq/google-tools-mcp/blob/bc0816f/docs/plans/issue-14-explicit-font-color.md.
 //
 // The plan's original acceptance criteria could pass while modifyText (the
 // path the issue actually reported) stayed broken, because they only

@@ -17,7 +17,7 @@ The main README is the user-facing guide: install, configure, tool reference, tr
 - [Startup performance](startup-performance.md) — why the server has to boot inside Claude Code's fixed 30s MCP timeout, measured cost of each launch path, where the time actually goes, and how to measure it yourself before adding a dependency.
 - [Live testing](../.agents/skills/live-testing/SKILL.md) — canonical instructions for regression smoke scenarios and goal-first interactive MCP sessions. The [live smoke](live-smoke.md) and [live agent loop](live-agent-loop.md) pages remain redirects for historical links.
 - [Common workflows](workflows.md) — safe, minimal examples for email, Docs, Sheets, Slides, and Tasks.
-- [Execution plans](plans/README.md) — one root-cause implementation plan per open issue, with suggested ordering and dependencies.
+- [Execution plans](plans/README.md) — the current issue queue and historical implementation plans.
 
 ## Adding a page
 

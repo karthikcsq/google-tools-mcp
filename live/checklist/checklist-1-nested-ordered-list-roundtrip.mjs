@@ -1,6 +1,4 @@
-// Post-merge manual checklist item 1 (docs/plans/SESSION-STATE.md on
-// dev/live-testing): "Round-trip a nested ordered list: read as markdown,
-// re-import, confirm nesting survives."
+// Round-trip a nested ordered list through Markdown and confirm nesting survives.
 //
 // The fixture is three levels deep, because two-level nesting can survive by
 // accident when a converter treats any indent as one level.

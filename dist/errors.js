@@ -665,5 +665,3 @@ export function redactDiagnostic(value, options = {}) {
         return UNSERIALIZABLE;
     }
 }
-
-export const REDACTED_DIAGNOSTIC_VALUE = REDACTED;

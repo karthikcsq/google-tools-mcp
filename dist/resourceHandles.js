@@ -234,12 +234,6 @@ function descriptor(range) {
     };
 }
 
-function sameDescriptor(left, right) {
-    return left.sheetId === right.sheetId && left.titleHash === right.titleHash &&
-        left.startRow === right.startRow && left.endRow === right.endRow &&
-        left.startColumn === right.startColumn && left.endColumn === right.endColumn;
-}
-
 function contains(outer, inner) {
     return outer.sheetId === inner.sheetId && outer.titleHash === inner.titleHash &&
         outer.startRow <= inner.startRow && outer.endRow >= inner.endRow &&
@@ -1337,8 +1331,4 @@ export async function beginDriveDeletion({ fileId, readHandle, drive, legacyGuar
         await abort();
         throw error;
     }
-}
-
-export function valueWriteExtent(range, values) {
-    return outputExtent(range, values);
 }

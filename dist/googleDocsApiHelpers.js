@@ -1,5 +1,5 @@
 import { classifyUpstreamError, publicError, isPublicError, wrapOperationError } from './errors.js';
-import { hexToRgbColor, NotImplementedError } from './types.js';
+import { hexToRgbColor } from './types.js';
 import { logger } from './logger.js';
 // --- Constants ---
 const MAX_BATCH_UPDATE_REQUESTS = 50; // Google API limits batch size
@@ -1252,58 +1252,6 @@ export async function getTableCellRange(docs, documentId, tableStartIndex, rowIn
         throw publicError(`Could not determine content range for cell (${rowIndex}, ${columnIndex}).`);
     }
     return { startIndex: cellStartIndex, endIndex: cellEndIndex - 1 };
-}
-// --- Complex / Stubbed Helpers ---
-export async function findParagraphsMatchingStyle(docs, documentId, styleCriteria // Define a proper type for criteria (e.g., { fontFamily: 'Arial', bold: true })
-) {
-    // TODO: Implement logic
-    // 1. Get document content with paragraph elements and their styles.
-    // 2. Iterate through paragraphs.
-    // 3. For each paragraph, check if its computed style matches the criteria.
-    // 4. Return ranges of matching paragraphs.
-    logger.warn('findParagraphsMatchingStyle is not implemented.');
-    throw new NotImplementedError('Finding paragraphs by style criteria is not yet implemented.');
-    // return [];
-}
-export async function detectAndFormatLists(docs, documentId, startIndex, endIndex) {
-    // TODO: Implement complex logic
-    // 1. Get document content (paragraphs, text runs) in the specified range (or whole doc).
-    // 2. Iterate through paragraphs.
-    // 3. Identify sequences of paragraphs starting with list-like markers (e.g., "-", "*", "1.", "a)").
-    // 4. Determine nesting levels based on indentation or marker patterns.
-    // 5. Generate CreateParagraphBulletsRequests for the identified sequences.
-    // 6. Potentially delete the original marker text.
-    // 7. Execute the batch update.
-    logger.warn('detectAndFormatLists is not implemented.');
-    throw new NotImplementedError('Automatic list detection and formatting is not yet implemented.');
-    // return {};
-}
-export async function addCommentHelper(docs, documentId, text, startIndex, endIndex) {
-    // NOTE: Adding comments typically requires the Google Drive API v3 and different scopes!
-    // 'https://www.googleapis.com/auth/drive' or more specific comment scopes.
-    // This helper is a placeholder assuming Drive API client (`drive`) is available and authorized.
-    /*
-  const drive = google.drive({version: 'v3', auth: authClient}); // Assuming authClient is available
-  await drive.comments.create({
-  fileId: documentId,
-  requestBody: {
-  content: text,
-  anchor: JSON.stringify({ // Anchor format might need verification
-  'type': 'workbook#textAnchor', // Or appropriate type for Docs
-  'refs': [{
-  'docRevisionId': 'head', // Or specific revision
-  'range': {
-  'start': startIndex,
-  'end': endIndex,
-  }
-  }]
-  })
-  },
-  fields: 'id'
-  });
-  */
-    logger.warn('addCommentHelper requires Google Drive API and is not implemented.');
-    throw new NotImplementedError('Adding comments requires Drive API setup and is not yet implemented.');
 }
 // --- Image Insertion Helpers ---
 /**
