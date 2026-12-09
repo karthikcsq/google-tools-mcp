@@ -19,24 +19,6 @@ function throwPermissionOrNormalize(error, operation, message) {
 
 // --- Core Helper Functions ---
 /**
- * Converts A1 notation to row/column indices (0-based)
- * Example: "A1" -> {row: 0, col: 0}, "B2" -> {row: 1, col: 1}
- */
-export function a1ToRowCol(a1) {
-    const match = a1.match(/^([A-Z]+)(\d+)$/i);
-    if (!match) {
-        throw new UserError(`Invalid A1 notation: ${a1}. Expected format like "A1" or "B2"`);
-    }
-    const colStr = match[1].toUpperCase();
-    const row = parseInt(match[2], 10) - 1; // Convert to 0-based
-    let col = 0;
-    for (let i = 0; i < colStr.length; i++) {
-        col = col * 26 + (colStr.charCodeAt(i) - 64);
-    }
-    col -= 1; // Convert to 0-based
-    return { row, col };
-}
-/**
  * Converts row/column indices (0-based) to A1 notation
  * Example: {row: 0, col: 0} -> "A1", {row: 1, col: 1} -> "B2"
  */
@@ -52,22 +34,6 @@ export function rowColToA1(row, col) {
         colNum = Math.floor(colNum / 26);
     }
     return `${colStr}${row + 1}`;
-}
-/**
- * Validates and normalizes a range string
- * Examples: "A1" -> "Sheet1!A1", "A1:B2" -> "Sheet1!A1:B2"
- */
-export function normalizeRange(range, sheetName) {
-    // If range already contains '!', assume it's already normalized
-    if (range.includes('!')) {
-        return range;
-    }
-    // If sheetName is provided, prepend it
-    if (sheetName) {
-        return `${sheetName}!${range}`;
-    }
-    // Default to Sheet1 if no sheet name provided
-    return `Sheet1!${range}`;
 }
 /**
  * Reads values from a spreadsheet range

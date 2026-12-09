@@ -32,10 +32,6 @@ export class RequestContextError extends Error {
     }
 }
 
-function hasOwn(object, key) {
-    return Object.prototype.hasOwnProperty.call(object, key);
-}
-
 function assertAllowedKeys(value, allowed, label) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
         throw new TypeError(`${label} must be an object.`);
@@ -297,21 +293,6 @@ export function runWithRequestContext(context, fn) {
 /** Return the current request context, or undefined when there is none. */
 export function getRequestContext() {
     return requestContextStorage.getStore();
-}
-
-/** Return the current request context or fail closed. */
-export function requireRequestContext() {
-    const context = getRequestContext();
-    if (!context) {
-        throw new RequestContextError('REQUEST_CONTEXT_REQUIRED');
-    }
-    if (!isRequestContext(context)) {
-        throw new RequestContextError('REQUEST_CONTEXT_INVALID');
-    }
-    if (stateFor(context).closed) {
-        throw new RequestContextError('REQUEST_CONTEXT_CLOSED');
-    }
-    return context;
 }
 
 export function isStdioConnectionClosed(context) {
