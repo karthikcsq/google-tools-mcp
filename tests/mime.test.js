@@ -148,28 +148,74 @@ const gmailDraftFilename = (headerBlock) => {
     return Buffer.from(octets).toString('utf8');
 };
 
+
+/** Assert every physical CRLF line of `text` is within each octet limit. */
+const expectLinesWithin = (text, ...limits) => {
+    for (const line of text.split('\r\n')) {
+        for (const limit of limits) expect(octets(line)).toBeLessThanOrEqual(limit);
+    }
+};
+
+/** Decode one logical header of a decoded message back to readable text. */
+const decodedHeader = (headerBlock, name) => decodeEncodedWords(unfold(logicalHeader(headerBlock, name)));
+
+/** Split a multipart message on the boundary its header block declares. */
+const mimeParts = (decoded, headerBlock = decoded) => decoded.split(`--${headerBlock.match(/boundary="([^"]+)"/)[1]}`);
+
+/** Assert a part's base64 payload is wrapped at 76 and decodes to `expected`. */
+const expectWrappedBase64 = (part, expected) => {
+    const payloadLines = part.split('\r\n\r\n')[1].trim().split('\r\n');
+    expect(payloadLines.length).toBeGreaterThan(1);
+    for (const line of payloadLines) expect(line.length).toBeLessThanOrEqual(76);
+    expect(Buffer.from(payloadLines.join(''), 'base64').equals(expected)).toBe(true);
+    return payloadLines.join('\r\n');
+};
+
+const thrownBy = (fn) => {
+    try {
+        fn();
+    } catch (error) {
+        return error;
+    }
+    throw new Error('expected the call to throw');
+};
+
+const PLAIN_QP_HEADERS = [
+    'Content-Type: text/plain; charset="UTF-8"',
+    'Content-Transfer-Encoding: quoted-printable',
+    'MIME-Version: 1.0',
+];
+
 // ---------------------------------------------------------------------------
 // RFC 2047 encoded-words
 // ---------------------------------------------------------------------------
 describe('RFC 2047 encoded-words', () => {
-    it('leaves a printable-ASCII header value byte-identical', () => {
-        expect(needsEncoding('Quarterly report (Q3) - draft #2')).toBe(false);
-        expect(encodeHeaderValue('Quarterly report (Q3) - draft #2')).toBe('Quarterly report (Q3) - draft #2');
+    it.each([
+        ['a printable-ASCII header value', 'Quarterly report (Q3) - draft #2'],
+        ['an already-encoded caller value (it is pure ASCII)', '=?UTF-8?B?5pel?='],
+    ])('leaves %s byte-identical', (_label, value) => {
+        expect(needsEncoding(value)).toBe(false);
+        expect(encodeHeaderValue(value)).toBe(value);
     });
 
-    it('encodes an overlong whitespace-free ASCII subject into foldable words without changing its decoded value', () => {
-        const subject = 'A'.repeat(1000);
+    // The CJK row is the exact case the old code could not handle: no
+    // whitespace anywhere, so foldHeader alone had no legal fold point and
+    // shipped one enormous line. Encoding first turns it into space-separated
+    // encoded-words.
+    it.each([
+        ['an overlong whitespace-free ASCII subject', 'A'.repeat(1000)],
+        ['a wordless CJK subject', '日本語'.repeat(400)],
+        ['a wordless emoji subject', '😀'.repeat(300)],
+    ])('folds %s into encoded-words inside the 78/998-octet limits without changing its decoded value', (_label, subject) => {
         const encoded = encodeHeaderValue(subject);
         const folded = foldHeader('Subject', encoded);
+        const lines = folded.split('\r\n');
 
         expect(encoded).toMatch(/^=\?UTF-8\?B\?/);
-        for (const line of folded.split('\r\n')) expect(octets(line)).toBeLessThanOrEqual(HARD_LINE_LIMIT);
+        expect(lines.length).toBeGreaterThan(1);
+        expect(lines.slice(1).every((line) => line.startsWith(' '))).toBe(true);
+        expectLinesWithin(folded, SOFT_LINE_LIMIT, HARD_LINE_LIMIT);
         expect(decodeEncodedWords(unfold(folded))).toBe(`Subject: ${subject}`);
-    });
-
-    it('leaves an already-encoded caller value alone (it is pure ASCII)', () => {
-        const preEncoded = '=?UTF-8?B?5pel?=';
-        expect(encodeHeaderValue(preEncoded)).toBe(preEncoded);
     });
 
     it('emits base64 encoded-words no longer than the 75-character RFC 2047 ceiling', () => {
@@ -198,40 +244,11 @@ describe('RFC 2047 encoded-words', () => {
         }
     });
 
-    it('never splits a surrogate pair', () => {
-        const astral = '𝔘𝔫𝔦𝔠𝔬𝔡𝔢'.repeat(20);
-        expect(decodeEncodedWords(encodeEncodedWords(astral))).toBe(astral);
-    });
-
-    it('round-trips mixed ASCII and Unicode text exactly', () => {
-        const mixed = 'Re: 会議 notes for 2026-08-20 — draft ✅';
-        expect(decodeEncodedWords(encodeHeaderValue(mixed))).toBe(mixed);
-    });
-
-    it('keeps a wordless CJK subject inside both the 78-octet soft limit and the 998-octet hard limit once folded', () => {
-        // The exact case the old code could not handle: no whitespace anywhere,
-        // so foldHeader alone had no legal fold point and shipped one enormous
-        // line. Encoding first turns it into space-separated encoded-words.
-        const subject = '日本語'.repeat(400);
-        const folded = foldHeader('Subject', encodeHeaderValue(subject));
-        const lines = folded.split('\r\n');
-
-        expect(lines.length).toBeGreaterThan(1);
-        for (const line of lines) {
-            expect(octets(line)).toBeLessThanOrEqual(SOFT_LINE_LIMIT);
-            expect(octets(line)).toBeLessThanOrEqual(HARD_LINE_LIMIT);
-        }
-        expect(lines.slice(1).every((line) => line.startsWith(' '))).toBe(true);
-        expect(decodeEncodedWords(unfold(folded))).toBe(`Subject: ${subject}`);
-    });
-
-    it('keeps a wordless emoji subject inside the limits too', () => {
-        const subject = '😀'.repeat(300);
-        const folded = foldHeader('Subject', encodeHeaderValue(subject));
-        for (const line of folded.split('\r\n')) {
-            expect(octets(line)).toBeLessThanOrEqual(SOFT_LINE_LIMIT);
-        }
-        expect(decodeEncodedWords(unfold(folded))).toBe(`Subject: ${subject}`);
+    it.each([
+        ['never splits a surrogate pair', encodeEncodedWords, '𝔘𝔫𝔦𝔠𝔬𝔡𝔢'.repeat(20)],
+        ['round-trips mixed ASCII and Unicode text exactly', encodeHeaderValue, 'Re: 会議 notes for 2026-08-20 — draft ✅'],
+    ])('%s', (_label, encode, text) => {
+        expect(decodeEncodedWords(encode(text))).toBe(text);
     });
 });
 
@@ -239,15 +256,29 @@ describe('RFC 2047 encoded-words', () => {
 // Address display names
 // ---------------------------------------------------------------------------
 describe('address display names', () => {
-    it('encodes the display name and never touches the addr-spec', () => {
-        const encoded = encodeDisplayName('Éloïse Müller <eloise@example.com>');
-        expect(encoded.endsWith(' <eloise@example.com>')).toBe(true);
+    it.each([
+        ['Éloïse Müller <eloise@example.com>', 'Éloïse Müller <eloise@example.com>'],
+        // A quoted-string wrapper is stripped before encoding, so the quotes are
+        // not in the decoded name.
+        ['"Ünal, Ayşe" <ayse@example.com>', 'Ünal, Ayşe <ayse@example.com>'],
+    ])('encodes the display name of %p and never touches the addr-spec', (address, decoded) => {
+        const encoded = encodeDisplayName(address);
         expect(encoded).toMatch(/^=\?UTF-8\?B\?/);
-        expect(decodeEncodedWords(encoded)).toBe('Éloïse Müller <eloise@example.com>');
+        expect(encoded.endsWith(decoded.slice(decoded.indexOf(' <')))).toBe(true);
+        expect(decodeEncodedWords(encoded)).toBe(decoded);
     });
 
-    it('leaves an ASCII display name unchanged', () => {
-        expect(encodeDisplayName('Alice Smith <alice@example.com>')).toBe('Alice Smith <alice@example.com>');
+    it.each([
+        ['an ASCII display name', 'Alice Smith <alice@example.com>'],
+        ['a bare addr-spec', 'alice@example.com'],
+        // RFC 2047 §5 forbids encoded-words inside an addr-spec.
+        ['an internationalized addr-spec', '日本@example.com'],
+        // Unsupported RFC 5322 shapes pass through rather than being corrupted.
+        ['a group', 'Team: alice@example.com, bob@example.com;'],
+        ['a quoted name containing a bracket', '"Wei <the boss>" <wei@example.com>'],
+        ['a bare angle-addr', '<alice@example.com>'],
+    ])('leaves %s unchanged', (_label, address) => {
+        expect(encodeDisplayName(address)).toBe(address);
     });
 
     it('encodes an overlong ASCII display name so recipient header lines stay legal', () => {
@@ -258,29 +289,9 @@ describe('address display names', () => {
         expect(encoded).toMatch(/^=\?UTF-8\?B\?/);
         for (const headerName of ['To', 'Cc', 'Bcc']) {
             const folded = foldHeader(headerName, encoded);
-            for (const line of folded.split('\r\n')) expect(octets(line)).toBeLessThanOrEqual(HARD_LINE_LIMIT);
+            expectLinesWithin(folded, HARD_LINE_LIMIT);
             expect(decodeEncodedWords(unfold(folded))).toBe(`${headerName}: ${address}`);
         }
-    });
-
-    it('leaves a bare addr-spec unchanged, encoded or not', () => {
-        expect(encodeDisplayName('alice@example.com')).toBe('alice@example.com');
-        // An internationalized addr-spec must NOT become an encoded-word:
-        // RFC 2047 §5 forbids encoded-words inside an addr-spec.
-        expect(encodeDisplayName('日本@example.com')).toBe('日本@example.com');
-    });
-
-    it('passes unsupported RFC 5322 shapes through unchanged rather than corrupting them', () => {
-        const group = 'Team: alice@example.com, bob@example.com;';
-        expect(encodeDisplayName(group)).toBe(group);
-        const quotedWithBracket = '"Wei <the boss>" <wei@example.com>';
-        expect(encodeDisplayName(quotedWithBracket)).toBe(quotedWithBracket);
-        expect(encodeDisplayName('<alice@example.com>')).toBe('<alice@example.com>');
-    });
-
-    it('strips a quoted-string wrapper before encoding, so the quotes are not in the decoded name', () => {
-        const encoded = encodeDisplayName('"Ünal, Ayşe" <ayse@example.com>');
-        expect(decodeEncodedWords(encoded)).toBe('Ünal, Ayşe <ayse@example.com>');
     });
 
     it('joins an address list with ", " and drops blank entries', () => {
@@ -292,30 +303,26 @@ describe('address display names', () => {
 // Media type validation
 // ---------------------------------------------------------------------------
 describe('mimeType validation', () => {
-    it('accepts well-formed RFC 2045 media types', () => {
-        expect(validateMimeType('text/plain')).toBe('text/plain');
-        expect(validateMimeType('application/pdf')).toBe('application/pdf');
-        expect(validateMimeType(' application/vnd.ms-excel ')).toBe('application/vnd.ms-excel');
+    it.each([
+        ['text/plain', 'text/plain'],
+        ['application/pdf', 'application/pdf'],
+        [' application/vnd.ms-excel ', 'application/vnd.ms-excel'],
+    ])('accepts the well-formed RFC 2045 media type %p', (input, expected) => {
+        expect(validateMimeType(input)).toBe(expected);
     });
 
-    it('rejects a header-injection payload smuggled through mimeType', () => {
-        expect(() => validateMimeType('text/plain\r\nBcc: attacker@example.com')).toThrow();
-        expect(() => validateMimeType('text/plain\nX-Evil: 1')).toThrow();
-    });
-
-    it('rejects empty and non-token values', () => {
-        for (const bad of ['', '   ', 'text', 'text/', '/plain', 'text/plain; name="x"', 'text plain', undefined, null]) {
-            expect(() => validateMimeType(bad)).toThrow();
-        }
+    it.each([
+        // Header-injection payloads smuggled through mimeType.
+        'text/plain\r\nBcc: attacker@example.com',
+        'text/plain\nX-Evil: 1',
+        // Empty and non-token values.
+        '', '   ', 'text', 'text/', '/plain', 'text/plain; name="x"', 'text plain', undefined, null,
+    ])('rejects %p', (bad) => {
+        expect(() => validateMimeType(bad)).toThrow();
     });
 
     it('throws a public error whose fixed message never echoes the rejected value', () => {
-        let thrown;
-        try {
-            validateMimeType('text/plain\r\nBcc: attacker@example.com');
-        } catch (error) {
-            thrown = error;
-        }
+        const thrown = thrownBy(() => validateMimeType('text/plain\r\nBcc: attacker@example.com'));
         expect(isPublicError(thrown)).toBe(true);
         const message = getPublicErrorMessage(thrown);
         expect(message).not.toContain('attacker@example.com');
@@ -323,36 +330,22 @@ describe('mimeType validation', () => {
         expect(message).toContain('RFC 2045');
     });
 
-    it('rejects attachment payloads that are not valid base64', () => {
-        expect(() => normalizeBase64('not!!valid$$')).toThrow();
-        expect(isPublicError((() => { try { normalizeBase64('%%%'); } catch (e) { return e; } })())).toBe(true);
+    // 'A' and 'A=' are impossible base64 quantum lengths.
+    it.each(['not!!valid$$', '%%%', 'A', 'A='])('rejects invalid base64 attachment data %p without exposing it', (invalid) => {
+        const thrown = thrownBy(() => normalizeBase64(invalid));
+        expect(isPublicError(thrown)).toBe(true);
+        expect(getPublicErrorMessage(thrown)).not.toContain(invalid);
     });
 
-    it('accepts base64url and whitespace-wrapped base64, normalizing both', () => {
-        expect(normalizeBase64('--__')).toBe('++//');
-        expect(normalizeBase64('QUJD\r\nREVG')).toBe('QUJDREVG');
-    });
-
-    it('restores omitted base64url padding and preserves the original attachment bytes', () => {
-        for (const bytes of [Buffer.from([1]), Buffer.from([1, 2])]) {
-            const unpadded = bytes.toString('base64url');
-            const normalized = normalizeBase64(unpadded);
-            expect(normalized).toBe(bytes.toString('base64'));
-            expect(Buffer.from(normalized, 'base64').equals(bytes)).toBe(true);
-        }
-    });
-
-    it('rejects impossible base64 quantum lengths without exposing caller data', () => {
-        for (const invalid of ['A', 'A=']) {
-            let thrown;
-            try { normalizeBase64(invalid); } catch (error) { thrown = error; }
-            expect(isPublicError(thrown)).toBe(true);
-            expect(getPublicErrorMessage(thrown)).not.toContain(invalid);
-        }
-    });
-
-    it('leaves valid already-padded base64 byte-identical', () => {
-        expect(normalizeBase64('AQI=')).toBe('AQI=');
+    it.each([
+        ['base64url', '--__', '++//'],
+        ['whitespace-wrapped base64', 'QUJD\r\nREVG', 'QUJDREVG'],
+        ['valid already-padded base64', 'AQI=', 'AQI='],
+        // Omitted base64url padding is restored, preserving the original bytes.
+        ['unpadded 1-byte base64url', Buffer.from([1]).toString('base64url'), Buffer.from([1]).toString('base64')],
+        ['unpadded 2-byte base64url', Buffer.from([1, 2]).toString('base64url'), Buffer.from([1, 2]).toString('base64')],
+    ])('normalizes %s to canonical base64', (_label, input, expected) => {
+        expect(normalizeBase64(input)).toBe(expected);
     });
 });
 
@@ -374,9 +367,7 @@ describe('header folding', () => {
         expect(folded.split('\r\n')).not.toContain('');
         expect(unfold(folded)).toBe(`Subject: ${subject}`);
         expect(unfold(logicalHeader(headerBlock, 'Subject'))).toBe(`Subject: ${subject}`);
-        expect(headerBlock).toContain('Content-Type: text/plain; charset="UTF-8"');
-        expect(headerBlock).toContain('Content-Transfer-Encoding: quoted-printable');
-        expect(headerBlock).toContain('MIME-Version: 1.0');
+        for (const header of PLAIN_QP_HEADERS) expect(headerBlock).toContain(header);
         expect(body).toBe('body');
     });
 
@@ -386,32 +377,26 @@ describe('header folding', () => {
 
         expect(folded.split('\r\n')).not.toContain('');
         expect(unfold(folded)).toBe(`Subject: ${value}`);
-        for (const line of folded.split('\r\n')) expect(octets(line)).toBeLessThanOrEqual(HARD_LINE_LIMIT);
+        expectLinesWithin(folded, HARD_LINE_LIMIT);
     });
 
-    it('keeps adversarial whitespace and encoded unbreakable values fold-safe', () => {
-        const values = [
-            ' leading whitespace',
-            'trailing whitespace ',
-            ...[1, 2, 78, 100, 999].map((count) => `left${' '.repeat(count)}right`),
-            'left\t\tright',
-            '\t'.repeat(100),
-            ' '.repeat(999),
-            'A'.repeat(1200),
-            'A'.repeat(SOFT_LINE_LIMIT - octets('Subject: ')),
-        ];
+    it.each([
+        ' leading whitespace',
+        'trailing whitespace ',
+        ...[1, 2, 78, 100, 999].map((count) => `left${' '.repeat(count)}right`),
+        'left\t\tright',
+        '\t'.repeat(100),
+        ' '.repeat(999),
+        'A'.repeat(1200),
+        'A'.repeat(SOFT_LINE_LIMIT - octets('Subject: ')),
+    ])('keeps adversarial whitespace and encoded unbreakable value %p fold-safe', (value) => {
+        const encoded = encodeHeaderValue(value);
+        const folded = foldHeader('Subject', encoded);
 
-        for (const value of values) {
-            const encoded = encodeHeaderValue(value);
-            const folded = foldHeader('Subject', encoded);
-
-            for (const line of folded.split('\r\n')) {
-                expect(line).not.toBe('');
-                expect(octets(line)).toBeLessThanOrEqual(HARD_LINE_LIMIT);
-            }
-            expect(unfold(folded)).toBe(`Subject: ${encoded}`);
-            expect(decodeEncodedWords(unfold(folded))).toBe(`Subject: ${value}`);
-        }
+        expect(folded.split('\r\n')).not.toContain('');
+        expectLinesWithin(folded, HARD_LINE_LIMIT);
+        expect(unfold(folded)).toBe(`Subject: ${encoded}`);
+        expect(decodeEncodedWords(unfold(folded))).toBe(`Subject: ${value}`);
     });
 });
 
@@ -426,13 +411,10 @@ describe('RFC 2231 / RFC 6266 parameters', () => {
             mimeType: 'application/pdf',
             base64Data: Buffer.from('attachment bytes').toString('base64'),
         }]);
-        const boundary = raw.match(/boundary="([^"]+)"/)[1];
-        const attachmentHeaderBlock = raw.split(`--${boundary}`)[2].split('\r\n\r\n')[0];
+        const attachmentHeaderBlock = mimeParts(raw)[2].split('\r\n\r\n')[0];
 
         expect(gmailDraftFilename(attachmentHeaderBlock)).toBe(filename);
-        for (const line of attachmentHeaderBlock.split('\r\n')) {
-            expect(octets(line)).toBeLessThanOrEqual(HARD_LINE_LIMIT);
-        }
+        expectLinesWithin(attachmentHeaderBlock, HARD_LINE_LIMIT);
     });
 
     it('emits only the quoted form for a short, plain ASCII filename', () => {
@@ -443,46 +425,27 @@ describe('RFC 2231 / RFC 6266 parameters', () => {
             .toBe('Content-Disposition: attachment; filename="report.pdf"');
     });
 
-    it('emits filename* for a Unicode filename and round-trips it exactly', () => {
-        const filename = '添付_Q3_✅.pdf';
+    // `present` is matched on the wire form, `absent` on the unfolded form.
+    it.each([
+        ['a Unicode filename via filename*', '添付_Q3_✅.pdf', ["filename*=UTF-8''"], ['filename="'], [HARD_LINE_LIMIT]],
+        ['a long filename via numbered continuations', `${'très-long-nom-de-fichier-'.repeat(12)}final.pdf`,
+            ["filename*0*=UTF-8''", 'filename*1*='], [], [SOFT_LINE_LIMIT, HARD_LINE_LIMIT]],
+        ['a long pure-ASCII filename via unencoded continuations', `${'quarterly-partnership-presentation-'.repeat(4)}2026.pdf`,
+            ['filename*0='], ["UTF-8''", '%'], [HARD_LINE_LIMIT]],
+        ['a filename containing a quote and semicolon', 'proposal; final "review".pdf', [], [], [HARD_LINE_LIMIT]],
+    ])('round-trips %s exactly within the line limits', (_label, filename, present, absent, limits) => {
         const header = buildContentDispositionHeader('attachment', filename);
-        expect(header).toContain("filename*=UTF-8''");
+        for (const text of present) expect(header).toContain(text);
+        for (const text of absent) expect(unfold(header)).not.toContain(text);
+        expectLinesWithin(header, ...limits);
         expect(decodeParameterValue(header, 'filename')).toBe(filename);
-        expect(unfold(header)).not.toMatch(/filename="/);
-    });
-
-    it('splits a long filename into numbered continuations, none of which blows a line limit', () => {
-        const filename = `${'très-long-nom-de-fichier-'.repeat(12)}final.pdf`;
-        const header = buildContentDispositionHeader('attachment', filename);
-        expect(header).toContain("filename*0*=UTF-8''");
-        expect(header).toContain('filename*1*=');
-        for (const line of header.split('\r\n')) {
-            expect(octets(line)).toBeLessThanOrEqual(SOFT_LINE_LIMIT);
-            expect(octets(line)).toBeLessThanOrEqual(HARD_LINE_LIMIT);
-        }
-        expect(decodeParameterValue(header, 'filename')).toBe(filename);
-    });
-
-    it('uses unencoded continuations for a long pure-ASCII filename', () => {
-        const filename = `${'quarterly-partnership-presentation-'.repeat(4)}2026.pdf`;
-        const header = buildContentDispositionHeader('attachment', filename);
-        expect(unfold(header)).toContain('filename*0=');
-        expect(unfold(header)).not.toContain("UTF-8''");
-        expect(unfold(header)).not.toContain('%');
-        expect(decodeParameterValue(header, 'filename')).toBe(filename);
-        for (const line of header.split('\r\n')) expect(octets(line)).toBeLessThanOrEqual(HARD_LINE_LIMIT);
-    });
-
-    it('round-trips a filename containing a quote and semicolon', () => {
-        const filename = 'proposal; final "review".pdf';
-        const header = buildContentDispositionHeader('attachment', filename);
-        expect(decodeParameterValue(header, 'filename')).toBe(filename);
-        for (const line of header.split('\r\n')) expect(octets(line)).toBeLessThanOrEqual(HARD_LINE_LIMIT);
     });
 
     it('never splits a percent triplet across two continuations', () => {
         const header = buildContentDispositionHeader('attachment', '報告書'.repeat(40) + '.pdf');
-        for (const match of unfold(header).matchAll(/filename\*\d+\*=(?:UTF-8'')?([^;\r\n]*)/g)) {
+        const sections = [...unfold(header).matchAll(/filename\*\d+\*=(?:UTF-8'')?([^;\r\n]*)/g)];
+        expect(sections.length).toBeGreaterThan(1);
+        for (const match of sections) {
             // A section that ended mid-triplet would leave a trailing '%' or
             // '%X', or start with an orphaned hex pair.
             expect(match[1]).not.toMatch(/%[0-9A-F]?$/);
@@ -534,29 +497,25 @@ describe('RFC 2231 / RFC 6266 parameters', () => {
 // Quoted-printable
 // ---------------------------------------------------------------------------
 describe('quoted-printable bodies', () => {
-    it('escapes 8-bit octets, "=", control bytes, and trailing whitespace', () => {
-        expect(qpEncodeBody('héllo')).toBe('h=C3=A9llo');
-        expect(qpEncodeBody('a = b')).toBe('a =3D b');
-        expect(qpEncodeBody('trailing space ')).toBe('trailing space=20');
-        expect(qpEncodeBody('trailing tab\t')).toBe('trailing tab=09');
-        expect(qpEncodeBody('bellhere')).toBe('bell=07here');
-    });
-
-    it('normalizes CR-only and CRLF input to CRLF hard breaks', () => {
-        expect(qpEncodeBody('a\rb')).toBe('a\r\nb');
-        expect(qpEncodeBody('a\r\nb')).toBe('a\r\nb');
-        expect(qpEncodeBody('a\nb')).toBe('a\r\nb');
-    });
-
-    it('preserves empty lines', () => {
-        expect(qpEncodeBody('one\n\ntwo')).toBe('one\r\n\r\ntwo');
+    it.each([
+        // 8-bit octets, "=", control bytes, and trailing whitespace are escaped.
+        ['héllo', 'h=C3=A9llo'],
+        ['a = b', 'a =3D b'],
+        ['trailing space ', 'trailing space=20'],
+        ['trailing tab\t', 'trailing tab=09'],
+        ['bell\u0007here', 'bell=07here'],
+        // CR-only, CRLF and LF input all become CRLF hard breaks.
+        ['a\rb', 'a\r\nb'],
+        ['a\r\nb', 'a\r\nb'],
+        ['a\nb', 'a\r\nb'],
+        // Empty lines are preserved.
+        ['one\n\ntwo', 'one\r\n\r\ntwo'],
+    ])('encodes %p as %p', (input, expected) => {
+        expect(qpEncodeBody(input)).toBe(expected);
     });
 
     it('keeps every physical line within 76 characters counting the soft-break "="', () => {
-        const body = `${'x'.repeat(500)}\n${'é'.repeat(300)}\n${'='.repeat(120)}`;
-        for (const line of qpEncodeBody(body).split('\r\n')) {
-            expect(line.length).toBeLessThanOrEqual(76);
-        }
+        expectLinesWithin(qpEncodeBody(`${'x'.repeat(500)}\n${'é'.repeat(300)}\n${'='.repeat(120)}`), 76);
     });
 
     it('never ends a physical line with unescaped whitespace', () => {
@@ -566,18 +525,15 @@ describe('quoted-printable bodies', () => {
         }
     });
 
-    it('decodes byte-identically for text and HTML bodies', () => {
-        const cases = [
-            'Plain ASCII body.',
-            'héllo wörld — em dash, ✅ emoji, 日本語',
-            'a = b; c == d',
-            `${'long line without any spaces '.repeat(20)}`,
-            '<p>HTML <b>bödy</b> with a very long attribute string ' + 'z'.repeat(300) + '</p>',
-            'trailing space \nand a tab\t\nplus a blank line\n\ndone',
-        ];
-        for (const source of cases) {
-            expect(qpDecode(qpEncodeBody(source))).toBe(source.replace(/\r\n?/g, '\n').replace(/\n/g, '\r\n'));
-        }
+    it.each([
+        'Plain ASCII body.',
+        'héllo wörld — em dash, ✅ emoji, 日本語',
+        'a = b; c == d',
+        `${'long line without any spaces '.repeat(20)}`,
+        '<p>HTML <b>bödy</b> with a very long attribute string ' + 'z'.repeat(300) + '</p>',
+        'trailing space \nand a tab\t\nplus a blank line\n\ndone',
+    ])('decodes byte-identically for text and HTML body %#', (source) => {
+        expect(qpDecode(qpEncodeBody(source))).toBe(source.replace(/\r\n?/g, '\n').replace(/\n/g, '\r\n'));
     });
 });
 
@@ -634,12 +590,10 @@ describe('multipart boundaries', () => {
 
     it('assembleMultipart never emits a delimiter that appears in a part', () => {
         const raw = assembleMultipart(['To: a@b.com'], '----=_Part_ looks like a boundary', false, []);
-        const boundary = raw.match(/boundary="([^"]+)"/)[1];
         const body = raw.split('\r\n\r\n').slice(1).join('\r\n\r\n');
-        const delimiterCount = body.split(`--${boundary}`).length - 1;
-        // Exactly two: the opening delimiter for the single body part and the
-        // closing delimiter. Nothing in the content collides with either.
-        expect(delimiterCount).toBe(2);
+        // Exactly two delimiters (three pieces): the opening one for the single
+        // body part and the closing one. Nothing in the content collides.
+        expect(mimeParts(body, raw)).toHaveLength(3);
     });
 });
 
@@ -656,32 +610,23 @@ describe('constructRawMessage', () => {
         expect(Buffer.from(raw, 'base64url').toString('utf8')).toBe([
             'To: alice@example.com',
             'Subject: Hello',
-            'Content-Type: text/plain; charset="UTF-8"',
-            'Content-Transfer-Encoding: quoted-printable',
-            'MIME-Version: 1.0',
+            ...PLAIN_QP_HEADERS,
             '',
             'Hi there',
         ].join('\r\n'));
     });
 
-    it('declares a transfer encoding that matches the actual encoding (the body is really quoted-printable)', async () => {
-        const body = 'Coût = 12 €\nligne deux avec un espace final \n';
+    it.each([
+        ['text', 'Coût = 12 €\nligne deux avec un espace final \n', 'text/plain', ['=C3=BB', '=3D'], 'û'],
+        ['HTML', '<p>Bönjour — <b>gras</b></p>', 'text/html', [], 'ö'],
+    ])('encodes a %s body as real quoted-printable, matching the declared transfer encoding', async (_kind, body, type, escapes, raw8bit) => {
         const raw = await constructRawMessage(null, { to: ['a@b.com'], subject: 'S', body });
         const { headerBlock, body: wireBody } = splitMessage(raw);
+        expect(headerBlock).toContain(`Content-Type: ${type}; charset="UTF-8"`);
         expect(headerBlock).toContain('Content-Transfer-Encoding: quoted-printable');
-        expect(wireBody).toContain('=C3=BB');
-        expect(wireBody).toContain('=3D');
+        for (const escape of escapes) expect(wireBody).toContain(escape);
+        if (raw8bit) expect(wireBody).not.toContain(raw8bit);
         expect(qpDecode(wireBody)).toBe(body.replace(/\n/g, '\r\n'));
-    });
-
-    it('encodes an HTML body as quoted-printable too, not raw 8-bit', async () => {
-        const body = '<p>Bönjour — <b>gras</b></p>';
-        const raw = await constructRawMessage(null, { to: ['a@b.com'], subject: 'S', body });
-        const { headerBlock, body: wireBody } = splitMessage(raw);
-        expect(headerBlock).toContain('Content-Type: text/html; charset="UTF-8"');
-        expect(headerBlock).toContain('Content-Transfer-Encoding: quoted-printable');
-        expect(wireBody).not.toContain('ö');
-        expect(qpDecode(wireBody)).toBe(body);
     });
 
     it('holds every composed header line to 78 octets soft / 998 hard for a long CJK subject and Unicode recipients', async () => {
@@ -690,12 +635,9 @@ describe('constructRawMessage', () => {
         const raw = await constructRawMessage(null, { to, subject, body: 'body' });
         const { headerBlock } = splitMessage(raw);
 
-        for (const line of headerBlock.split('\r\n')) {
-            expect(octets(line)).toBeLessThanOrEqual(SOFT_LINE_LIMIT);
-            expect(octets(line)).toBeLessThanOrEqual(HARD_LINE_LIMIT);
-        }
-        expect(decodeEncodedWords(unfold(logicalHeader(headerBlock, 'Subject')))).toBe(`Subject: ${subject}`);
-        expect(decodeEncodedWords(unfold(logicalHeader(headerBlock, 'To')))).toBe(`To: ${to.join(', ')}`);
+        expectLinesWithin(headerBlock, SOFT_LINE_LIMIT, HARD_LINE_LIMIT);
+        expect(decodedHeader(headerBlock, 'Subject')).toBe(`Subject: ${subject}`);
+        expect(decodedHeader(headerBlock, 'To')).toBe(`To: ${to.join(', ')}`);
     });
 
     it('never lets a subject introduce a new header field', async () => {
@@ -724,25 +666,16 @@ describe('constructRawMessageWithAttachments', () => {
             attachments: [attachment],
         });
         const { decoded, headerBlock } = splitMessage(raw);
-        const boundary = headerBlock.match(/boundary="([^"]+)"/)[1];
 
         // Every physical line is legal, including the part headers.
-        for (const line of decoded.split('\r\n')) {
-            expect(octets(line)).toBeLessThanOrEqual(HARD_LINE_LIMIT);
-        }
+        expectLinesWithin(decoded, HARD_LINE_LIMIT);
 
-        const parts = decoded.split(`--${boundary}`);
+        const parts = mimeParts(decoded, headerBlock);
         expect(parts).toHaveLength(4); // preamble, body part, attachment part, closing "--"
-        const attachmentPart = parts[2];
-        expect(decodeParameterValue(attachmentPart, 'filename')).toBe(attachment.filename);
-        expect(decodeParameterValue(attachmentPart, 'name')).toBe(attachment.filename);
-
+        expect(decodeParameterValue(parts[2], 'filename')).toBe(attachment.filename);
+        expect(decodeParameterValue(parts[2], 'name')).toBe(attachment.filename);
         // Payload is base64-wrapped at 76, not one unbroken line.
-        const payload = attachmentPart.split('\r\n\r\n')[1].trim();
-        const payloadLines = payload.split('\r\n');
-        expect(payloadLines.length).toBeGreaterThan(1);
-        for (const line of payloadLines) expect(line.length).toBeLessThanOrEqual(76);
-        expect(Buffer.from(payloadLines.join(''), 'base64').toString('utf8')).toBe('x'.repeat(400));
+        expectWrappedBase64(parts[2], Buffer.from('x'.repeat(400)));
     });
 
     it.each([
@@ -750,9 +683,7 @@ describe('constructRawMessageWithAttachments', () => {
         ['text/html', true, '<p>one</p>\n<p>two</p>'],
     ])('canonicalizes multiline %s body bytes before base64 encoding', (_type, htmlMode, body) => {
         const raw = assembleMultipart(['To: a@b.com'], body, htmlMode, [attachment]);
-        const boundary = raw.match(/boundary="([^"]+)"/)[1];
-        const bodyPart = raw.split(`--${boundary}`)[1];
-        const payload = bodyPart.split('\r\n\r\n')[1].trim();
+        const payload = mimeParts(raw)[1].split('\r\n\r\n')[1].trim();
         const decoded = Buffer.from(payload.replace(/\r\n/g, ''), 'base64');
 
         expect(decoded.toString('utf8')).toBe(body.replace(/\n/g, '\r\n'));
@@ -770,12 +701,7 @@ describe('constructRawMessageWithAttachments', () => {
             attachments: [attachment],
         });
         const { decoded, headerBlock } = splitMessage(raw);
-        const boundary = headerBlock.match(/boundary="([^"]+)"/)[1];
-        const bodyPart = decoded.split(`--${boundary}`)[1];
-        const payload = bodyPart.split('\r\n\r\n')[1].trim();
-        expect(payload.split('\r\n').length).toBeGreaterThan(1);
-        for (const line of payload.split('\r\n')) expect(line.length).toBeLessThanOrEqual(76);
-        expect(Buffer.from(payload.split('\r\n').join(''), 'base64').toString('utf8')).toBe('y'.repeat(1000));
+        expectWrappedBase64(mimeParts(decoded, headerBlock)[1], Buffer.from('y'.repeat(1000)));
     });
 
     it('rejects a mimeType carrying a header-injection payload before anything is sent', async () => {
@@ -805,31 +731,14 @@ describe('constructRawMessageWithAttachments', () => {
 // assembleSinglePart / assembleMultipart (shared by reply and forward)
 // ---------------------------------------------------------------------------
 describe('shared assemblers', () => {
-    it('assembleSinglePart emits headers, a blank line, and a quoted-printable body', () => {
-        expect(assembleSinglePart(['To: a@b.com'], 'héllo', false)).toBe([
-            'To: a@b.com',
-            'Content-Type: text/plain; charset="UTF-8"',
-            'Content-Transfer-Encoding: quoted-printable',
-            'MIME-Version: 1.0',
-            '',
-            'h=C3=A9llo',
-        ].join('\r\n'));
-    });
-
-    it('emits a header/body separator for an empty body', () => {
-        const raw = assembleSinglePart(['To: a@b.com'], '', false);
-        const separator = raw.indexOf('\r\n\r\n');
-
-        expect(separator).toBe(raw.lastIndexOf('\r\n\r\n'));
-        expect(raw.slice(separator + 4)).toBe('');
-        expect(raw).toBe([
-            'To: a@b.com',
-            'Content-Type: text/plain; charset="UTF-8"',
-            'Content-Transfer-Encoding: quoted-printable',
-            'MIME-Version: 1.0',
-            '',
-            '',
-        ].join('\r\n'));
+    // An empty body still gets exactly one header/body separator.
+    it.each([
+        ['héllo', 'h=C3=A9llo'],
+        ['', ''],
+    ])('assembleSinglePart(%p) emits headers, one blank line, and a quoted-printable body', (body, wireBody) => {
+        const raw = assembleSinglePart(['To: a@b.com'], body, false);
+        expect(raw.indexOf('\r\n\r\n')).toBe(raw.lastIndexOf('\r\n\r\n'));
+        expect(raw).toBe(['To: a@b.com', ...PLAIN_QP_HEADERS, '', wireBody].join('\r\n'));
     });
 
     it('toBase64Url round-trips the raw message', () => {
@@ -930,6 +839,7 @@ const lastRaw = () => {
     return request.requestBody.raw ?? request.requestBody.message.raw;
 };
 
+
 describe('tool execution: raw payload on the wire', () => {
     it.each(['createDraft', 'updateDraft', 'sendMessage'])('%s preserves the supplied body unless quoting is requested', async name => {
         const stub = jest.spyOn(gmailStub.users.threads, 'get').mockResolvedValue({ data: { messages: [ORIGINAL_MESSAGE] } });
@@ -944,8 +854,8 @@ describe('tool execution: raw payload on the wire', () => {
                     if (!quoteThread) expect(decoded).toBe(body);
                     else if (body.startsWith('<')) {
                         expect(decoded).toContain('&lt;sender@example.com&gt;');
-                        expect(decoded).toContain('<blockquote class="gmail_quote" type="cite">original b\u00f6dy</blockquote>');
-                    } else expect(decoded).toMatch(/wrote:\r?\n> original b\u00f6dy/);
+                        expect(decoded).toContain('<blockquote class="gmail_quote" type="cite">original bödy</blockquote>');
+                    } else expect(decoded).toMatch(/wrote:\r?\n> original bödy/);
                 }
             }
         } finally {
@@ -1012,21 +922,21 @@ describe('tool execution: raw payload on the wire', () => {
         } finally { timeout.mockRestore(); delete gmailStub.users.messages.list; }
     });
 
+    const continuedAsciiFilename = 'Quarterly report; finance  '.repeat(7) + 'final.pdf';
+
     it('preserves section-edge spaces in mailparser', async () => {
-        const filename = 'Quarterly report; finance  '.repeat(7) + 'final.pdf';
-        const parsed = await simpleParser(assembleMultipart([], '', false, [{ filename, mimeType: 'text/plain', base64Data: 'YQ==' }]));
-        expect(parsed.attachments[0].filename).toBe(filename);
+        const parsed = await simpleParser(assembleMultipart([], '', false, [{ filename: continuedAsciiFilename, mimeType: 'text/plain', base64Data: 'YQ==' }]));
+        expect(parsed.attachments[0].filename).toBe(continuedAsciiFilename);
     });
 
     const python = process.platform === 'win32' ? 'python' : 'python3';
     const pythonTest = spawnSync(python, ['-c', 'import email']).status === 0 ? it : it.skip;
     pythonTest('round-trips a continued ASCII filename through Python email', () => {
-        const filename = 'Quarterly report; finance  '.repeat(7) + 'final.pdf';
-        const header = buildContentDispositionHeader('attachment', filename);
+        const header = buildContentDispositionHeader('attachment', continuedAsciiFilename);
         const script = "import sys; from email import policy; from email.parser import BytesParser; print(BytesParser(policy=policy.default).parsebytes(sys.stdin.buffer.read()).get_filename())";
-        expect(execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['-c', script], {
+        expect(execFileSync(python, ['-c', script], {
             input: header + '\r\n\r\n', encoding: 'utf8',
-        }).trimEnd()).toBe(filename);
+        }).trimEnd()).toBe(continuedAsciiFilename);
     });
 
     it.each([2, 21])('counts only IDs for a %i-page query within its budget', async pages => {
@@ -1049,39 +959,16 @@ describe('tool execution: raw payload on the wire', () => {
         }
     });
 
-    it('sendMessage encodes a Unicode subject and display name', async () => {
-        await tools.get('sendMessage').execute({
-            to: ['Éloïse <eloise@example.com>'],
-            subject: '日本語'.repeat(200),
-            body: 'body',
-        });
-        const { headerBlock } = splitMessage(lastRaw());
-        for (const line of headerBlock.split('\r\n')) {
-            expect(octets(line)).toBeLessThanOrEqual(SOFT_LINE_LIMIT);
-        }
-        expect(decodeEncodedWords(unfold(logicalHeader(headerBlock, 'Subject')))).toBe(`Subject: ${'日本語'.repeat(200)}`);
-    });
-
-    it('createDraft routes through the same encoder', async () => {
-        await tools.get('createDraft').execute({
-            to: ['Éloïse <eloise@example.com>'],
-            subject: 'Bönjour',
-            body: 'corps héllo',
-        }, { log: { info() {} } });
+    it.each([
+        ['sendMessage', { to: ['Éloïse <eloise@example.com>'], subject: '日本語'.repeat(200), body: 'body' }, undefined],
+        ['createDraft', { to: ['Éloïse <eloise@example.com>'], subject: 'Bönjour', body: 'corps héllo' }, { log: { info() {} } }],
+        ['updateDraft', { id: 'draft-1', to: ['a@b.com'], subject: 'Ünicode', body: 'x' }, undefined],
+    ])('%s routes a Unicode subject and body through the shared encoder', async (name, args, context) => {
+        await tools.get(name).execute(args, context);
         const { headerBlock, body } = splitMessage(lastRaw());
-        expect(decodeEncodedWords(unfold(logicalHeader(headerBlock, 'Subject')))).toBe('Subject: Bönjour');
-        expect(qpDecode(body)).toBe('corps héllo');
-    });
-
-    it('updateDraft routes through the same encoder', async () => {
-        await tools.get('updateDraft').execute({
-            id: 'draft-1',
-            to: ['a@b.com'],
-            subject: 'Ünicode',
-            body: 'x',
-        });
-        const { headerBlock } = splitMessage(lastRaw());
-        expect(decodeEncodedWords(unfold(logicalHeader(headerBlock, 'Subject')))).toBe('Subject: Ünicode');
+        expectLinesWithin(headerBlock, SOFT_LINE_LIMIT);
+        expect(decodedHeader(headerBlock, 'Subject')).toBe(`Subject: ${args.subject}`);
+        expect(qpDecode(body)).toBe(args.body);
     });
 
     it.each(['sendMessage', 'createDraft', 'updateDraft'])('%s preserves literal equals signs in HTML bodies through the wire encoding path', async (toolName) => {
@@ -1103,14 +990,12 @@ describe('tool execution: raw payload on the wire', () => {
         await tools.get('replyMessage').execute({ messageId: 'msg-1', body: 'réponse' });
         const { headerBlock, body } = splitMessage(lastRaw());
 
-        expect(decodeEncodedWords(unfold(logicalHeader(headerBlock, 'Subject')))).toBe('Subject: Re: 会議のご案内');
-        expect(decodeEncodedWords(unfold(logicalHeader(headerBlock, 'To')))).toBe('To: Sénder Ünicode <sender@example.com>');
+        expect(decodedHeader(headerBlock, 'Subject')).toBe('Subject: Re: 会議のご案内');
+        expect(decodedHeader(headerBlock, 'To')).toBe('To: Sénder Ünicode <sender@example.com>');
         expect(logicalHeader(headerBlock, 'In-Reply-To')).toBe('In-Reply-To: <original@example.com>');
         expect(headerBlock).toContain('Content-Transfer-Encoding: quoted-printable');
         expect(qpDecode(body)).toContain('réponse');
-        for (const line of headerBlock.split('\r\n')) {
-            expect(octets(line)).toBeLessThanOrEqual(HARD_LINE_LIMIT);
-        }
+        expectLinesWithin(headerBlock, HARD_LINE_LIMIT);
     });
 
     it('replyMessage encodes attachment filenames and wraps their base64', async () => {
@@ -1124,10 +1009,10 @@ describe('tool execution: raw payload on the wire', () => {
             }],
         });
         const { decoded, headerBlock } = splitMessage(lastRaw());
-        const boundary = headerBlock.match(/boundary="([^"]+)"/)[1];
-        const attachmentPart = decoded.split(`--${boundary}`)[2];
+        const attachmentPart = mimeParts(decoded, headerBlock)[2];
         expect(decodeParameterValue(attachmentPart, 'filename')).toBe('請求書_2026_très_long_nom_de_fichier.pdf');
-        for (const line of decoded.split('\r\n')) expect(line.length).toBeLessThanOrEqual(998);
+        expectWrappedBase64(attachmentPart, Buffer.from('q'.repeat(500)));
+        expectLinesWithin(decoded, HARD_LINE_LIMIT);
     });
 
     it('replyMessage rejects an injected mimeType', async () => {
@@ -1145,20 +1030,15 @@ describe('tool execution: raw payload on the wire', () => {
             body: 'FYI — voir ci-dessous',
         });
         const { decoded, headerBlock } = splitMessage(lastRaw());
-        expect(decodeEncodedWords(unfold(logicalHeader(headerBlock, 'Subject')))).toBe('Subject: Fwd: 会議のご案内');
-        expect(decodeEncodedWords(unfold(logicalHeader(headerBlock, 'To')))).toBe('To: Reçipient <r@example.com>');
+        expect(decodedHeader(headerBlock, 'Subject')).toBe('Subject: Fwd: 会議のご案内');
+        expect(decodedHeader(headerBlock, 'To')).toBe('To: Reçipient <r@example.com>');
 
-        const boundary = headerBlock.match(/boundary="([^"]+)"/)[1];
-        const attachmentPart = decoded.split(`--${boundary}`)[2];
+        const attachmentPart = mimeParts(decoded, headerBlock)[2];
         expect(decodeParameterValue(attachmentPart, 'filename')).toBe('添付.pdf');
-        const payload = attachmentPart.split('\r\n\r\n')[1].trim();
-        expect(payload.split('\r\n').length).toBeGreaterThan(1);
-        for (const line of payload.split('\r\n')) expect(line.length).toBeLessThanOrEqual(76);
         // The forwarded payload arrives from Gmail as base64url and must be
         // normalized to standard base64 before it goes back out.
         expect(ORIGINAL_ATTACHMENT_BYTES.toString('base64')).toMatch(/[+/]/); // the case actually exercised
-        expect(payload).not.toMatch(/[-_]/);
-        expect(Buffer.from(payload.split('\r\n').join(''), 'base64').equals(ORIGINAL_ATTACHMENT_BYTES)).toBe(true);
+        expect(expectWrappedBase64(attachmentPart, ORIGINAL_ATTACHMENT_BYTES)).not.toMatch(/[-_]/);
     });
 
     it('forwardMessage without attachments still declares quoted-printable truthfully', async () => {
