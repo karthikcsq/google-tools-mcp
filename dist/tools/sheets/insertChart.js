@@ -11,9 +11,7 @@ export function register(server) {
         parameters: z.object({
             spreadsheetId: z
                 .string(),
-            sheetName: z
-                .string()
-                .optional(),
+            sheetName: z.string().optional().describe('Default: first tab.'),
             chartType: z
                 .enum(['BAR', 'COLUMN', 'LINE', 'AREA', 'SCATTER', 'PIE', 'DONUT', 'TREEMAP']),
             stackedType: z

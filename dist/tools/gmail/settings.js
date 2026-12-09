@@ -256,7 +256,7 @@ export function register(server) {
     server.addTool({
         name: 'manageFilter',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description: 'Manage Gmail filters: create (criteria, filterAction), update/get/delete (id), list, preview. Filters affect new mail only unless applyToExisting (label actions only, max 20 pages). update keeps omitted fields (null clears; arrays replace) and returns {filter, diff} with a new ID. preview returns {matched, complete, sample} without writing; incomplete counts are lower bounds. preview and backfill reject excludeChats, need single plain tokens for from, to and negatedQuery, and reject quotes or parentheses in subject and query.',
+        description: 'Manage Gmail filters: create (criteria, filterAction), update/get/delete (id), list, preview (criteria with non-null fields). Filters affect new mail unless applyToExisting (label actions only; zero labels applied if over 20 pages). update keeps omitted fields (null clears; arrays replace) and returns {filter, diff} with a new ID. preview returns {matched, complete, sample} without writing; incomplete counts are lower bounds. preview and backfill reject excludeChats, need single plain tokens for from, to and negatedQuery, and reject quotes or parentheses in subject and query.',
         parameters: z.object({
             action: z.enum(['create', 'update', 'preview', 'delete', 'get', 'list']),
             id: z.string().optional(),

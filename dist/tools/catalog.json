@@ -248,7 +248,7 @@
     },
     {
       "name": "copyFile",
-      "description": "Copy a Drive file. Returns the copy's ID and URL; Docs and Sheets copies are seeded as read.",
+      "description": "Copy a Drive file. For Docs/Sheets edits, use a returned readHandle covering the target or read the target tab/range.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -476,7 +476,7 @@
     },
     {
       "name": "downloadFile",
-      "description": "Save a Drive file to disk; Workspace files need exportFormat. Use readDriveFile to return content inline.",
+      "description": "Save a Drive file to disk; Default Workspace export: xlsx for Sheets, pdf for Docs/Slides/Drawings. Use readDriveFile to return content inline.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -760,7 +760,8 @@
             "type": "string"
           },
           "revisionId": {
-            "type": "string"
+            "type": "string",
+            "description": "From listRevisions."
           },
           "includeDownloadLink": {
             "default": false,
@@ -789,7 +790,8 @@
             "type": "string"
           },
           "revisionId": {
-            "type": "string"
+            "type": "string",
+            "description": "From listRevisions."
           },
           "keepForever": {
             "description": "Binary files only.",
@@ -898,7 +900,7 @@
   "documents": [
     {
       "name": "readDocument",
-      "description": "Read a Google Doc. Returns a readHandle that authorizes later edits. Formats: 'markdown' (default; also saved to a local working-copy file whose path is returned), 'text', format='index' (compact structural map with the exact startIndex/endIndex every index-addressed tool needs; the cheap way to find indices), 'json' (raw API structure, large). For large edits: read, edit the working copy, then replaceDocumentWithMarkdown with filePath. A warning lists content markdown cannot represent (images, footnotes) that a full rewrite would remove. Use findText for exact matches, listHeadings for the outline.",
+      "description": "Read a Google Doc. Returns a readHandle that authorizes later edits. Formats: 'markdown' (default; returns a local working-copy path), 'text', format='index' (exact startIndex/endIndex for edits), 'json' (raw API, large). For large edits, update the working copy and pass filePath to replaceDocumentWithMarkdown. Warnings list images, footnotes and other content a full rewrite would lose. Use findText for exact matches, listHeadings for the outline.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -922,18 +924,21 @@
           "maxLength": {
             "description": "Character cap for text, markdown and json output.",
             "type": "integer",
-            "exclusiveMinimum": 0
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "fromIndex": {
             "default": 0,
             "description": "format='index' only: pass nextFromIndex from a truncated response to page.",
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 9007199254740991
           },
           "maxResponseChars": {
             "description": "format='index' only: character budget, truncated at element boundaries; 0 = unlimited.",
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 9007199254740991
           },
           "stripInheritedStyles": {
             "default": false,
@@ -1012,7 +1017,7 @@
             "minLength": 1
           },
           "readHandle": {
-            "description": "From readDocument or the previous write. Required over HTTP.",
+            "description": "Same doc/tab: readDocument or prior write. Required over HTTP.",
             "type": "string"
           }
         },
@@ -1048,13 +1053,14 @@
           "index": {
             "description": "Zero-based position among siblings; default last.",
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 9007199254740991
           },
           "iconEmoji": {
             "type": "string"
           },
           "readHandle": {
-            "description": "From readDocument or the previous write. Required over HTTP.",
+            "description": "Same doc/tab: readDocument or prior write. Required over HTTP.",
             "type": "string"
           }
         },
@@ -1094,7 +1100,7 @@
             "type": "string"
           },
           "readHandle": {
-            "description": "From readDocument or the previous write. Required over HTTP.",
+            "description": "Same doc/tab: readDocument or prior write. Required over HTTP.",
             "type": "string"
           }
         },
@@ -1121,18 +1127,20 @@
           "startIndex": {
             "type": "integer",
             "minimum": 1,
+            "maximum": 9007199254740991,
             "description": "Inclusive, 1-based."
           },
           "endIndex": {
             "type": "integer",
             "minimum": 1,
+            "maximum": 9007199254740991,
             "description": "Exclusive."
           },
           "tabId": {
             "type": "string"
           },
           "readHandle": {
-            "description": "From readDocument or the previous write. Required over HTTP.",
+            "description": "Same doc/tab: readDocument or prior write. Required over HTTP.",
             "type": "string"
           }
         },
@@ -1166,11 +1174,13 @@
                   "startIndex": {
                     "type": "integer",
                     "minimum": 1,
+                    "maximum": 9007199254740991,
                     "description": "Inclusive, 1-based."
                   },
                   "endIndex": {
                     "type": "integer",
                     "minimum": 1,
+                    "maximum": 9007199254740991,
                     "description": "Exclusive."
                   }
                 },
@@ -1190,7 +1200,8 @@
                   "matchInstance": {
                     "description": "Which match (1-based); required when there are several.",
                     "type": "integer",
-                    "minimum": 1
+                    "minimum": 1,
+                    "maximum": 9007199254740991
                   }
                 },
                 "required": [
@@ -1202,7 +1213,8 @@
                 "properties": {
                   "insertionIndex": {
                     "type": "integer",
-                    "minimum": 1
+                    "minimum": 1,
+                    "maximum": 9007199254740991
                   }
                 },
                 "required": [
@@ -1232,6 +1244,7 @@
                 "type": "boolean"
               },
               "fontSize": {
+                "description": "Points.",
                 "type": "number",
                 "minimum": 1
               },
@@ -1271,18 +1284,22 @@
                 ]
               },
               "indentStart": {
+                "description": "Points.",
                 "type": "number",
                 "minimum": 0
               },
               "indentEnd": {
+                "description": "Points.",
                 "type": "number",
                 "minimum": 0
               },
               "spaceAbove": {
+                "description": "Points.",
                 "type": "number",
                 "minimum": 0
               },
               "spaceBelow": {
+                "description": "Points.",
                 "type": "number",
                 "minimum": 0
               },
@@ -1337,7 +1354,7 @@
             "type": "string"
           },
           "readHandle": {
-            "description": "From readDocument or the previous write. Required over HTTP.",
+            "description": "Same doc/tab: readDocument or prior write. Required over HTTP.",
             "type": "string"
           }
         },
@@ -1349,7 +1366,7 @@
     },
     {
       "name": "batchModifyText",
-      "description": "Apply up to 200 targeted text edits (replace, insert, delete, style) to one Google Doc in ONE atomic batch. Targets resolve against one snapshot, so the indices you read stay valid; if any operation is invalid or overlaps another, nothing is written. After a concurrent change, textToFind targets are re-resolved and explicit indices are refused unless the change was after them. dryRun returns the diff without writing. TEXT-ONLY like modifyText (use modifyText for one edit): for lists, headings or tables use replaceRangeWithMarkdown. Prefer this over replaceDocumentWithMarkdown for local edits, which orphans comment anchors and regenerates heading IDs.",
+      "description": "Apply up to 200 text edits in one atomic batch. Targets resolve against one snapshot; any invalid or overlapping edit blocks the batch. On concurrent changes, textToFind re-resolves and indices work only before the change. dryRun previews the diff. TEXT-ONLY: use modifyText for one edit, replaceRangeWithMarkdown for lists, headings or tables. Unlike replaceDocumentWithMarkdown, local edits preserve unaffected comment anchors and heading IDs.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -1377,11 +1394,13 @@
                         "startIndex": {
                           "type": "integer",
                           "minimum": 1,
+                          "maximum": 9007199254740991,
                           "description": "Inclusive, 1-based."
                         },
                         "endIndex": {
                           "type": "integer",
                           "minimum": 1,
+                          "maximum": 9007199254740991,
                           "description": "Exclusive."
                         }
                       },
@@ -1401,7 +1420,8 @@
                         "matchInstance": {
                           "description": "Which match (1-based); required when there are several.",
                           "type": "integer",
-                          "minimum": 1
+                          "minimum": 1,
+                          "maximum": 9007199254740991
                         }
                       },
                       "required": [
@@ -1413,7 +1433,8 @@
                       "properties": {
                         "insertionIndex": {
                           "type": "integer",
-                          "minimum": 1
+                          "minimum": 1,
+                          "maximum": 9007199254740991
                         }
                       },
                       "required": [
@@ -1443,6 +1464,7 @@
                       "type": "boolean"
                     },
                     "fontSize": {
+                      "description": "Points.",
                       "type": "number",
                       "minimum": 1
                     },
@@ -1478,18 +1500,22 @@
                       ]
                     },
                     "indentStart": {
+                      "description": "Points.",
                       "type": "number",
                       "minimum": 0
                     },
                     "indentEnd": {
+                      "description": "Points.",
                       "type": "number",
                       "minimum": 0
                     },
                     "spaceAbove": {
+                      "description": "Points.",
                       "type": "number",
                       "minimum": 0
                     },
                     "spaceBelow": {
+                      "description": "Points.",
                       "type": "number",
                       "minimum": 0
                     },
@@ -1537,7 +1563,7 @@
             "type": "string"
           },
           "readHandle": {
-            "description": "From readDocument or the previous write. Required over HTTP.",
+            "description": "Same doc/tab: readDocument or prior write. Required over HTTP.",
             "type": "string"
           }
         },
@@ -1577,7 +1603,7 @@
             "type": "string"
           },
           "readHandle": {
-            "description": "From readDocument or the previous write. Required over HTTP.",
+            "description": "Same doc/tab: readDocument or prior write. Required over HTTP.",
             "type": "string"
           }
         },
@@ -1611,11 +1637,13 @@
                   "startIndex": {
                     "type": "integer",
                     "minimum": 1,
+                    "maximum": 9007199254740991,
                     "description": "Inclusive, 1-based."
                   },
                   "endIndex": {
                     "type": "integer",
                     "minimum": 1,
+                    "maximum": 9007199254740991,
                     "description": "Exclusive; equal to startIndex inserts."
                   }
                 },
@@ -1654,7 +1682,8 @@
                   },
                   "matchInstance": {
                     "type": "integer",
-                    "minimum": 1
+                    "minimum": 1,
+                    "maximum": 9007199254740991
                   }
                 },
                 "required": [
@@ -1706,7 +1735,7 @@
             "type": "string"
           },
           "readHandle": {
-            "description": "From readDocument or the previous write. Required over HTTP.",
+            "description": "Same doc/tab: readDocument or prior write. Required over HTTP.",
             "type": "string"
           }
         },
@@ -1795,22 +1824,25 @@
           },
           "rows": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "maximum": 9007199254740991
           },
           "columns": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "maximum": 9007199254740991
           },
           "index": {
             "type": "integer",
             "minimum": 1,
+            "maximum": 9007199254740991,
             "description": "1-based index; find with readDocument format='index'."
           },
           "tabId": {
             "type": "string"
           },
           "readHandle": {
-            "description": "From readDocument or the previous write. Required over HTTP.",
+            "description": "Same doc/tab: readDocument or prior write. Required over HTTP.",
             "type": "string"
           }
         },
@@ -1851,6 +1883,7 @@
           "index": {
             "type": "integer",
             "minimum": 1,
+            "maximum": 9007199254740991,
             "description": "1-based index; find with readDocument format='index'."
           },
           "hasHeaderRow": {
@@ -1862,7 +1895,7 @@
             "type": "string"
           },
           "readHandle": {
-            "description": "From readDocument or the previous write. Required over HTTP.",
+            "description": "Same doc/tab: readDocument or prior write. Required over HTTP.",
             "type": "string"
           }
         },
@@ -1891,13 +1924,14 @@
           "index": {
             "type": "integer",
             "minimum": 1,
+            "maximum": 9007199254740991,
             "description": "1-based index; find with readDocument format='index'."
           },
           "tabId": {
             "type": "string"
           },
           "readHandle": {
-            "description": "From readDocument or the previous write. Required over HTTP.",
+            "description": "Same doc/tab: readDocument or prior write. Required over HTTP.",
             "type": "string"
           }
         },
@@ -1934,13 +1968,16 @@
           "index": {
             "type": "integer",
             "minimum": 1,
+            "maximum": 9007199254740991,
             "description": "1-based index; find with readDocument format='index'."
           },
           "width": {
+            "description": "Points.",
             "type": "number",
             "minimum": 1
           },
           "height": {
+            "description": "Points.",
             "type": "number",
             "minimum": 1
           },
@@ -1948,7 +1985,7 @@
             "type": "string"
           },
           "readHandle": {
-            "description": "From readDocument or the previous write. Required over HTTP.",
+            "description": "Same doc/tab: readDocument or prior write. Required over HTTP.",
             "type": "string"
           }
         },
@@ -1981,11 +2018,13 @@
                   "startIndex": {
                     "type": "integer",
                     "minimum": 1,
+                    "maximum": 9007199254740991,
                     "description": "Inclusive, 1-based."
                   },
                   "endIndex": {
                     "type": "integer",
                     "minimum": 1,
+                    "maximum": 9007199254740991,
                     "description": "Exclusive."
                   }
                 },
@@ -2005,7 +2044,8 @@
                   "matchInstance": {
                     "description": "Which match (1-based); required when there are several.",
                     "type": "integer",
-                    "minimum": 1
+                    "minimum": 1,
+                    "maximum": 9007199254740991
                   }
                 },
                 "required": [
@@ -2017,7 +2057,8 @@
                 "properties": {
                   "indexWithinParagraph": {
                     "type": "integer",
-                    "minimum": 1
+                    "minimum": 1,
+                    "maximum": 9007199254740991
                   }
                 },
                 "required": [
@@ -2042,18 +2083,22 @@
                 ]
               },
               "indentStart": {
+                "description": "Points.",
                 "type": "number",
                 "minimum": 0
               },
               "indentEnd": {
+                "description": "Points.",
                 "type": "number",
                 "minimum": 0
               },
               "spaceAbove": {
+                "description": "Points.",
                 "type": "number",
                 "minimum": 0
               },
               "spaceBelow": {
+                "description": "Points.",
                 "type": "number",
                 "minimum": 0
               },
@@ -2080,7 +2125,7 @@
             "type": "string"
           },
           "readHandle": {
-            "description": "From readDocument or the previous write. Required over HTTP.",
+            "description": "Same doc/tab: readDocument or prior write. Required over HTTP.",
             "type": "string"
           },
           "bulletNestingLevel": {
@@ -2138,11 +2183,13 @@
                   "startIndex": {
                     "type": "integer",
                     "minimum": 1,
+                    "maximum": 9007199254740991,
                     "description": "Inclusive, 1-based."
                   },
                   "endIndex": {
                     "type": "integer",
                     "minimum": 1,
+                    "maximum": 9007199254740991,
                     "description": "Exclusive."
                   }
                 },
@@ -2162,7 +2209,8 @@
                   "matchInstance": {
                     "description": "Which match (1-based); required when there are several.",
                     "type": "integer",
-                    "minimum": 1
+                    "minimum": 1,
+                    "maximum": 9007199254740991
                   }
                 },
                 "required": [
@@ -2243,7 +2291,8 @@
             "type": "string"
           },
           "commentId": {
-            "type": "string"
+            "type": "string",
+            "description": "From listComments."
           }
         },
         "required": [
@@ -2270,11 +2319,13 @@
           "startIndex": {
             "type": "integer",
             "minimum": 1,
+            "maximum": 9007199254740991,
             "description": "The starting index of the text range (inclusive, starts from 1)."
           },
           "endIndex": {
             "type": "integer",
             "minimum": 1,
+            "maximum": 9007199254740991,
             "description": "The ending index of the text range (exclusive)."
           },
           "content": {
@@ -2306,7 +2357,8 @@
             "type": "string"
           },
           "commentId": {
-            "type": "string"
+            "type": "string",
+            "description": "From listComments."
           },
           "content": {
             "type": "string",
@@ -2336,7 +2388,8 @@
             "type": "string"
           },
           "commentId": {
-            "type": "string"
+            "type": "string",
+            "description": "From listComments."
           },
           "note": {
             "type": "string"
@@ -2364,7 +2417,8 @@
             "type": "string"
           },
           "commentId": {
-            "type": "string"
+            "type": "string",
+            "description": "From listComments."
           }
         },
         "required": [
@@ -2389,7 +2443,8 @@
             "type": "string"
           },
           "commentId": {
-            "type": "string"
+            "type": "string",
+            "description": "From listComments."
           },
           "content": {
             "type": "string",
@@ -2405,7 +2460,7 @@
     },
     {
       "name": "replaceDocumentWithMarkdown",
-      "description": "Rewrite the entire document body from Markdown (headings, lists, tables, links, and HTML extensions for underline, color, highlight, font, alignment, blockquotes; images unsupported, use insertImage). Workflow: readDocument, edit its working-copy file, pass filePath. DESTRUCTIVE: unresolved comments in replaced text lose their anchors and every headingId is regenerated; these are reported (onCollateral='block' refuses) and dryRun previews the diff and collateral. Prefer batchModifyText for scattered edits, modifyText for one, replaceRangeWithMarkdown for one section, appendMarkdown to add at the end.",
+      "description": "Rewrite the whole body from Markdown (headings, lists, tables, links, rich HTML; use insertImage for images). Read with readDocument, edit its working copy, pass filePath. DESTRUCTIVE: unresolved comment anchors in replaced text are lost and every headingId changes. onCollateral='block' refuses; dryRun previews diff and collateral. Use batchModifyText for scattered edits, modifyText for one, replaceRangeWithMarkdown for a section, appendMarkdown to add at the end.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -2432,6 +2487,7 @@
             "type": "boolean"
           },
           "tabId": {
+            "description": "Default: first tab.",
             "type": "string"
           },
           "firstHeadingAsTitle": {
@@ -2467,7 +2523,7 @@
             "type": "string"
           },
           "readHandle": {
-            "description": "From readDocument or the previous write. Required over HTTP.",
+            "description": "Same doc/tab: readDocument or prior write. Required over HTTP.",
             "type": "string"
           }
         },
@@ -2521,7 +2577,7 @@
             ]
           },
           "readHandle": {
-            "description": "From readDocument or the previous write. Required over HTTP.",
+            "description": "Same doc/tab: readDocument or prior write. Required over HTTP.",
             "type": "string"
           }
         },
@@ -2534,7 +2590,7 @@
   "spreadsheets": [
     {
       "name": "readSpreadsheet",
-      "description": "Read cell values from bounded A1 ranges; the readHandle authorizes later value writes inside them. Use getSpreadsheetInfo for tabs and sizes, readCellFormat for styles.",
+      "description": "Read cell values. Use the returned readHandle for writes. No handle for named, unbounded (including whole rows/columns), or over-limit reads; use smaller bounded A1 ranges. Use getSpreadsheetInfo for tabs and sizes, readCellFormat for styles.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -2574,7 +2630,7 @@
     },
     {
       "name": "writeSpreadsheet",
-      "description": "Write values to one range. Every target cell must be inside a readSpreadsheet handle whose values still match. Use batchWrite for several ranges, appendRows to add rows.",
+      "description": "Write values to one range. Every target cell must be inside a readSpreadsheet handle whose values and formulas still match. Formula edits invalidate it even with equal values. Use batchWrite for several ranges, appendRows to add rows.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -2621,7 +2677,7 @@
     },
     {
       "name": "batchWrite",
-      "description": "Write values to several non-overlapping ranges in one call. Every target cell must be inside a readSpreadsheet handle whose values still match. Use writeSpreadsheet for one range.",
+      "description": "Write values to several non-overlapping ranges in one call. Every target cell must be inside a readSpreadsheet handle whose values and formulas still match. Use writeSpreadsheet for one range.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -2724,7 +2780,7 @@
     },
     {
       "name": "clearRange",
-      "description": "Clear values in a range, keeping cells and formatting. Every cell must be inside a readSpreadsheet handle whose values still match.",
+      "description": "Clear values in a range, keeping cells and formatting. Every cell must be inside a readSpreadsheet handle whose values and formulas still match.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -2798,7 +2854,7 @@
     },
     {
       "name": "createSpreadsheet",
-      "description": "Create a spreadsheet, optionally in a folder and with initial rows. The result is seeded as read.",
+      "description": "Create a spreadsheet, optionally in a folder and with initial rows. Use the readHandle if returned and it covers the target cells; otherwise read the target range.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -2847,6 +2903,8 @@
           },
           "sheetId": {
             "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
             "description": "Numeric sheet ID from getSpreadsheetInfo."
           },
           "readHandle": {
@@ -2885,6 +2943,8 @@
           },
           "sheetId": {
             "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
             "description": "Numeric sheet ID from getSpreadsheetInfo."
           },
           "newName": {
@@ -2916,6 +2976,8 @@
           },
           "sheetId": {
             "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
             "description": "Numeric sheet ID from getSpreadsheetInfo."
           },
           "newSheetName": {
@@ -2956,6 +3018,7 @@
             "type": "boolean"
           },
           "fontSize": {
+            "description": "Points.",
             "type": "number",
             "minimum": 1
           },
@@ -3099,15 +3162,18 @@
             "type": "string"
           },
           "sheetName": {
+            "description": "Default: first tab.",
             "type": "string"
           },
           "frozenRows": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 9007199254740991
           },
           "frozenColumns": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 9007199254740991
           }
         },
         "required": [
@@ -3135,6 +3201,7 @@
             "type": "string"
           },
           "sheetName": {
+            "description": "Default: first tab.",
             "type": "string"
           },
           "columnWidths": {
@@ -3149,7 +3216,8 @@
                 },
                 "width": {
                   "type": "integer",
-                  "minimum": 0
+                  "minimum": 0,
+                  "maximum": 9007199254740991
                 }
               },
               "required": [
@@ -3185,6 +3253,7 @@
             "type": "string"
           },
           "sheetName": {
+            "description": "Default: first tab.",
             "type": "string"
           },
           "columns": {
@@ -3257,6 +3326,7 @@
             "type": "string"
           },
           "sheetName": {
+            "description": "Default: first tab.",
             "type": "string"
           },
           "ranges": {
@@ -3342,6 +3412,7 @@
             "type": "string"
           },
           "sheetName": {
+            "description": "Default: first tab.",
             "type": "string"
           },
           "groups": {
@@ -3352,10 +3423,14 @@
               "properties": {
                 "startRowIndex": {
                   "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
                   "description": "1-based, inclusive."
                 },
                 "endRowIndex": {
                   "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
                   "description": "1-based, inclusive."
                 }
               },
@@ -3392,12 +3467,14 @@
             "type": "string"
           },
           "sheetName": {
+            "description": "Default: first tab.",
             "type": "string"
           },
           "totalRows": {
             "description": "Default whole sheet.",
             "type": "integer",
-            "exclusiveMinimum": 0
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           }
         },
         "required": [
@@ -3659,6 +3736,7 @@
             "type": "string"
           },
           "sheetName": {
+            "description": "Default: first tab.",
             "type": "string"
           },
           "chartType": {
@@ -3697,45 +3775,58 @@
           "labelColumnIndex": {
             "description": "Pie/donut/treemap: 1-based label column.",
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "maximum": 9007199254740991
           },
           "parentColumnIndex": {
             "description": "Treemap: 1-based parent label column.",
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "maximum": 9007199254740991
           },
           "valueColumnIndex": {
             "description": "Pie/donut/treemap: 1-based value column.",
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "maximum": 9007199254740991
           },
           "anchorRow": {
             "default": 0,
             "description": "0-based.",
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 9007199254740991
           },
           "anchorColumn": {
             "default": 6,
             "description": "0-based.",
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 9007199254740991
           },
           "offsetXPixels": {
             "default": 0,
-            "type": "integer"
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
           },
           "offsetYPixels": {
             "default": 0,
-            "type": "integer"
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
           },
           "widthPixels": {
             "default": 600,
-            "type": "integer"
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
           },
           "heightPixels": {
             "default": 400,
-            "type": "integer"
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
           }
         },
         "required": [
@@ -3761,7 +3852,9 @@
             "type": "string"
           },
           "chartId": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
           },
           "readHandle": {
             "description": "From the read the description names.",
@@ -3790,6 +3883,7 @@
             "type": "string"
           },
           "sheetName": {
+            "description": "Default: first tab.",
             "type": "string"
           },
           "columns": {
@@ -3801,11 +3895,13 @@
                 "startIndex": {
                   "type": "integer",
                   "minimum": 1,
+                  "maximum": 9007199254740991,
                   "description": "1-based, inclusive."
                 },
                 "endIndex": {
                   "type": "integer",
                   "minimum": 1,
+                  "maximum": 9007199254740991,
                   "description": "1-based, inclusive."
                 }
               },
@@ -4079,7 +4175,7 @@
     },
     {
       "name": "listMessages",
-      "description": "Search Gmail messages (Gmail search syntax in q). Use listThreads for conversations, batchGetMessages for known IDs. Without format returns IDs only. countOnly counts matches (up to 20 pages or 10 s; resume with nextPageToken when complete is false).",
+      "description": "Search Gmail messages (Gmail search syntax in q). Use listThreads for conversations, batchGetMessages for known IDs. Without format returns IDs only. countOnly counts matches (up to 20 pages or 10 s; resume with nextPageToken when complete is false). On resume, counted covers only that scan, even with complete:true.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -5004,7 +5100,7 @@
     },
     {
       "name": "manageFilter",
-      "description": "Manage Gmail filters: create (criteria, filterAction), update/get/delete (id), list, preview. Filters affect new mail only unless applyToExisting (label actions only, max 20 pages). update keeps omitted fields (null clears; arrays replace) and returns {filter, diff} with a new ID. preview returns {matched, complete, sample} without writing; incomplete counts are lower bounds. preview and backfill reject excludeChats, need single plain tokens for from, to and negatedQuery, and reject quotes or parentheses in subject and query.",
+      "description": "Manage Gmail filters: create (criteria, filterAction), update/get/delete (id), list, preview (criteria with non-null fields). Filters affect new mail unless applyToExisting (label actions only; zero labels applied if over 20 pages). update keeps omitted fields (null clears; arrays replace) and returns {filter, diff} with a new ID. preview returns {matched, complete, sample} without writing; incomplete counts are lower bounds. preview and backfill reject excludeChats, need single plain tokens for from, to and negatedQuery, and reject quotes or parentheses in subject and query.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -5392,6 +5488,7 @@
           },
           "max_results": {
             "default": 25,
+            "description": "Capped at 2500; no continuation.",
             "type": "number"
           },
           "query": {
@@ -5715,7 +5812,7 @@
             ]
           },
           "calendar_id": {
-            "description": "Required for update and delete; not primary.",
+            "description": "Required for update/delete. Primary cannot be deleted.",
             "type": "string"
           },
           "summary": {
@@ -6046,6 +6143,7 @@
             "type": "boolean"
           },
           "fontSize": {
+            "description": "Points.",
             "type": "number"
           },
           "fontFamily": {
@@ -6107,7 +6205,7 @@
             ]
           },
           "lineSpacing": {
-            "description": "Multiplier.",
+            "description": "Percent of normal (100 = single, 150 = 1.5 lines).",
             "type": "number"
           },
           "bulletStyle": {
@@ -6195,6 +6293,7 @@
             }
           },
           "outlineWeight": {
+            "description": "Points.",
             "type": "number"
           },
           "outlineDashStyle": {
@@ -6305,6 +6404,7 @@
             "type": "number"
           },
           "fontSize": {
+            "description": "Points.",
             "type": "number"
           },
           "bold": {
@@ -6536,6 +6636,7 @@
           "insertionIndex": {
             "type": "integer",
             "minimum": 0,
+            "maximum": 9007199254740991,
             "description": "0-based."
           }
         },

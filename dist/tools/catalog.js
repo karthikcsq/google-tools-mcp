@@ -2,29 +2,20 @@ import { logger } from '../logger.js';
 import { publicError } from '../errors.js';
 import { createRequire } from 'node:module';
 
-// Every client pays for tools/list in context tokens before its first call, so
-// the published JSON Schema drops what carries no information for a caller:
-// the root `$schema` (MCP's default dialect is already draft 2020-12) and
-// zod's ±Number.MAX_SAFE_INTEGER bounds on every `.int()`. Validation is
-// unaffected because calls still run through the original zod schema.
-const VALUE_KEYWORDS = new Set(['default', 'const', 'enum', 'examples']);
-
-function compactNode(node) {
-    if (Array.isArray(node)) return node.map(compactNode);
-    if (!node || typeof node !== 'object') return node;
-    const out = {};
-    for (const [key, value] of Object.entries(node)) {
-        if ((key === 'maximum' && value === Number.MAX_SAFE_INTEGER)
-            || (key === 'minimum' && value === -Number.MAX_SAFE_INTEGER)) continue;
-        out[key] = VALUE_KEYWORDS.has(key) ? value : compactNode(value);
-    }
-    return out;
-}
-
+// MCP already defaults to draft 2020-12. Preserve validation constraints.
 export function compactInputSchema(schema) {
     if (!schema || typeof schema !== 'object') return schema;
     const { $schema, ...rest } = schema;
-    return compactNode(rest);
+    return rest;
+}
+
+const require = createRequire(import.meta.url);
+
+export function getExcludedToolNames(categories) {
+    const catalog = require('./catalog.json');
+    return new Set(Object.entries(catalog)
+        .filter(([category]) => !Object.hasOwn(categories, category))
+        .flatMap(([, entries]) => entries.map(({ name }) => name)));
 }
 
 /** Publish a Standard Schema whose JSON Schema is compacted; validation is delegated untouched. */
@@ -43,7 +34,7 @@ export function withCompactInputSchema(parameters) {
 }
 
 export function registerCatalog(server, categories) {
-    const catalog = createRequire(import.meta.url)('./catalog.json');
+    const catalog = require('./catalog.json');
     for (const [category, entries] of Object.entries(catalog)) {
         if (!categories[category]) continue;
         let loading;

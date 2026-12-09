@@ -20,7 +20,7 @@ export function register(server) {
                 .describe('Bounded A1 range, e.g. Sheet1!A1:D1.'),
             bold: z.boolean().optional(),
             italic: z.boolean().optional(),
-            fontSize: z.number().min(1).optional(),
+            fontSize: z.number().min(1).optional().describe('Points.'),
             foregroundColor: z.string().optional().describe('Hex text color.'),
             backgroundColor: z
                 .string()

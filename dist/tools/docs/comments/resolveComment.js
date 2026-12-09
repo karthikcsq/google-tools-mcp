@@ -9,7 +9,7 @@ export function register(server) {
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
         description: 'Resolve a comment by posting a resolving reply, then verify it resolved.',
         parameters: DocumentIdParameter.extend({
-            commentId: z.string(),
+            commentId: z.string().describe('From listComments.'),
             note: z.string().optional(),
         }),
         execute: async (args, { log }) => {

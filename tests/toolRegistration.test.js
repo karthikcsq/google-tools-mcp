@@ -353,6 +353,33 @@ describe('Total tool count', () => {
         } finally { warn.mockRestore(); info.mockRestore(); }
     });
 
+    it.each([false, true])('skips excluded legacy aliases without warning (lazy=%s)', async (lazy) => {
+        const { registerAllTools } = await import('../dist/tools/index.js');
+        const { logger } = await import('../dist/logger.js');
+        const warn = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+        const server = createMockServer();
+        process.env.GOOGLE_MCP_TOOLS = 'docs';
+        process.env.GOOGLE_MCP_ENABLE_LEGACY_ALIASES = 'true';
+        try {
+            await registerAllTools(server, { lazy });
+            expect(server.getTools().has('readDocument')).toBe(true);
+            expect(server.getTools().has('list_messages')).toBe(false);
+            expect(warn).not.toHaveBeenCalled();
+
+            process.env.GOOGLE_MCP_TOOLS = 'docs,gmail';
+            const mixed = createMockServer();
+            await registerAllTools(mixed, { lazy });
+            expect(mixed.getTools().has('list_messages')).toBe(true);
+            expect(mixed.getTools().has('get_imap')).toBe(true);
+            expect(mixed.getTools().has('list_calendars')).toBe(false);
+            expect(warn).not.toHaveBeenCalled();
+        } finally {
+            delete process.env.GOOGLE_MCP_TOOLS;
+            delete process.env.GOOGLE_MCP_ENABLE_LEGACY_ALIASES;
+            warn.mockRestore();
+        }
+    });
+
     it('publishes compact input schemas without changing validation', async () => {
         const { compactInputSchema, withCompactInputSchema } = await import('../dist/tools/catalog.js');
         const { z } = await import('zod');
@@ -360,7 +387,7 @@ describe('Total tool count', () => {
         const published = withCompactInputSchema(schema)['~standard'];
         expect(published.jsonSchema.input({ target: 'draft-2020-12' })).toEqual({
             type: 'object',
-            properties: { count: { type: 'integer', minimum: 2, maximum: 5, default: 3 }, any: { type: 'integer' } },
+            properties: { count: { type: 'integer', minimum: 2, maximum: 5, default: 3 }, any: { type: 'integer', minimum: Number.MIN_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER } },
             required: ['any'],
         });
         expect(await published.validate({ any: 1 })).toEqual({ value: { count: 3, any: 1 } });

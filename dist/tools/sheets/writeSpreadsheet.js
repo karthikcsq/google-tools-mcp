@@ -9,7 +9,7 @@ export function register(server) {
     server.addTool({
         name: 'writeSpreadsheet',
         annotations: sheetWriteAnnotations('writeSpreadsheet', true),
-        description: 'Write values to one range. Every target cell must be inside a readSpreadsheet handle whose values still match. Use batchWrite for several ranges, appendRows to add rows.',
+        description: 'Write values to one range. Every target cell must be inside a readSpreadsheet handle whose values and formulas still match. Formula edits invalidate it even with equal values. Use batchWrite for several ranges, appendRows to add rows.',
         parameters: z.object({
             spreadsheetId: z
                 .string(),

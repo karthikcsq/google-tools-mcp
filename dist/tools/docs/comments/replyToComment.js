@@ -9,7 +9,7 @@ export function register(server) {
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         description: 'Reply to a comment thread.',
         parameters: DocumentIdParameter.extend({
-            commentId: z.string(),
+            commentId: z.string().describe('From listComments.'),
             content: z.string().min(1),
         }),
         execute: async (args, { log }) => {

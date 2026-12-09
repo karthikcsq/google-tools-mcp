@@ -8,7 +8,7 @@ export function register(server) {
         description: 'Pin a revision to keep forever (binary files) or set Docs/Slides publishing.',
         parameters: z.object({
             fileId: z.string(),
-            revisionId: z.string(),
+            revisionId: z.string().describe('From listRevisions.'),
             keepForever: z.boolean().optional().describe('Binary files only.'),
             published: z.boolean().optional().describe('Docs and Slides only.'),
             publishAuto: z.boolean().optional().describe('Docs and Slides only.'),

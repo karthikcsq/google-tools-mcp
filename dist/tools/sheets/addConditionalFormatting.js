@@ -28,9 +28,7 @@ export function register(server) {
             .object({
             spreadsheetId: z
                 .string(),
-            sheetName: z
-                .string()
-                .optional(),
+            sheetName: z.string().optional().describe('Default: first tab.'),
             ranges: z
                 .array(z.string())
                 .min(1),

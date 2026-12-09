@@ -394,7 +394,7 @@ function legacyActionAnnotations(action) {
     };
 }
 
-export function registerLegacyAliases(server, registeredTools) {
+export function registerLegacyAliases(server, registeredTools, excludedTargets) {
     if (!legacyAliasesEnabled()) {
         logger.info("Legacy snake_case tool aliases are opt-in — set", `${ENABLE_LEGACY_ALIASES_ENV}=true to register them.`);
         return 0;
@@ -402,6 +402,7 @@ export function registerLegacyAliases(server, registeredTools) {
     let count = 0;
 
     for (const [alias, targetName] of Object.entries(PURE_RENAMES)) {
+        if (excludedTargets?.has(targetName)) continue;
         const target = registeredTools.get(targetName);
         if (!target) {
             logger.warn("Legacy alias \"", `${alias}" skipped: target "${targetName}" not registered.`);
@@ -418,6 +419,7 @@ export function registerLegacyAliases(server, registeredTools) {
     }
 
     for (const [alias, spec] of Object.entries(CONSOLIDATED_ALIASES)) {
+        if (excludedTargets?.has(spec.target)) continue;
         const target = registeredTools.get(spec.target);
         if (!target) {
             logger.warn("Legacy alias \"", `${alias}" skipped: target "${spec.target}" not registered.`);

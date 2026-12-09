@@ -8,7 +8,7 @@ export function register(server) {
         annotations: { readOnlyHint: true, openWorldHint: true },
         description: 'Get one comment and its reply thread.',
         parameters: DocumentIdParameter.extend({
-            commentId: z.string(),
+            commentId: z.string().describe('From listComments.'),
         }),
         execute: async (args, { log }) => {
             log.info("Getting comment", `${args.commentId} from document ${args.documentId}`);

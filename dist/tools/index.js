@@ -10,7 +10,7 @@ import { openBrowser, runArgv } from '../shellSafe.js';
 import { getConfigDir, getLoadedConfigFiles, getConfigWarnings } from '../config.js';
 import { getLogFilePath, getStructuredLogFilePath, logger, readRecentToolCalls } from '../logger.js';
 import { classifyUpstreamError, describeGoogleFailure, findErrorCause, getPublicErrorMessage, publicError } from '../errors.js';
-import { registerLegacyAliases } from './legacyAliases.js';
+import { legacyAliasesEnabled, registerLegacyAliases } from './legacyAliases.js';
 
 export function contactsScopeStatus(grantedScopes) {
     if (!Array.isArray(grantedScopes)) return 'optional';
@@ -387,7 +387,12 @@ export async function registerAllTools(destination, { lazy = false } = {}) {
 
     // Register backward-compatible snake_case aliases for the renamed/consolidated
     // tools. Opt-in: set GOOGLE_MCP_ENABLE_LEGACY_ALIASES=true to register them.
-    registerLegacyAliases(server, registeredTools);
+    let excludedTargets;
+    if (categories !== CATEGORIES && legacyAliasesEnabled()) {
+        const { getExcludedToolNames } = await import('./catalog.js');
+        excludedTargets = getExcludedToolNames(categories);
+    }
+    registerLegacyAliases(server, registeredTools, excludedTargets);
 
     // --- Help tool (always available) ---
     server.addTool({

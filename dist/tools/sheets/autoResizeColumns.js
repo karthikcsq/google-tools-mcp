@@ -13,9 +13,7 @@ export function register(server) {
             readHandle: ResourceReadHandleParameter,
             spreadsheetId: z
                 .string(),
-            sheetName: z
-                .string()
-                .optional(),
+            sheetName: z.string().optional().describe('Default: first tab.'),
             columns: z
                 .string()
                 .optional()

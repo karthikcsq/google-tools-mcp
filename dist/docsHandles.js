@@ -62,7 +62,7 @@ const HANDLE_REQUIRED_MESSAGE =
 export const ReadHandleParameter = z
     .string()
     .optional()
-    .describe('From readDocument or the previous write. Required over HTTP.');
+    .describe('Same doc/tab: readDocument or prior write. Required over HTTP.');
 
 /** Per-document/tab implicit slot, so two stdio reads never clobber each other. */
 function implicitKey(documentId, tabId) {

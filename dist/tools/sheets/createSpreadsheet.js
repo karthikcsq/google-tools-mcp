@@ -28,7 +28,7 @@ export function register(server) {
     server.addTool({
         name: 'createSpreadsheet',
         annotations: sheetWriteAnnotations('createSpreadsheet'),
-        description: 'Create a spreadsheet, optionally in a folder and with initial rows. The result is seeded as read.',
+        description: 'Create a spreadsheet, optionally in a folder and with initial rows. Use the readHandle if returned and it covers the target cells; otherwise read the target range.',
         parameters: z.object({
             title: z.string().min(1),
             parentFolderId: z

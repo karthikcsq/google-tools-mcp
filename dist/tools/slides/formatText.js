@@ -16,7 +16,7 @@ export function register(server) {
             italic: z.boolean().optional(),
             underline: z.boolean().optional(),
             strikethrough: z.boolean().optional(),
-            fontSize: z.number().optional(),
+            fontSize: z.number().optional().describe('Points.'),
             fontFamily: z.string().optional(),
             foregroundColor: z
                 .object({

@@ -13,7 +13,7 @@ export function register(server) {
     server.addTool({
         name: 'copyFile',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description: "Copy a Drive file. Returns the copy's ID and URL; Docs and Sheets copies are seeded as read.",
+        description: "Copy a Drive file. For Docs/Sheets edits, use a returned readHandle covering the target or read the target tab/range.",
         parameters: z.object({
             fileId: z
                 .string(),

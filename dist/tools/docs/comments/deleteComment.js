@@ -9,7 +9,7 @@ export function register(server) {
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
         description: 'Permanently delete a comment and its replies.',
         parameters: DocumentIdParameter.extend({
-            commentId: z.string(),
+            commentId: z.string().describe('From listComments.'),
         }),
         execute: async (args, { log }) => {
             log.info("Deleting comment", `${args.commentId} from doc ${args.documentId}`);

@@ -73,7 +73,7 @@ export const TextStyleParameters = z
     italic: z.boolean().optional(),
     underline: z.boolean().optional(),
     strikethrough: z.boolean().optional(),
-    fontSize: z.number().min(1).optional(),
+    fontSize: z.number().min(1).optional().describe('Points.'),
     fontFamily: z
         .string()
         .optional(),
@@ -100,10 +100,10 @@ export const ParagraphStyleParameters = z
         .enum(['START', 'END', 'CENTER', 'JUSTIFIED'])
         .optional()
         .describe('START=left, END=right in left-to-right text.'),
-    indentStart: z.number().min(0).optional(),
-    indentEnd: z.number().min(0).optional(),
-    spaceAbove: z.number().min(0).optional(),
-    spaceBelow: z.number().min(0).optional(),
+    indentStart: z.number().min(0).optional().describe('Points.'),
+    indentEnd: z.number().min(0).optional().describe('Points.'),
+    spaceAbove: z.number().min(0).optional().describe('Points.'),
+    spaceBelow: z.number().min(0).optional().describe('Points.'),
     namedStyleType: z
         .enum([
         'NORMAL_TEXT',

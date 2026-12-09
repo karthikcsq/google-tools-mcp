@@ -12,7 +12,7 @@ export function register(server) {
             calendar_id: z
                 .string()
                 .optional()
-                .describe('Required for update and delete; not primary.'),
+                .describe('Required for update/delete. Primary cannot be deleted.'),
             summary: z
                 .string()
                 .optional()
@@ -38,17 +38,13 @@ export function register(server) {
                     if (args.timezone) body.timeZone = args.timezone;
 
                     const response = await calendar.calendars.insert({ requestBody: body });
-                    return JSON.stringify(
-                        {
-                            success: true,
-                            action: 'created',
-                            id: response.data.id,
-                            summary: response.data.summary,
-                            timeZone: response.data.timeZone,
-                        },
-                        null,
-                        2
-                    );
+                    return JSON.stringify({
+                        success: true,
+                        action: 'created',
+                        id: response.data.id,
+                        summary: response.data.summary,
+                        timeZone: response.data.timeZone,
+                    });
                 }
 
                 if (args.action === 'update') {
@@ -74,17 +70,13 @@ export function register(server) {
                         requestBody: body,
                     });
 
-                    return JSON.stringify(
-                        {
-                            success: true,
-                            action: 'updated',
-                            id: response.data.id,
-                            summary: response.data.summary,
-                            timeZone: response.data.timeZone,
-                        },
-                        null,
-                        2
-                    );
+                    return JSON.stringify({
+                        success: true,
+                        action: 'updated',
+                        id: response.data.id,
+                        summary: response.data.summary,
+                        timeZone: response.data.timeZone,
+                    });
                 }
 
                 if (args.action === 'delete') {

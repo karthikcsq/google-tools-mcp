@@ -29,13 +29,15 @@ PR [#228](https://github.com/karthikcsq/google-tools-mcp/pull/228) by [@ElliotDr
 
 ### Changed
 
-- **`tools/list` is about half its former size** (estimated 44.8k → 21.7k tokens of descriptions and schemas). Published input schemas drop the root `$schema` (MCP's default dialect) and zod's ±2^53 integer bounds; calls still validate with the original zod schemas. Tool and parameter descriptions keep each tool's use case, sibling pointers and guard requirements and drop text that repeated the schema, defaults or implementation details. Guarded Sheets and Drive writes now name the read whose handle they need.
-- Tool responses that return JSON text are no longer pretty-printed.
+- **`tools/list` is about half its former size** (estimated 44.8k → 22.5k tokens of descriptions and schemas). Published input schemas drop the root `$schema` (MCP's default dialect) and retain zod's safe-integer bounds. Tool and parameter descriptions keep each tool's use case, sibling pointers and guard requirements and drop text that repeated the schema, defaults or implementation details. Guarded Sheets and Drive writes now name the read whose handle they need.
+- Tool JSON responses now use compact formatting, including calendar event lists, free slots, and calendar creation and updates.
 - `help` with `tool` returns compact JSON and the same compacted schema as `tools/list`.
 
 ### Fixed
 
 - `insertImage` pointed at `format='json'` for finding indices; it now points at `format='index'` like the other index-addressed tools.
+- Slides paragraph line spacing is documented as a percentage of normal.
+- Legacy aliases skip intentionally excluded categories. `doctor` and `status` show the configured tool categories.
 
 ## [4.0.1] - 2026-12-09
 

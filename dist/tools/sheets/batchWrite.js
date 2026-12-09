@@ -8,7 +8,7 @@ export function register(server) {
     server.addTool({
         name: 'batchWrite',
         annotations: sheetWriteAnnotations('batchWrite', true),
-        description: 'Write values to several non-overlapping ranges in one call. Every target cell must be inside a readSpreadsheet handle whose values still match. Use writeSpreadsheet for one range.',
+        description: 'Write values to several non-overlapping ranges in one call. Every target cell must be inside a readSpreadsheet handle whose values and formulas still match. Use writeSpreadsheet for one range.',
         parameters: z.object({
             spreadsheetId: z
                 .string(),

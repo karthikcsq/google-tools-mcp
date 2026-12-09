@@ -254,7 +254,7 @@ export function register(server) {
     server.addTool({
         name: 'listMessages',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: 'Search Gmail messages (Gmail search syntax in q). Use listThreads for conversations, batchGetMessages for known IDs. Without format returns IDs only. countOnly counts matches (up to 20 pages or 10 s; resume with nextPageToken when complete is false).',
+        description: 'Search Gmail messages (Gmail search syntax in q). Use listThreads for conversations, batchGetMessages for known IDs. Without format returns IDs only. countOnly counts matches (up to 20 pages or 10 s; resume with nextPageToken when complete is false). On resume, counted covers only that scan, even with complete:true.',
         parameters: z.object({
             countOnly: z.boolean().optional(),
             maxResults: z.number().optional(),

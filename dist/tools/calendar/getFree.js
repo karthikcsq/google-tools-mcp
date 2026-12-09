@@ -148,19 +148,15 @@ export function register(server) {
                     currentDay.setDate(currentDay.getDate() + 1);
                 }
 
-                return JSON.stringify(
-                    {
-                        query: {
-                            calendars: args.calendar_ids,
-                            duration_minutes: args.duration_minutes,
-                            working_hours: `${args.working_hours_start}-${args.working_hours_end} ${args.timezone}`,
-                        },
-                        available_slots: freeSlots,
-                        total_found: freeSlots.length,
+                return JSON.stringify({
+                    query: {
+                        calendars: args.calendar_ids,
+                        duration_minutes: args.duration_minutes,
+                        working_hours: `${args.working_hours_start}-${args.working_hours_end} ${args.timezone}`,
                     },
-                    null,
-                    2
-                );
+                    available_slots: freeSlots,
+                    total_found: freeSlots.length,
+                });
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error finding free slots:", error.message || error);

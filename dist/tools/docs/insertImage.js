@@ -25,8 +25,8 @@ export function register(server) {
                 .int()
                 .min(1)
                 .describe("1-based index; find with readDocument format='index'."),
-            width: z.number().min(1).optional(),
-            height: z.number().min(1).optional(),
+            width: z.number().min(1).optional().describe('Points.'),
+            height: z.number().min(1).optional().describe('Points.'),
             tabId: z
                 .string()
                 .optional(),

@@ -15,7 +15,7 @@ export function register(server) {
             y: z.number(),
             width: z.number(),
             height: z.number(),
-            fontSize: z.number().optional(),
+            fontSize: z.number().optional().describe('Points.'),
             bold: z.boolean().optional(),
             italic: z.boolean().optional(),
         }),

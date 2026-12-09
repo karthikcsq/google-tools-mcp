@@ -9,7 +9,7 @@ export function register(server) {
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
         description: "Edit a top-level comment's text in place, keeping its ID. Use resolveComment to resolve.",
         parameters: DocumentIdParameter.extend({
-            commentId: z.string(),
+            commentId: z.string().describe('From listComments.'),
             content: z.string().min(1),
         }),
         execute: async (args, { log }) => {

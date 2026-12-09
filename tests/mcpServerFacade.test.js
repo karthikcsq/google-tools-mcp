@@ -128,6 +128,21 @@ describe('official SDK v2 facade', () => {
             }
             expect(lists[1]).toEqual(lists[0]);
 
+            const { register: registerDeleteRange } = await import('../dist/tools/docs/deleteRange.js');
+            let startIndexSchema;
+            registerDeleteRange({ addTool: ({ parameters }) => { startIndexSchema = parameters.shape.startIndex; } });
+            for (const tools of lists) {
+                const { inputSchema } = tools.find(tool => tool.name === 'deleteRange');
+                const { type, minimum, maximum } = inputSchema.properties.startIndex;
+                expect(inputSchema).not.toHaveProperty('$schema');
+                expect({ type, minimum, maximum }).toEqual({
+                    type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER,
+                });
+                for (const value of [0, 1, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER + 1]) {
+                    expect(startIndexSchema.safeParse(value).success).toBe(value >= minimum && value <= maximum);
+                }
+            }
+
             const invalid = await Promise.all(handlers.map(async handler =>
                 (await handler.fetch(modern('tools/call', { name: 'readDocument', arguments: {} },
                     { 'mcp-name': 'readDocument' }))).json()));

@@ -9,7 +9,7 @@ export function register(server) {
     server.addTool({
         name: 'clearRange',
         annotations: sheetWriteAnnotations('clearRange', true),
-        description: 'Clear values in a range, keeping cells and formatting. Every cell must be inside a readSpreadsheet handle whose values still match.',
+        description: 'Clear values in a range, keeping cells and formatting. Every cell must be inside a readSpreadsheet handle whose values and formulas still match.',
         parameters: z.object({
             spreadsheetId: z
                 .string(),

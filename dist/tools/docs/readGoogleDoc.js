@@ -75,7 +75,7 @@ export function register(server) {
     server.addTool({
         name: 'readDocument',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: "Read a Google Doc. Returns a readHandle that authorizes later edits. Formats: 'markdown' (default; also saved to a local working-copy file whose path is returned), 'text', format='index' (compact structural map with the exact startIndex/endIndex every index-addressed tool needs; the cheap way to find indices), 'json' (raw API structure, large). For large edits: read, edit the working copy, then replaceDocumentWithMarkdown with filePath. A warning lists content markdown cannot represent (images, footnotes) that a full rewrite would remove. Use findText for exact matches, listHeadings for the outline.",
+        description: "Read a Google Doc. Returns a readHandle that authorizes later edits. Formats: 'markdown' (default; returns a local working-copy path), 'text', format='index' (exact startIndex/endIndex for edits), 'json' (raw API, large). For large edits, update the working copy and pass filePath to replaceDocumentWithMarkdown. Warnings list images, footnotes and other content a full rewrite would lose. Use findText for exact matches, listHeadings for the outline.",
         parameters: DocumentIdParameter.extend({
             format: z
                 .enum(['text', 'json', 'markdown', 'index'])

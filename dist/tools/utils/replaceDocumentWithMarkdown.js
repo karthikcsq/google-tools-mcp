@@ -102,7 +102,7 @@ export function register(server) {
     server.addTool({
         name: 'replaceDocumentWithMarkdown',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description: "Rewrite the entire document body from Markdown (headings, lists, tables, links, and HTML extensions for underline, color, highlight, font, alignment, blockquotes; images unsupported, use insertImage). Workflow: readDocument, edit its working-copy file, pass filePath. DESTRUCTIVE: unresolved comments in replaced text lose their anchors and every headingId is regenerated; these are reported (onCollateral='block' refuses) and dryRun previews the diff and collateral. Prefer batchModifyText for scattered edits, modifyText for one, replaceRangeWithMarkdown for one section, appendMarkdown to add at the end.",
+        description: "Rewrite the whole body from Markdown (headings, lists, tables, links, rich HTML; use insertImage for images). Read with readDocument, edit its working copy, pass filePath. DESTRUCTIVE: unresolved comment anchors in replaced text are lost and every headingId changes. onCollateral='block' refuses; dryRun previews diff and collateral. Use batchModifyText for scattered edits, modifyText for one, replaceRangeWithMarkdown for a section, appendMarkdown to add at the end.",
         parameters: DocumentIdParameter.extend({
             markdown: z.string().optional().describe('Over ~2000 characters, use filePath.'),
             filePath: z.string().optional().describe('Local markdown file, e.g. the readDocument working copy; overrides markdown.'),
@@ -111,9 +111,7 @@ export function register(server) {
                 .optional()
                 .default(false)
                 .describe('Keep the first heading/title; replace what follows.'),
-            tabId: z
-                .string()
-                .optional(),
+            tabId: z.string().optional().describe('Default: first tab.'),
             firstHeadingAsTitle: z
                 .boolean()
                 .optional()

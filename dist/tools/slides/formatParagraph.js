@@ -11,7 +11,7 @@ export function register(server) {
             presentationId: z.string(),
             objectId: z.string(),
             alignment: z.enum(['START', 'CENTER', 'END', 'JUSTIFIED']).optional(),
-            lineSpacing: z.number().optional().describe('Multiplier.'),
+            lineSpacing: z.number().optional().describe('Percent of normal (100 = single, 150 = 1.5 lines).'),
             bulletStyle: z
                 .enum(['NONE', 'DISC', 'ARROW', 'SQUARE', 'DIAMOND', 'STAR', 'NUMBERED'])
                 .optional(),

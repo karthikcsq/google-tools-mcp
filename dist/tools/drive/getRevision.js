@@ -8,7 +8,7 @@ export function register(server) {
         description: "Get one revision's author and time, optionally with a short-lived download link.",
         parameters: z.object({
             fileId: z.string(),
-            revisionId: z.string(),
+            revisionId: z.string().describe('From listRevisions.'),
             includeDownloadLink: z.boolean().optional().default(false),
         }),
         execute: async (args, { log }) => {

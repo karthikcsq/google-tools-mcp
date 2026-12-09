@@ -9,7 +9,7 @@ export function register(server) {
     server.addTool({
         name: 'readSpreadsheet',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: 'Read cell values from bounded A1 ranges; the readHandle authorizes later value writes inside them. Use getSpreadsheetInfo for tabs and sizes, readCellFormat for styles.',
+        description: 'Read cell values. Use the returned readHandle for writes. No handle for named, unbounded (including whole rows/columns), or over-limit reads; use smaller bounded A1 ranges. Use getSpreadsheetInfo for tabs and sizes, readCellFormat for styles.',
         parameters: z.object({
             spreadsheetId: z
                 .string(),
@@ -47,7 +47,7 @@ export function register(server) {
                     for (const range of ranges) fallback.push(await SheetsHelpers.readRange(
                         sheets, args.spreadsheetId, range, args.valueRenderOption,
                     ));
-                    const warning = 'This read uses an unbounded or named range and does not mint a readHandle. Read an explicit bounded A1 range before a mutation.';
+                    const warning = 'No readHandle for named, unbounded or over-limit ranges. Read smaller bounded A1 ranges before writing.';
                     setResultWarning(warning);
                     if (args.range) return JSON.stringify({ range: args.range, values: fallback[0].values || [], warnings: [warning] });
                     return JSON.stringify({

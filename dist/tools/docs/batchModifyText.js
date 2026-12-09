@@ -317,7 +317,7 @@ export function register(server) {
     server.addTool({
         name: 'batchModifyText',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description: 'Apply up to 200 targeted text edits (replace, insert, delete, style) to one Google Doc in ONE atomic batch. Targets resolve against one snapshot, so the indices you read stay valid; if any operation is invalid or overlaps another, nothing is written. After a concurrent change, textToFind targets are re-resolved and explicit indices are refused unless the change was after them. dryRun returns the diff without writing. TEXT-ONLY like modifyText (use modifyText for one edit): for lists, headings or tables use replaceRangeWithMarkdown. Prefer this over replaceDocumentWithMarkdown for local edits, which orphans comment anchors and regenerates heading IDs.',
+        description: 'Apply up to 200 text edits in one atomic batch. Targets resolve against one snapshot; any invalid or overlapping edit blocks the batch. On concurrent changes, textToFind re-resolves and indices work only before the change. dryRun previews the diff. TEXT-ONLY: use modifyText for one edit, replaceRangeWithMarkdown for lists, headings or tables. Unlike replaceDocumentWithMarkdown, local edits preserve unaffected comment anchors and heading IDs.',
         parameters: BatchModifyTextParameters,
         execute: async (args, { log }) => {
             const tabId = args.tabId ?? null;

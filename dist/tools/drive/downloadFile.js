@@ -96,7 +96,7 @@ export function register(server) {
     server.addTool({
         name: 'downloadFile',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description: 'Save a Drive file to disk; Workspace files need exportFormat. Use readDriveFile to return content inline.',
+        description: 'Save a Drive file to disk; Default Workspace export: xlsx for Sheets, pdf for Docs/Slides/Drawings. Use readDriveFile to return content inline.',
         parameters: z.object({
             fileId: z.string(),
             localPath: z

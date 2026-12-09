@@ -27,7 +27,7 @@ export function register(server) {
                 })
                 .optional()
                 .describe('RGB 0-1.'),
-            outlineWeight: z.number().optional(),
+            outlineWeight: z.number().optional().describe('Points.'),
             outlineDashStyle: z
                 .enum(['SOLID', 'DOT', 'DASH', 'DASH_DOT', 'LONG_DASH', 'LONG_DASH_DOT'])
                 .optional(),

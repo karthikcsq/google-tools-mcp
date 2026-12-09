@@ -28,7 +28,8 @@ export function register(server) {
             max_results: z
                 .number()
                 .optional()
-                .default(25),
+                .default(25)
+                .describe('Capped at 2500; no continuation.'),
             query: z
                 .string()
                 .optional(),
@@ -70,11 +71,7 @@ export function register(server) {
                 const response = await calendar.events.list(params);
                 const events = response.data.items || [];
 
-                return JSON.stringify(
-                    events.map((e) => formatEvent(e, args.detailed)),
-                    null,
-                    2
-                );
+                return JSON.stringify(events.map((e) => formatEvent(e, args.detailed)));
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error getting events:", error.message || error);
