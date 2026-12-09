@@ -7,8 +7,10 @@ import { mintDocsReadHandle } from '../../docsHandles.js';
  * (CONTRIBUTING.md, "Seeding after create or copy"). The document is fetched
  * back rather than trusted from our own inputs, so the tracked snapshot and the
  * minted handle match what readDocument would return, including any partial
- * state a warned content step left behind. Throws on any failure; callers warn
- * and leave the file unseeded. Returns the minted readHandle, if any.
+ * state a warned content step left behind. Throws on any failure and callers
+ * warn; a failure in the fetch leaves the file unseeded, but a failed handle
+ * mint leaves the tracker entry from trackRead in place. Returns the minted
+ * readHandle, if any.
  */
 export async function seedCreatedDocument(docs, documentId, getModifiedTime) {
     const seedRes = await docs.documents.get({ documentId, fields: '*' });

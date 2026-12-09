@@ -24,7 +24,7 @@ PR [#233](https://github.com/karthikcsq/google-tools-mcp/pull/233) by [@ElliotDr
 
 ### Changed
 
-- Repeated tool code now goes through shared helpers, with no behavior change. Tool names, descriptions, schemas, responses, error text and guard order are unchanged. The `dist/` runtime has 2.2% fewer JavaScript tokens (227,832 → 222,852) and `dist/tools/` 3.6% fewer; untouched code keeps its layout.
+- Repeated tool code now goes through shared helpers. Tool names, descriptions, schemas, responses, error text and guard order are unchanged for MCP callers. The Sheets catch blocks now recognize public errors with `isPublicError` instead of `instanceof UserError`, the same check every other tool uses. The `dist/` runtime has 2.2% fewer JavaScript tokens (227,832 → 222,852) and `dist/tools/` 3.6% fewer; untouched code keeps its layout.
   - Shared helpers:
     - `toolError` for status-to-sentence catch tails
     - `docsContentGuard` for the Docs legacy guard

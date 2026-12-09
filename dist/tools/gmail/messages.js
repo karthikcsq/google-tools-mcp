@@ -63,6 +63,7 @@ export function register(server) {
                 to = fromHeader ? [fromHeader] : [];
             }
             if (!cc && params.replyAll) {
+                // Get own email for exclusion
                 const { data: profile } = await gmail.users.getProfile({ userId: 'me' });
                 const myEmail = profile.emailAddress?.toLowerCase();
                 const originalTo = formatEmailList(findHeader(headers, 'to'));

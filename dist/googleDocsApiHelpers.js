@@ -728,6 +728,7 @@ export async function getParagraphRange(docs, documentId, indexWithin, tabId) {
         logger.debug("Finding paragraph containing index", `${indexWithin} in document ${documentId}${tabId ? ` (tab: ${tabId})` : ''}`);
         // When tabId is specified, we need to use includeTabsContent to access tab-specific content
         const needsTabsContent = !!tabId;
+        // Request more detailed document structure to handle nested elements
         const res = await docs.documents.get({
             documentId,
             ...(needsTabsContent && { includeTabsContent: true }),

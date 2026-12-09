@@ -86,7 +86,9 @@ export function register(server) {
                     targets,
                     legacyGuard: () => guardMutation(args.spreadsheetId),
                 });
-                const format = SheetsHelpers.buildCellFormat(args);
+                // Only the text flags this tool accepts, so a direct caller's extra keys never reach the request.
+                const { backgroundColor, foregroundColor, bold, italic, fontSize } = args;
+                const format = SheetsHelpers.buildCellFormat({ backgroundColor, foregroundColor, bold, italic, fontSize });
                 if (args.horizontalAlignment) {
                     format.horizontalAlignment = args.horizontalAlignment;
                 }
