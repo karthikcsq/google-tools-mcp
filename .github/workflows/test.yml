@@ -123,6 +123,8 @@ jobs:
 
   # Installs the tarball into a fresh consumer. The npm download cache speeds up
   # dependency fetches. This job needs no repository install, so it skips npm ci.
+  # The consumer lives under runner.temp: on hosted Windows the default TEMP is on
+  # the slower system drive, where the same install took ~68 s instead of ~8 s.
   consumer:
     runs-on: ${{ matrix.os }}
 

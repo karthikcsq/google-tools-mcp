@@ -65,14 +65,6 @@ export async function verifyPackedConsumer({
     const scopedEnv = useNpmCache
         ? { ...env, npm_config_prefer_offline: 'true' }
         : { ...env, npm_config_cache: path.join(scratch, 'npm-cache') };
-    let phaseStarted = performance.now();
-    const logTiming = (phase) => {
-        if (env.GITHUB_ACTIONS === 'true') {
-            const elapsed = (performance.now() - phaseStarted) / 1000;
-            process.stderr.write(`Packed consumer ${phase}: ${elapsed.toFixed(1)} s\n`);
-        }
-        phaseStarted = performance.now();
-    };
     try {
         await fs.mkdir(packageDirectory, { recursive: true });
         await fs.mkdir(consumerDirectory, { recursive: true });
@@ -99,7 +91,6 @@ export async function verifyPackedConsumer({
         const filename = manifests.length === 1 ? manifests[0]?.filename : null;
         if (!filename)
             throw new Error('npm pack did not return a tarball filename.');
-        logTiming('pack');
         const tarball = path.join(packageDirectory, filename);
         await fs.writeFile(
             path.join(consumerDirectory, 'package.json'),
@@ -110,7 +101,6 @@ export async function verifyPackedConsumer({
             [...npm.prefix, 'install', '--omit=dev', tarball],
             { cwd: consumerDirectory, env: { ...scopedEnv, HUSKY: '1' } },
         );
-        logTiming('install');
 
         const installedRoot = path.join(
             consumerDirectory,
@@ -149,11 +139,9 @@ export async function verifyPackedConsumer({
             configDir: path.join(scratch, 'candidate-config'),
             expectedVersion: installedManifest.version,
         });
-        logTiming('probe');
         return Object.freeze({ version: installedManifest.version, ...probe });
     } finally {
         await fs.rm(scratch, { recursive: true, force: true });
-        logTiming('cleanup');
     }
 }
 

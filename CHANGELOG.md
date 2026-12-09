@@ -23,7 +23,7 @@ into one release.
 PR [#230](https://github.com/karthikcsq/google-tools-mcp/pull/230) by [@ElliotDrel](https://github.com/ElliotDrel), with Claude Code implementation.
 
 - The test suite runs in about 40 s instead of about 95 s locally. Independent tests that launch real processes now run concurrently, each with its own profile, directories and cleanup. Setup and doctor tests no longer start the host's `npm`, `claude` or `codex` CLIs. Every spawn and assertion is kept.
-- CI shards each Windows and Ubuntu test run and merges the Ubuntu Node 22 coverage data into the full coverage report. The packed-consumer check runs in parallel with the tests and reuses its own npm download cache while installing the tarball into a fresh directory.
+- The `Tests` workflow finishes in about 75 s instead of about 157 s. It shards each Windows and Ubuntu test run and merges the three Ubuntu Node 22 coverage shards into the same full coverage report. The packed-consumer check runs in parallel with the tests, reuses its own npm download cache, and installs the tarball into a fresh directory on the runner's scratch drive.
 
 ## [4.0.1] - 2026-12-09
 
