@@ -6,10 +6,10 @@ export function register(server) {
     server.addTool({
         name: 'completeTask',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description: 'Marks a task as completed.',
+        description: 'Mark a task completed.',
         parameters: z.object({
-            taskListId: z.string().describe('ID of the task list containing the task'),
-            taskId: z.string().describe('ID of the task to complete'),
+            taskListId: z.string(),
+            taskId: z.string(),
         }),
         execute: async (args, { log }) => {
             const tasks = await getTasksClient();

@@ -10,8 +10,7 @@ export function register(server) {
         description: 'Append rows to a table, before its footer if any. Use appendRows for a plain range.',
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('Google Sheets spreadsheet ID (from its URL).'),
+                .string(),
             tableIdentifier: z
                 .string()
                 .describe('Table name or ID from listTables.'),

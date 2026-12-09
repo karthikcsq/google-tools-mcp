@@ -14,8 +14,7 @@ export function register(server) {
         parameters: z
             .object({
             spreadsheetId: z
-                .string()
-                .describe('Google Sheets spreadsheet ID (from its URL).'),
+                .string(),
             range: z
                 .string()
                 .describe('Bounded A1 range, e.g. Sheet1!A1:D1.'),

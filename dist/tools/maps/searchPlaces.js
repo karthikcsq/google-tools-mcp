@@ -5,15 +5,15 @@ export function register(server) {
     server.addTool({
         name: 'mapsSearchPlaces',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: 'Search Google Places with free text and an optional circular location bias. Use mapsSearchNearby for a search centered on known coordinates.',
+        description: 'Search places by free text, optionally biased to a circle. Use mapsSearchNearby around known coordinates.',
         parameters: z.object({
-            query: z.string().min(1).describe('Free-text place search, e.g. "vegan restaurants in Lafayette IN"'),
+            query: z.string().min(1),
             locationBias: z.object({
-                latitude: z.number().min(-90).max(90).describe('Bias center latitude'),
-                longitude: z.number().min(-180).max(180).describe('Bias center longitude'),
-                radiusMeters: z.number().positive().max(50000).describe('Bias radius in meters (max 50000)'),
-            }).optional().describe('Optional circular area to bias results toward'),
-            maxResults: z.number().int().min(1).max(20).optional().default(10).describe('Maximum places to return (default 10, max 20)'),
+                latitude: z.number().min(-90).max(90),
+                longitude: z.number().min(-180).max(180),
+                radiusMeters: z.number().positive().max(50000).describe('Meters.'),
+            }).optional(),
+            maxResults: z.number().int().min(1).max(20).optional().default(10),
         }),
         execute: async (args) => {
             const body = { textQuery: args.query, maxResultCount: args.maxResults };

@@ -10,8 +10,7 @@ export function register(server) {
         description: 'Add a sheet (tab) to a spreadsheet. Returns its title and ID.',
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('Google Sheets spreadsheet ID (from its URL).'),
+                .string(),
             sheetTitle: z.string().min(1),
         }),
         execute: async (args, { log }) => {

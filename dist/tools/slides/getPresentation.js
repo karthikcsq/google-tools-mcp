@@ -6,11 +6,10 @@ export function register(server) {
     server.addTool({
         name: 'getPresentation',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description:
-            'Get the content of a Google Slides presentation with element IDs for formatting. Optionally retrieve a single slide by index.',
+        description: "Get a presentation's slides and element IDs, or one slide by index.",
         parameters: z.object({
-            presentationId: z.string().describe('Presentation ID'),
-            slideIndex: z.number().min(0).optional().describe('Specific slide index (0-based). Omit to get all slides.'),
+            presentationId: z.string(),
+            slideIndex: z.number().min(0).optional().describe('0-based; omit for all.'),
         }),
         execute: async (args, { log }) => {
             const slidesApi = await getSlidesClient();

@@ -14,12 +14,10 @@ export function register(server) {
         description: 'Delete column ranges (1-based, inclusive). Needs a getSpreadsheetInfo readHandle and a valueReadHandle.',
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('Google Sheets spreadsheet ID (from its URL).'),
+                .string(),
             sheetName: z
                 .string()
-                .optional()
-                .describe('Default first sheet.'),
+                .optional(),
             columns: z
                 .array(
                     z.object({

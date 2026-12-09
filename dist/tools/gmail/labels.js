@@ -8,19 +8,17 @@ export function register(server) {
     server.addTool({
         name: 'manageLabel',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description:
-            'Manage Gmail labels. action: create | patch | delete | get | list. ' +
-            'create requires name. patch/delete/get require id.',
+        description: 'Manage Gmail labels: create (name), patch/delete/get (id), list.',
         parameters: z.object({
-            action: z.enum(['create', 'patch', 'delete', 'get', 'list']).describe('The label operation to perform'),
-            id: z.string().optional().describe('The label ID (required for patch, delete, get)'),
-            name: z.string().optional().describe('The display name of the label (required for create)'),
-            messageListVisibility: z.enum(['show', 'hide']).optional().describe('Visibility of messages with this label in the message list'),
-            labelListVisibility: z.enum(['labelShow', 'labelShowIfUnread', 'labelHide']).optional().describe('Visibility of the label in the label list'),
+            action: z.enum(['create', 'patch', 'delete', 'get', 'list']),
+            id: z.string().optional(),
+            name: z.string().optional(),
+            messageListVisibility: z.enum(['show', 'hide']).optional(),
+            labelListVisibility: z.enum(['labelShow', 'labelShowIfUnread', 'labelHide']).optional(),
             color: z.object({
-                textColor: z.string().describe('The text color as hex string'),
-                backgroundColor: z.string().describe('The background color as hex string'),
-            }).optional().describe('The color settings for the label'),
+                textColor: z.string(),
+                backgroundColor: z.string(),
+            }).optional(),
         }),
         execute: async (params) => {
             if (params.action === 'create' && !params.name) {

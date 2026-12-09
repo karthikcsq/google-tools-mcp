@@ -107,8 +107,7 @@ export function register(server) {
                 .describe("format='json' only: drop inherited styles and suggestions."),
             tabId: z
                 .string()
-                .optional()
-                .describe('Tab ID; default first tab.'),
+                .optional(),
             diffFromLastRead: z
                 .boolean()
                 .optional()

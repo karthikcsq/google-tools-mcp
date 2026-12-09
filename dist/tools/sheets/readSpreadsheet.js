@@ -12,8 +12,7 @@ export function register(server) {
         description: 'Read cell values from bounded A1 ranges; the readHandle authorizes later value writes inside them. Use getSpreadsheetInfo for tabs and sizes, readCellFormat for styles.',
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('Google Sheets spreadsheet ID (from its URL).'),
+                .string(),
             range: z.string().optional().describe('Bounded A1 range, e.g. Sheet1!A1:B10.'),
             ranges: z.array(z.string()).min(1).optional().describe('Several bounded ranges in one handle, for batchWrite.'),
             valueRenderOption: z

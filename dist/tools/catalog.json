@@ -326,7 +326,7 @@
             "type": "boolean"
           },
           "readHandle": {
-            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
+            "description": "From the read the description names.",
             "type": "string"
           }
         },
@@ -907,8 +907,7 @@
         "type": "object",
         "properties": {
           "documentId": {
-            "type": "string",
-            "description": "Google Docs document ID (from its URL)."
+            "type": "string"
           },
           "format": {
             "default": "markdown",
@@ -942,7 +941,6 @@
             "type": "boolean"
           },
           "tabId": {
-            "description": "Tab ID; default first tab.",
             "type": "string"
           },
           "diffFromLastRead": {
@@ -977,8 +975,7 @@
         "type": "object",
         "properties": {
           "documentId": {
-            "type": "string",
-            "description": "Google Docs document ID (from its URL)."
+            "type": "string"
           },
           "includeContent": {
             "default": false,
@@ -1004,8 +1001,7 @@
         "type": "object",
         "properties": {
           "documentId": {
-            "type": "string",
-            "description": "Google Docs document ID (from its URL)."
+            "type": "string"
           },
           "tabId": {
             "type": "string",
@@ -1016,7 +1012,7 @@
             "minLength": 1
           },
           "readHandle": {
-            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
+            "description": "From readDocument or the previous write. Required over HTTP.",
             "type": "string"
           }
         },
@@ -1040,8 +1036,7 @@
         "type": "object",
         "properties": {
           "documentId": {
-            "type": "string",
-            "description": "Google Docs document ID (from its URL)."
+            "type": "string"
           },
           "title": {
             "type": "string"
@@ -1059,7 +1054,7 @@
             "type": "string"
           },
           "readHandle": {
-            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
+            "description": "From readDocument or the previous write. Required over HTTP.",
             "type": "string"
           }
         },
@@ -1081,8 +1076,7 @@
         "type": "object",
         "properties": {
           "documentId": {
-            "type": "string",
-            "description": "Google Docs document ID (from its URL)."
+            "type": "string"
           },
           "text": {
             "description": "Text to append. Over ~2000 characters, pass filePath instead.",
@@ -1097,11 +1091,10 @@
             "type": "boolean"
           },
           "tabId": {
-            "description": "Tab ID; default first tab.",
             "type": "string"
           },
           "readHandle": {
-            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
+            "description": "From readDocument or the previous write. Required over HTTP.",
             "type": "string"
           }
         },
@@ -1123,8 +1116,7 @@
         "type": "object",
         "properties": {
           "documentId": {
-            "type": "string",
-            "description": "Google Docs document ID (from its URL)."
+            "type": "string"
           },
           "startIndex": {
             "type": "integer",
@@ -1137,11 +1129,10 @@
             "description": "Exclusive."
           },
           "tabId": {
-            "description": "Tab ID; default first tab.",
             "type": "string"
           },
           "readHandle": {
-            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
+            "description": "From readDocument or the previous write. Required over HTTP.",
             "type": "string"
           }
         },
@@ -1165,8 +1156,7 @@
         "type": "object",
         "properties": {
           "documentId": {
-            "type": "string",
-            "description": "Google Docs document ID (from its URL)."
+            "type": "string"
           },
           "target": {
             "anyOf": [
@@ -1242,7 +1232,6 @@
                 "type": "boolean"
               },
               "fontSize": {
-                "description": "Points.",
                 "type": "number",
                 "minimum": 1
               },
@@ -1282,22 +1271,18 @@
                 ]
               },
               "indentStart": {
-                "description": "Points.",
                 "type": "number",
                 "minimum": 0
               },
               "indentEnd": {
-                "description": "Points.",
                 "type": "number",
                 "minimum": 0
               },
               "spaceAbove": {
-                "description": "Points.",
                 "type": "number",
                 "minimum": 0
               },
               "spaceBelow": {
-                "description": "Points.",
                 "type": "number",
                 "minimum": 0
               },
@@ -1349,11 +1334,10 @@
             }
           },
           "tabId": {
-            "description": "Tab ID; default first tab.",
             "type": "string"
           },
           "readHandle": {
-            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
+            "description": "From readDocument or the previous write. Required over HTTP.",
             "type": "string"
           }
         },
@@ -1376,8 +1360,7 @@
         "type": "object",
         "properties": {
           "documentId": {
-            "type": "string",
-            "description": "Google Docs document ID (from its URL)."
+            "type": "string"
           },
           "operations": {
             "minItems": 1,
@@ -1460,7 +1443,6 @@
                       "type": "boolean"
                     },
                     "fontSize": {
-                      "description": "Points.",
                       "type": "number",
                       "minimum": 1
                     },
@@ -1496,22 +1478,18 @@
                       ]
                     },
                     "indentStart": {
-                      "description": "Points.",
                       "type": "number",
                       "minimum": 0
                     },
                     "indentEnd": {
-                      "description": "Points.",
                       "type": "number",
                       "minimum": 0
                     },
                     "spaceAbove": {
-                      "description": "Points.",
                       "type": "number",
                       "minimum": 0
                     },
                     "spaceBelow": {
-                      "description": "Points.",
                       "type": "number",
                       "minimum": 0
                     },
@@ -1559,7 +1537,7 @@
             "type": "string"
           },
           "readHandle": {
-            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
+            "description": "From readDocument or the previous write. Required over HTTP.",
             "type": "string"
           }
         },
@@ -1582,8 +1560,7 @@
         "type": "object",
         "properties": {
           "documentId": {
-            "type": "string",
-            "description": "Google Docs document ID (from its URL)."
+            "type": "string"
           },
           "findText": {
             "type": "string",
@@ -1600,7 +1577,7 @@
             "type": "string"
           },
           "readHandle": {
-            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
+            "description": "From readDocument or the previous write. Required over HTTP.",
             "type": "string"
           }
         },
@@ -1624,8 +1601,7 @@
         "type": "object",
         "properties": {
           "documentId": {
-            "type": "string",
-            "description": "Google Docs document ID (from its URL)."
+            "type": "string"
           },
           "target": {
             "anyOf": [
@@ -1723,7 +1699,6 @@
             "type": "boolean"
           },
           "tabId": {
-            "description": "Tab ID; default first tab.",
             "type": "string"
           },
           "expectedRevisionId": {
@@ -1731,7 +1706,7 @@
             "type": "string"
           },
           "readHandle": {
-            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
+            "description": "From readDocument or the previous write. Required over HTTP.",
             "type": "string"
           }
         },
@@ -1752,11 +1727,9 @@
         "type": "object",
         "properties": {
           "documentId": {
-            "type": "string",
-            "description": "Google Docs document ID (from its URL)."
+            "type": "string"
           },
           "tabId": {
-            "description": "Tab ID; default first tab.",
             "type": "string"
           },
           "maxResults": {
@@ -1782,8 +1755,7 @@
         "type": "object",
         "properties": {
           "documentId": {
-            "type": "string",
-            "description": "Google Docs document ID (from its URL)."
+            "type": "string"
           },
           "textToFind": {
             "type": "string",
@@ -1819,8 +1791,7 @@
         "type": "object",
         "properties": {
           "documentId": {
-            "type": "string",
-            "description": "Google Docs document ID (from its URL)."
+            "type": "string"
           },
           "rows": {
             "type": "integer",
@@ -1836,11 +1807,10 @@
             "description": "1-based index; find with readDocument format='index'."
           },
           "tabId": {
-            "description": "Tab ID from listTabs; default first tab.",
             "type": "string"
           },
           "readHandle": {
-            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
+            "description": "From readDocument or the previous write. Required over HTTP.",
             "type": "string"
           }
         },
@@ -1865,8 +1835,7 @@
         "type": "object",
         "properties": {
           "documentId": {
-            "type": "string",
-            "description": "Google Docs document ID (from its URL)."
+            "type": "string"
           },
           "data": {
             "minItems": 1,
@@ -1890,11 +1859,10 @@
             "type": "boolean"
           },
           "tabId": {
-            "description": "The ID of the specific tab to insert into. Use listDocumentTabs to get tab IDs. If not specified, inserts into the first tab.",
             "type": "string"
           },
           "readHandle": {
-            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
+            "description": "From readDocument or the previous write. Required over HTTP.",
             "type": "string"
           }
         },
@@ -1918,8 +1886,7 @@
         "type": "object",
         "properties": {
           "documentId": {
-            "type": "string",
-            "description": "Google Docs document ID (from its URL)."
+            "type": "string"
           },
           "index": {
             "type": "integer",
@@ -1927,11 +1894,10 @@
             "description": "1-based index; find with readDocument format='index'."
           },
           "tabId": {
-            "description": "Tab ID from listTabs; default first tab.",
             "type": "string"
           },
           "readHandle": {
-            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
+            "description": "From readDocument or the previous write. Required over HTTP.",
             "type": "string"
           }
         },
@@ -1954,8 +1920,7 @@
         "type": "object",
         "properties": {
           "documentId": {
-            "type": "string",
-            "description": "Google Docs document ID (from its URL)."
+            "type": "string"
           },
           "imageUrl": {
             "description": "Public http(s) image URL.",
@@ -1972,21 +1937,18 @@
             "description": "1-based index; find with readDocument format='index'."
           },
           "width": {
-            "description": "Points.",
             "type": "number",
             "minimum": 1
           },
           "height": {
-            "description": "Points.",
             "type": "number",
             "minimum": 1
           },
           "tabId": {
-            "description": "Tab ID from listTabs; default first tab.",
             "type": "string"
           },
           "readHandle": {
-            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
+            "description": "From readDocument or the previous write. Required over HTTP.",
             "type": "string"
           }
         },
@@ -2009,8 +1971,7 @@
         "type": "object",
         "properties": {
           "documentId": {
-            "type": "string",
-            "description": "Google Docs document ID (from its URL)."
+            "type": "string"
           },
           "target": {
             "anyOf": [
@@ -2081,22 +2042,18 @@
                 ]
               },
               "indentStart": {
-                "description": "Points.",
                 "type": "number",
                 "minimum": 0
               },
               "indentEnd": {
-                "description": "Points.",
                 "type": "number",
                 "minimum": 0
               },
               "spaceAbove": {
-                "description": "Points.",
                 "type": "number",
                 "minimum": 0
               },
               "spaceBelow": {
-                "description": "Points.",
                 "type": "number",
                 "minimum": 0
               },
@@ -2120,11 +2077,10 @@
             }
           },
           "tabId": {
-            "description": "Tab ID; default first tab.",
             "type": "string"
           },
           "readHandle": {
-            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
+            "description": "From readDocument or the previous write. Required over HTTP.",
             "type": "string"
           },
           "bulletNestingLevel": {
@@ -2172,8 +2128,7 @@
         "type": "object",
         "properties": {
           "documentId": {
-            "type": "string",
-            "description": "Google Docs document ID (from its URL)."
+            "type": "string"
           },
           "target": {
             "anyOf": [
@@ -2217,7 +2172,6 @@
             ]
           },
           "tabId": {
-            "description": "Tab ID; default first tab.",
             "type": "string"
           }
         },
@@ -2238,8 +2192,7 @@
         "type": "object",
         "properties": {
           "documentId": {
-            "type": "string",
-            "description": "Google Docs document ID (from its URL)."
+            "type": "string"
           },
           "maxResults": {
             "default": 100,
@@ -2287,8 +2240,7 @@
         "type": "object",
         "properties": {
           "documentId": {
-            "type": "string",
-            "description": "Google Docs document ID (from its URL)."
+            "type": "string"
           },
           "commentId": {
             "type": "string"
@@ -2313,8 +2265,7 @@
         "type": "object",
         "properties": {
           "documentId": {
-            "type": "string",
-            "description": "Google Docs document ID (from its URL)."
+            "type": "string"
           },
           "startIndex": {
             "type": "integer",
@@ -2352,8 +2303,7 @@
         "type": "object",
         "properties": {
           "documentId": {
-            "type": "string",
-            "description": "Google Docs document ID (from its URL)."
+            "type": "string"
           },
           "commentId": {
             "type": "string"
@@ -2383,8 +2333,7 @@
         "type": "object",
         "properties": {
           "documentId": {
-            "type": "string",
-            "description": "Google Docs document ID (from its URL)."
+            "type": "string"
           },
           "commentId": {
             "type": "string"
@@ -2412,8 +2361,7 @@
         "type": "object",
         "properties": {
           "documentId": {
-            "type": "string",
-            "description": "Google Docs document ID (from its URL)."
+            "type": "string"
           },
           "commentId": {
             "type": "string"
@@ -2438,8 +2386,7 @@
         "type": "object",
         "properties": {
           "documentId": {
-            "type": "string",
-            "description": "Google Docs document ID (from its URL)."
+            "type": "string"
           },
           "commentId": {
             "type": "string"
@@ -2469,8 +2416,7 @@
         "type": "object",
         "properties": {
           "documentId": {
-            "type": "string",
-            "description": "Google Docs document ID (from its URL)."
+            "type": "string"
           },
           "markdown": {
             "description": "Over ~2000 characters, use filePath.",
@@ -2486,7 +2432,6 @@
             "type": "boolean"
           },
           "tabId": {
-            "description": "Tab ID; default first tab.",
             "type": "string"
           },
           "firstHeadingAsTitle": {
@@ -2522,7 +2467,7 @@
             "type": "string"
           },
           "readHandle": {
-            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
+            "description": "From readDocument or the previous write. Required over HTTP.",
             "type": "string"
           }
         },
@@ -2544,8 +2489,7 @@
         "type": "object",
         "properties": {
           "documentId": {
-            "type": "string",
-            "description": "Google Docs document ID (from its URL)."
+            "type": "string"
           },
           "markdown": {
             "description": "Over ~2000 characters, use filePath.",
@@ -2560,7 +2504,6 @@
             "type": "boolean"
           },
           "tabId": {
-            "description": "Tab ID; default first tab.",
             "type": "string"
           },
           "firstHeadingAsTitle": {
@@ -2578,7 +2521,7 @@
             ]
           },
           "readHandle": {
-            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
+            "description": "From readDocument or the previous write. Required over HTTP.",
             "type": "string"
           }
         },
@@ -2600,8 +2543,7 @@
         "type": "object",
         "properties": {
           "spreadsheetId": {
-            "type": "string",
-            "description": "Google Sheets spreadsheet ID (from its URL)."
+            "type": "string"
           },
           "range": {
             "description": "Bounded A1 range, e.g. Sheet1!A1:B10.",
@@ -2643,8 +2585,7 @@
         "type": "object",
         "properties": {
           "spreadsheetId": {
-            "type": "string",
-            "description": "Google Sheets spreadsheet ID (from its URL)."
+            "type": "string"
           },
           "range": {
             "type": "string"
@@ -2667,7 +2608,7 @@
             ]
           },
           "readHandle": {
-            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
+            "description": "From the read the description names.",
             "type": "string"
           }
         },
@@ -2691,8 +2632,7 @@
         "type": "object",
         "properties": {
           "spreadsheetId": {
-            "type": "string",
-            "description": "Google Sheets spreadsheet ID (from its URL)."
+            "type": "string"
           },
           "data": {
             "minItems": 1,
@@ -2728,7 +2668,7 @@
             ]
           },
           "readHandle": {
-            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
+            "description": "From the read the description names.",
             "type": "string"
           }
         },
@@ -2751,8 +2691,7 @@
         "type": "object",
         "properties": {
           "spreadsheetId": {
-            "type": "string",
-            "description": "Google Sheets spreadsheet ID (from its URL)."
+            "type": "string"
           },
           "range": {
             "type": "string",
@@ -2796,14 +2735,13 @@
         "type": "object",
         "properties": {
           "spreadsheetId": {
-            "type": "string",
-            "description": "Google Sheets spreadsheet ID (from its URL)."
+            "type": "string"
           },
           "range": {
             "type": "string"
           },
           "readHandle": {
-            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
+            "description": "From the read the description names.",
             "type": "string"
           }
         },
@@ -2824,8 +2762,7 @@
         "type": "object",
         "properties": {
           "spreadsheetId": {
-            "type": "string",
-            "description": "Google Sheets spreadsheet ID (from its URL)."
+            "type": "string"
           }
         },
         "required": [
@@ -2846,8 +2783,7 @@
         "type": "object",
         "properties": {
           "spreadsheetId": {
-            "type": "string",
-            "description": "Google Sheets spreadsheet ID (from its URL)."
+            "type": "string"
           },
           "sheetTitle": {
             "type": "string",
@@ -2907,15 +2843,14 @@
         "type": "object",
         "properties": {
           "spreadsheetId": {
-            "type": "string",
-            "description": "Google Sheets spreadsheet ID (from its URL)."
+            "type": "string"
           },
           "sheetId": {
             "type": "integer",
             "description": "Numeric sheet ID from getSpreadsheetInfo."
           },
           "readHandle": {
-            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
+            "description": "From the read the description names.",
             "type": "string"
           },
           "valueReadHandle": {
@@ -2942,12 +2877,11 @@
         "type": "object",
         "properties": {
           "readHandle": {
-            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
+            "description": "From the read the description names.",
             "type": "string"
           },
           "spreadsheetId": {
-            "type": "string",
-            "description": "Google Sheets spreadsheet ID (from its URL)."
+            "type": "string"
           },
           "sheetId": {
             "type": "integer",
@@ -2978,8 +2912,7 @@
         "type": "object",
         "properties": {
           "spreadsheetId": {
-            "type": "string",
-            "description": "Google Sheets spreadsheet ID (from its URL)."
+            "type": "string"
           },
           "sheetId": {
             "type": "integer",
@@ -3010,8 +2943,7 @@
         "type": "object",
         "properties": {
           "spreadsheetId": {
-            "type": "string",
-            "description": "Google Sheets spreadsheet ID (from its URL)."
+            "type": "string"
           },
           "range": {
             "type": "string",
@@ -3069,7 +3001,7 @@
             ]
           },
           "readHandle": {
-            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
+            "description": "From the read the description names.",
             "type": "string"
           }
         },
@@ -3090,8 +3022,7 @@
         "type": "object",
         "properties": {
           "spreadsheetId": {
-            "type": "string",
-            "description": "Google Sheets spreadsheet ID (from its URL)."
+            "type": "string"
           },
           "range": {
             "type": "string"
@@ -3116,8 +3047,7 @@
         "type": "object",
         "properties": {
           "spreadsheetId": {
-            "type": "string",
-            "description": "Google Sheets spreadsheet ID (from its URL)."
+            "type": "string"
           },
           "sourceSheetName": {
             "type": "string",
@@ -3136,7 +3066,7 @@
             "description": "A1 range without the sheet name."
           },
           "readHandle": {
-            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
+            "description": "From the read the description names.",
             "type": "string"
           }
         },
@@ -3162,15 +3092,13 @@
         "type": "object",
         "properties": {
           "readHandle": {
-            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
+            "description": "From the read the description names.",
             "type": "string"
           },
           "spreadsheetId": {
-            "type": "string",
-            "description": "Google Sheets spreadsheet ID (from its URL)."
+            "type": "string"
           },
           "sheetName": {
-            "description": "Default first sheet.",
             "type": "string"
           },
           "frozenRows": {
@@ -3200,15 +3128,13 @@
         "type": "object",
         "properties": {
           "readHandle": {
-            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
+            "description": "From the read the description names.",
             "type": "string"
           },
           "spreadsheetId": {
-            "type": "string",
-            "description": "Google Sheets spreadsheet ID (from its URL)."
+            "type": "string"
           },
           "sheetName": {
-            "description": "Default first sheet.",
             "type": "string"
           },
           "columnWidths": {
@@ -3252,15 +3178,13 @@
         "type": "object",
         "properties": {
           "readHandle": {
-            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
+            "description": "From the read the description names.",
             "type": "string"
           },
           "spreadsheetId": {
-            "type": "string",
-            "description": "Google Sheets spreadsheet ID (from its URL)."
+            "type": "string"
           },
           "sheetName": {
-            "description": "Default first sheet.",
             "type": "string"
           },
           "columns": {
@@ -3286,8 +3210,7 @@
         "type": "object",
         "properties": {
           "spreadsheetId": {
-            "type": "string",
-            "description": "Google Sheets spreadsheet ID (from its URL)."
+            "type": "string"
           },
           "range": {
             "type": "string"
@@ -3308,7 +3231,7 @@
             "type": "string"
           },
           "readHandle": {
-            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
+            "description": "From the read the description names.",
             "type": "string"
           }
         },
@@ -3331,11 +3254,9 @@
         "type": "object",
         "properties": {
           "spreadsheetId": {
-            "type": "string",
-            "description": "Google Sheets spreadsheet ID (from its URL)."
+            "type": "string"
           },
           "sheetName": {
-            "description": "Default first sheet.",
             "type": "string"
           },
           "ranges": {
@@ -3414,15 +3335,13 @@
         "type": "object",
         "properties": {
           "readHandle": {
-            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
+            "description": "From the read the description names.",
             "type": "string"
           },
           "spreadsheetId": {
-            "type": "string",
-            "description": "Google Sheets spreadsheet ID (from its URL)."
+            "type": "string"
           },
           "sheetName": {
-            "description": "Default first sheet.",
             "type": "string"
           },
           "groups": {
@@ -3466,15 +3385,13 @@
         "type": "object",
         "properties": {
           "readHandle": {
-            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
+            "description": "From the read the description names.",
             "type": "string"
           },
           "spreadsheetId": {
-            "type": "string",
-            "description": "Google Sheets spreadsheet ID (from its URL)."
+            "type": "string"
           },
           "sheetName": {
-            "description": "Default first sheet.",
             "type": "string"
           },
           "totalRows": {
@@ -3501,12 +3418,11 @@
         "type": "object",
         "properties": {
           "readHandle": {
-            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
+            "description": "From the read the description names.",
             "type": "string"
           },
           "spreadsheetId": {
-            "type": "string",
-            "description": "Google Sheets spreadsheet ID (from its URL)."
+            "type": "string"
           },
           "name": {
             "type": "string",
@@ -3578,8 +3494,7 @@
         "type": "object",
         "properties": {
           "spreadsheetId": {
-            "type": "string",
-            "description": "Google Sheets spreadsheet ID (from its URL)."
+            "type": "string"
           },
           "sheetName": {
             "type": "string"
@@ -3601,8 +3516,7 @@
         "type": "object",
         "properties": {
           "spreadsheetId": {
-            "type": "string",
-            "description": "Google Sheets spreadsheet ID (from its URL)."
+            "type": "string"
           },
           "tableIdentifier": {
             "type": "string",
@@ -3628,8 +3542,7 @@
         "type": "object",
         "properties": {
           "spreadsheetId": {
-            "type": "string",
-            "description": "Google Sheets spreadsheet ID (from its URL)."
+            "type": "string"
           },
           "tableIdentifier": {
             "type": "string",
@@ -3640,7 +3553,7 @@
             "type": "boolean"
           },
           "readHandle": {
-            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
+            "description": "From the read the description names.",
             "type": "string"
           }
         },
@@ -3663,12 +3576,11 @@
         "type": "object",
         "properties": {
           "readHandle": {
-            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
+            "description": "From the read the description names.",
             "type": "string"
           },
           "spreadsheetId": {
-            "type": "string",
-            "description": "Google Sheets spreadsheet ID (from its URL)."
+            "type": "string"
           },
           "tableIdentifier": {
             "type": "string",
@@ -3699,8 +3611,7 @@
         "type": "object",
         "properties": {
           "spreadsheetId": {
-            "type": "string",
-            "description": "Google Sheets spreadsheet ID (from its URL)."
+            "type": "string"
           },
           "tableIdentifier": {
             "type": "string",
@@ -3745,11 +3656,9 @@
         "type": "object",
         "properties": {
           "spreadsheetId": {
-            "type": "string",
-            "description": "Google Sheets spreadsheet ID (from its URL)."
+            "type": "string"
           },
           "sheetName": {
-            "description": "Default first sheet.",
             "type": "string"
           },
           "chartType": {
@@ -3849,14 +3758,13 @@
         "type": "object",
         "properties": {
           "spreadsheetId": {
-            "type": "string",
-            "description": "Google Sheets spreadsheet ID (from its URL)."
+            "type": "string"
           },
           "chartId": {
             "type": "integer"
           },
           "readHandle": {
-            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
+            "description": "From the read the description names.",
             "type": "string"
           }
         },
@@ -3879,11 +3787,9 @@
         "type": "object",
         "properties": {
           "spreadsheetId": {
-            "type": "string",
-            "description": "Google Sheets spreadsheet ID (from its URL)."
+            "type": "string"
           },
           "sheetName": {
-            "description": "Default first sheet.",
             "type": "string"
           },
           "columns": {
@@ -3910,7 +3816,7 @@
             }
           },
           "readHandle": {
-            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
+            "description": "From the read the description names.",
             "type": "string"
           },
           "valueReadHandle": {
@@ -3928,7 +3834,7 @@
   "email": [
     {
       "name": "sendMessage",
-      "description": "Send an email message to specified recipients. Use sendDraft to deliver a saved draft or replyMessage to answer an existing message. Set quoteThread to append the prior message when composing a threaded reply (default false).",
+      "description": "Send a new email. Use sendDraft for a saved draft, replyMessage to answer a message.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -3939,63 +3845,56 @@
         "type": "object",
         "properties": {
           "raw": {
-            "description": "The entire email message in base64url encoded RFC 2822 format, ignores to, cc, bcc, subject, body if provided",
+            "description": "Complete base64url RFC 2822 message; other content fields are ignored.",
             "type": "string"
           },
           "threadId": {
-            "description": "The thread ID to associate this message with",
             "type": "string"
           },
           "quoteThread": {
-            "description": "Append a quote when composing with threadId. Defaults to false. Ignored with raw.",
+            "description": "Quote the prior message when threadId is set.",
             "type": "boolean"
           },
           "to": {
-            "description": "List of recipient email addresses. Each entry must be either 'addr@example.com' or 'Display Name <addr@example.com>'; non-ASCII display names are RFC 2047 encoded automatically. Other RFC 5322 forms (groups, comments, a quoted display name containing a '<') are sent through unencoded.",
+            "description": "'addr@example.com' or 'Name <addr@example.com>'.",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
           "cc": {
-            "description": "List of CC recipient email addresses",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
           "bcc": {
-            "description": "List of BCC recipient email addresses",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
           "subject": {
-            "description": "The subject of the email",
             "type": "string"
           },
           "body": {
-            "description": "The body of the email. Supports plain text or HTML (auto-detected). Use HTML tags like <p>, <br>, <b> for formatted emails.",
+            "description": "Plain text or HTML (auto-detected).",
             "type": "string"
           },
           "attachments": {
-            "description": "File attachments to include",
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
                 "filename": {
-                  "type": "string",
-                  "description": "Attachment file name"
+                  "type": "string"
                 },
                 "mimeType": {
                   "type": "string",
-                  "description": "MIME type of the attachment. Must be an RFC 2045 media type of the form 'type/subtype' (e.g. 'application/pdf'); anything else is rejected."
+                  "description": "type/subtype, e.g. application/pdf."
                 },
                 "base64Data": {
-                  "type": "string",
-                  "description": "Base64 encoded attachment data"
+                  "type": "string"
                 }
               },
               "required": [
@@ -4006,7 +3905,6 @@
             }
           },
           "includeBodyHtml": {
-            "description": "Whether to include the parsed HTML in the return for each body",
             "type": "boolean"
           }
         }
@@ -4014,7 +3912,7 @@
     },
     {
       "name": "replyMessage",
-      "description": "Reply to a message. Use forwardMessage to share the original with new recipients. Automatically handles To/Cc recipients, subject prefix, threading headers, and quoted content. Use replyAll to include all original recipients.",
+      "description": "Reply to a message, handling recipients, subject, threading and quoting. replyAll includes all original recipients. Use forwardMessage for new recipients.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -4025,55 +3923,48 @@
         "type": "object",
         "properties": {
           "messageId": {
-            "type": "string",
-            "description": "The ID of the message to reply to"
+            "type": "string"
           },
           "body": {
             "type": "string",
-            "description": "The reply body text. Supports plain text or HTML (auto-detected). Use HTML tags like <p>, <br>, <b> for formatted replies."
+            "description": "Plain text or HTML (auto-detected)."
           },
           "replyAll": {
-            "description": "If true, reply to all original recipients (To + Cc minus yourself). Default: false",
             "type": "boolean"
           },
           "to": {
-            "description": "Override recipient list (if omitted, replies to sender or Reply-To). Each entry must be either 'addr@example.com' or 'Display Name <addr@example.com>'; non-ASCII display names are RFC 2047 encoded automatically. Other RFC 5322 forms (groups, comments, a quoted display name containing a '<') are sent through unencoded.",
+            "description": "Default the sender or Reply-To. 'addr@example.com' or 'Name <addr@example.com>'.",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
           "cc": {
-            "description": "Override CC list (if omitted and replyAll, uses original To + Cc minus yourself)",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
           "bcc": {
-            "description": "Optional BCC recipients",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
           "attachments": {
-            "description": "Optional attachments to include in the reply",
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
                 "filename": {
-                  "type": "string",
-                  "description": "Attachment file name"
+                  "type": "string"
                 },
                 "mimeType": {
                   "type": "string",
-                  "description": "MIME type of the attachment. Must be an RFC 2045 media type of the form 'type/subtype' (e.g. 'application/pdf'); anything else is rejected."
+                  "description": "type/subtype, e.g. application/pdf."
                 },
                 "base64Data": {
-                  "type": "string",
-                  "description": "Base64 encoded attachment data"
+                  "type": "string"
                 }
               },
               "required": [
@@ -4084,7 +3975,6 @@
             }
           },
           "includeBodyHtml": {
-            "description": "Whether to include the parsed HTML in the return",
             "type": "boolean"
           }
         },
@@ -4096,7 +3986,7 @@
     },
     {
       "name": "forwardMessage",
-      "description": "Forward a message to new recipients. Use replyMessage to respond in the original conversation. Includes the original message body as quoted content and re-attaches any original attachments.",
+      "description": "Forward a message with its body quoted and attachments re-attached. Use replyMessage to answer in the conversation.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -4107,40 +3997,35 @@
         "type": "object",
         "properties": {
           "messageId": {
-            "type": "string",
-            "description": "The ID of the message to forward"
+            "type": "string"
           },
           "to": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Recipient email addresses to forward to. Each entry must be either 'addr@example.com' or 'Display Name <addr@example.com>'; non-ASCII display names are RFC 2047 encoded automatically. Other RFC 5322 forms (groups, comments, a quoted display name containing a '<') are sent through unencoded."
+            "description": "'addr@example.com' or 'Name <addr@example.com>'."
           },
           "cc": {
-            "description": "CC recipient email addresses",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
           "bcc": {
-            "description": "BCC recipient email addresses",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
           "body": {
-            "description": "Optional commentary to prepend above the forwarded content. Supports plain text or HTML (auto-detected).",
+            "description": "Text above the forwarded message.",
             "type": "string"
           },
           "includeAttachments": {
-            "description": "Whether to include original attachments. Default: true",
             "type": "boolean"
           },
           "includeBodyHtml": {
-            "description": "Whether to include the parsed HTML in the return",
             "type": "boolean"
           }
         },
@@ -4152,7 +4037,7 @@
     },
     {
       "name": "getMessage",
-      "description": "Fetch one Gmail message by ID. Use getThread for its conversation or batchGetMessages for several IDs. Clean mode removes quoted reply history by default. Full mode returns the raw MIME tree with decoded text bodies limited by maxBodyChars.",
+      "description": "Fetch one Gmail message. Use getThread for its conversation, batchGetMessages for several IDs.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -4161,12 +4046,11 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "string",
-            "description": "The ID of the message to retrieve"
+            "type": "string"
           },
           "format": {
             "default": "clean",
-            "description": "Response format: clean (default), metadata (headers only), or full (raw MIME tree)",
+            "description": "clean strips quoted history; metadata is headers only; full is the MIME tree.",
             "type": "string",
             "enum": [
               "full",
@@ -4176,16 +4060,15 @@
           },
           "maxBodyChars": {
             "default": 3000,
-            "description": "Max decoded chars per text body — the message body in clean mode, each MIME text part in full mode; not a whole-response cap. Truncated text carries bodyTruncated + totalChars; oversized undecoded parts (e.g. HTML) are omitted with a totalChars note. 0 = unlimited.",
+            "description": "Per text body, not per response; 0 = unlimited.",
             "type": "number"
           },
           "includeQuoted": {
             "default": false,
-            "description": "In clean mode: include quoted reply history. Default false.",
             "type": "boolean"
           },
           "includeBodyHtml": {
-            "description": "In full mode only: whether to include parsed HTML body parts",
+            "description": "full format only.",
             "type": "boolean"
           }
         },
@@ -4196,7 +4079,7 @@
     },
     {
       "name": "listMessages",
-      "description": "Search or page through individual Gmail messages. Use listThreads for conversations or batchGetMessages for known IDs. Clean mode removes quoted reply history by default. Full mode limits decoded text bodies with maxBodyChars. Omit format to get bare IDs only. resultSizeEstimate is approximate. countOnly ignores maxResults and format. It enumerates unique matching IDs from pageToken (or the beginning), up to 20 pages or 10 seconds, returning total on completion or lowerBound on interruption. Resumed scans return counted and resumed: true. complete indicates whether the last page was reached. For incomplete scans, continue with nextPageToken. If absent, zero IDs were counted and you can retry from the beginning.",
+      "description": "Search Gmail messages (Gmail search syntax in q). Use listThreads for conversations, batchGetMessages for known IDs. Without format returns IDs only. countOnly counts matches (up to 20 pages or 10 s; resume with nextPageToken when complete is false).",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -4205,34 +4088,29 @@
         "type": "object",
         "properties": {
           "countOnly": {
-            "description": "Count matching IDs without retrieving message details.",
             "type": "boolean"
           },
           "maxResults": {
-            "description": "Maximum number of messages to return (1-500)",
             "type": "number"
           },
           "pageToken": {
-            "description": "Page token to retrieve a specific page of results",
             "type": "string"
           },
           "q": {
-            "description": "Only return messages matching the specified query (same format as Gmail search box)",
             "type": "string"
           },
           "labelIds": {
-            "description": "Only return messages with labels that match all specified label IDs",
+            "description": "Must have all of these.",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
           "includeSpamTrash": {
-            "description": "Include messages from SPAM and TRASH",
             "type": "boolean"
           },
           "format": {
-            "description": "When set, auto-fetches full message details. metadata=headers only (default when set), clean=with body, full=raw MIME tree.",
+            "description": "Also fetch each message: metadata, clean (with body) or full.",
             "type": "string",
             "enum": [
               "full",
@@ -4242,16 +4120,15 @@
           },
           "maxBodyChars": {
             "default": 3000,
-            "description": "Max decoded chars per text body — per message in clean mode, per MIME text part in full mode; not a whole-response cap. Oversized undecoded parts (e.g. HTML) are omitted with a totalChars note. 0 = unlimited.",
+            "description": "Per text body, not per response; 0 = unlimited.",
             "type": "number"
           },
           "includeQuoted": {
             "default": false,
-            "description": "In clean mode: include quoted reply history. Default false.",
             "type": "boolean"
           },
           "includeBodyHtml": {
-            "description": "In full mode only: whether to include parsed HTML body parts",
+            "description": "full format only.",
             "type": "boolean"
           }
         }
@@ -4259,7 +4136,7 @@
     },
     {
       "name": "modifyMessage",
-      "description": "Change labels on selected Gmail messages. Use modifyThread to label a conversation. Pass a single id or an array of ids.",
+      "description": "Add or remove labels on messages. Use modifyThread for a conversation.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -4280,18 +4157,15 @@
                   "type": "string"
                 }
               }
-            ],
-            "description": "Message ID or array of message IDs to modify"
+            ]
           },
           "addLabelIds": {
-            "description": "Label IDs to add",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
           "removeLabelIds": {
-            "description": "Label IDs to remove",
             "type": "array",
             "items": {
               "type": "string"
@@ -4305,7 +4179,7 @@
     },
     {
       "name": "deleteMessage",
-      "description": "Permanently delete selected Gmail messages. Use trashMessage for recoverable removal. Pass a single id or an array of ids.",
+      "description": "Permanently delete messages (irreversible). Use trashMessage to make it recoverable.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -4326,8 +4200,7 @@
                   "type": "string"
                 }
               }
-            ],
-            "description": "Message ID or array of message IDs to delete"
+            ]
           }
         },
         "required": [
@@ -4337,7 +4210,7 @@
     },
     {
       "name": "trashMessage",
-      "description": "Trash or restore selected Gmail messages. Use trashThread for entire conversations. Pass a single id or an array of ids.",
+      "description": "Trash or untrash messages. Use trashThread for conversations.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -4358,16 +4231,14 @@
                   "type": "string"
                 }
               }
-            ],
-            "description": "Message ID or array of message IDs"
+            ]
           },
           "action": {
             "type": "string",
             "enum": [
               "trash",
               "untrash"
-            ],
-            "description": "'trash' to move to trash, 'untrash' to restore"
+            ]
           }
         },
         "required": [
@@ -4378,7 +4249,7 @@
     },
     {
       "name": "batchGetMessages",
-      "description": "Fetch multiple Gmail messages by known message IDs. Use listMessages to discover IDs or batchGetThreads for conversations. Clean mode removes quoted reply history; full mode limits decoded text bodies with maxBodyChars.",
+      "description": "Fetch several Gmail messages by ID. Use listMessages to find IDs, batchGetThreads for conversations.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -4390,12 +4261,11 @@
             "type": "array",
             "items": {
               "type": "string"
-            },
-            "description": "The IDs of the messages to retrieve"
+            }
           },
           "format": {
             "default": "clean",
-            "description": "Response format: clean (default), metadata (headers only), or full (raw MIME tree)",
+            "description": "clean strips quoted history; metadata is headers only; full is the MIME tree.",
             "type": "string",
             "enum": [
               "full",
@@ -4405,16 +4275,15 @@
           },
           "maxBodyChars": {
             "default": 3000,
-            "description": "Max decoded chars per text body — per message in clean mode, per MIME text part in full mode; not a whole-response cap. Oversized undecoded parts (e.g. HTML) are omitted with a totalChars note. 0 = unlimited.",
+            "description": "Per text body, not per response; 0 = unlimited.",
             "type": "number"
           },
           "includeQuoted": {
             "default": false,
-            "description": "In clean mode: include quoted reply history. Default false.",
             "type": "boolean"
           },
           "includeBodyHtml": {
-            "description": "In full mode only: whether to include parsed HTML body parts",
+            "description": "full format only.",
             "type": "boolean"
           }
         },
@@ -4425,7 +4294,7 @@
     },
     {
       "name": "getAttachment",
-      "description": "Get a message attachment",
+      "description": "Get a message attachment.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -4434,12 +4303,10 @@
         "type": "object",
         "properties": {
           "messageId": {
-            "type": "string",
-            "description": "ID of the message containing the attachment"
+            "type": "string"
           },
           "id": {
-            "type": "string",
-            "description": "The ID of the attachment"
+            "type": "string"
           }
         },
         "required": [
@@ -4450,7 +4317,7 @@
     },
     {
       "name": "createDraft",
-      "description": "Create a draft email in Gmail. Set quoteThread to append the prior message when composing a threaded reply (default false).",
+      "description": "Create a Gmail draft.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -4461,63 +4328,56 @@
         "type": "object",
         "properties": {
           "raw": {
-            "description": "The entire email message in base64url encoded RFC 2822 format, ignores params.to, cc, bcc, subject, body, includeBodyHtml if provided",
+            "description": "Complete base64url RFC 2822 message; other content fields are ignored.",
             "type": "string"
           },
           "threadId": {
-            "description": "The thread ID to associate this draft with",
             "type": "string"
           },
           "quoteThread": {
-            "description": "Append a quote when composing with threadId. Defaults to false. Ignored with raw.",
+            "description": "Quote the prior message when threadId is set.",
             "type": "boolean"
           },
           "to": {
-            "description": "List of recipient email addresses. Each entry must be either 'addr@example.com' or 'Display Name <addr@example.com>'; non-ASCII display names are RFC 2047 encoded automatically. Other RFC 5322 forms (groups, comments, a quoted display name containing a '<') are sent through unencoded.",
+            "description": "'addr@example.com' or 'Name <addr@example.com>'.",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
           "cc": {
-            "description": "List of CC recipient email addresses",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
           "bcc": {
-            "description": "List of BCC recipient email addresses",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
           "subject": {
-            "description": "The subject of the email",
             "type": "string"
           },
           "body": {
-            "description": "The body of the email. Supports plain text or HTML (auto-detected). Use HTML tags like <p>, <br>, <b> for formatted emails.",
+            "description": "Plain text or HTML (auto-detected).",
             "type": "string"
           },
           "attachments": {
-            "description": "File attachments to include",
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
                 "filename": {
-                  "type": "string",
-                  "description": "Attachment file name"
+                  "type": "string"
                 },
                 "mimeType": {
                   "type": "string",
-                  "description": "MIME type of the attachment. Must be an RFC 2045 media type of the form 'type/subtype' (e.g. 'application/pdf'); anything else is rejected."
+                  "description": "type/subtype, e.g. application/pdf."
                 },
                 "base64Data": {
-                  "type": "string",
-                  "description": "Base64 encoded attachment data"
+                  "type": "string"
                 }
               },
               "required": [
@@ -4528,7 +4388,6 @@
             }
           },
           "includeBodyHtml": {
-            "description": "Whether to include the parsed HTML in the return for each body",
             "type": "boolean"
           }
         }
@@ -4536,7 +4395,7 @@
     },
     {
       "name": "updateDraft",
-      "description": "Update an existing draft's content. Replaces the draft message with new content. Set quoteThread to append the prior message (default false).",
+      "description": "Replace a draft's content.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -4547,67 +4406,59 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "string",
-            "description": "The ID of the draft to update"
+            "type": "string"
           },
           "raw": {
-            "description": "The entire email message in base64url encoded RFC 2822 format, ignores other params if provided",
+            "description": "Complete base64url RFC 2822 message; other content fields are ignored.",
             "type": "string"
           },
           "threadId": {
-            "description": "The thread ID to associate this draft with",
             "type": "string"
           },
           "quoteThread": {
-            "description": "Append a quote when composing with threadId. Defaults to false. Ignored with raw.",
+            "description": "Quote the prior message when threadId is set.",
             "type": "boolean"
           },
           "to": {
-            "description": "List of recipient email addresses. Each entry must be either 'addr@example.com' or 'Display Name <addr@example.com>'; non-ASCII display names are RFC 2047 encoded automatically. Other RFC 5322 forms (groups, comments, a quoted display name containing a '<') are sent through unencoded.",
+            "description": "'addr@example.com' or 'Name <addr@example.com>'.",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
           "cc": {
-            "description": "List of CC recipient email addresses",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
           "bcc": {
-            "description": "List of BCC recipient email addresses",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
           "subject": {
-            "description": "The subject of the email",
             "type": "string"
           },
           "body": {
-            "description": "The body of the email. Supports plain text or HTML (auto-detected). Use HTML tags like <p>, <br>, <b> for formatted emails.",
+            "description": "Plain text or HTML (auto-detected).",
             "type": "string"
           },
           "attachments": {
-            "description": "File attachments to include",
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
                 "filename": {
-                  "type": "string",
-                  "description": "Attachment file name"
+                  "type": "string"
                 },
                 "mimeType": {
                   "type": "string",
-                  "description": "MIME type of the attachment. Must be an RFC 2045 media type of the form 'type/subtype' (e.g. 'application/pdf'); anything else is rejected."
+                  "description": "type/subtype, e.g. application/pdf."
                 },
                 "base64Data": {
-                  "type": "string",
-                  "description": "Base64 encoded attachment data"
+                  "type": "string"
                 }
               },
               "required": [
@@ -4618,7 +4469,6 @@
             }
           },
           "includeBodyHtml": {
-            "description": "Whether to include the parsed HTML in the return for each body",
             "type": "boolean"
           }
         },
@@ -4629,7 +4479,7 @@
     },
     {
       "name": "deleteDraft",
-      "description": "Delete a draft",
+      "description": "Delete a draft.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -4640,8 +4490,7 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "string",
-            "description": "The ID of the draft to delete"
+            "type": "string"
           }
         },
         "required": [
@@ -4651,7 +4500,7 @@
     },
     {
       "name": "getDraft",
-      "description": "Get a specific draft by ID",
+      "description": "Get a draft.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -4660,11 +4509,9 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "string",
-            "description": "The ID of the draft to retrieve"
+            "type": "string"
           },
           "includeBodyHtml": {
-            "description": "Whether to include the parsed HTML in the return for each body",
             "type": "boolean"
           }
         },
@@ -4675,7 +4522,7 @@
     },
     {
       "name": "listDrafts",
-      "description": "List drafts in the user's mailbox",
+      "description": "List drafts.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -4684,19 +4531,15 @@
         "type": "object",
         "properties": {
           "maxResults": {
-            "description": "Maximum number of drafts to return (1-500)",
             "type": "number"
           },
           "q": {
-            "description": "Only return drafts matching the specified query",
             "type": "string"
           },
           "includeSpamTrash": {
-            "description": "Include drafts from SPAM and TRASH",
             "type": "boolean"
           },
           "includeBodyHtml": {
-            "description": "Whether to include the parsed HTML in the return for each body",
             "type": "boolean"
           }
         }
@@ -4704,7 +4547,7 @@
     },
     {
       "name": "sendDraft",
-      "description": "Send an existing draft. Use sendMessage to compose and deliver a new message.",
+      "description": "Send a saved draft. Use sendMessage to compose a new message.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -4715,8 +4558,7 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "string",
-            "description": "The ID of the draft to send"
+            "type": "string"
           }
         },
         "required": [
@@ -4728,7 +4570,7 @@
   "email_threads": [
     {
       "name": "getThread",
-      "description": "Fetch one Gmail conversation by thread ID. Use getMessage for one message or batchGetThreads for several conversations. Clean mode removes quoted reply history when it can be safely identified; an ambiguous Outlook-style quote (no \">\" prefixes to mark where it ends) is left in the body rather than guessed at, and flagged via quotedHistoryAmbiguous/quotedHistoryNote. Full mode returns raw MIME trees with decoded text bodies limited by maxBodyChars. Use maxMessages (latest N) or messageIds to fetch only the messages you need. Note: maxBodyChars caps each message body independently, not the total response size. maxResponseChars bounds the aggregate response and truncates (keeping the latest messages) with a truncationNote when the thread is too large.",
+      "description": "Fetch one Gmail conversation. Use getMessage for one message, batchGetThreads for several conversations. Ambiguous quoted history is kept and flagged (quotedHistoryAmbiguous). Narrow with maxMessages or messageIds; maxResponseChars (default 100000) drops the oldest messages when exceeded.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -4737,12 +4579,11 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "string",
-            "description": "The ID of the thread to retrieve"
+            "type": "string"
           },
           "format": {
             "default": "clean",
-            "description": "Response format for each message: clean (default), metadata (headers only), or full (raw MIME tree)",
+            "description": "clean strips quoted history; metadata is headers only; full is the MIME tree.",
             "type": "string",
             "enum": [
               "full",
@@ -4752,32 +4593,32 @@
           },
           "maxBodyChars": {
             "default": 3000,
-            "description": "Max decoded chars per text body — per message in clean mode, per MIME text part in full mode; not a whole-response cap. Oversized undecoded parts (e.g. HTML) are omitted with a totalChars note. 0 = unlimited.",
+            "description": "Per text body, not per response; 0 = unlimited.",
             "type": "number"
           },
           "includeQuoted": {
             "default": false,
-            "description": "In clean mode: skip quote detection entirely and always return the full body, including any quoted reply history. Default false. Use this if quotedHistoryAmbiguous keeps showing up and you'd rather have the full text every time than a per-message flag.",
+            "description": "Clean format: keep quoted history instead of detecting it.",
             "type": "boolean"
           },
           "includeBodyHtml": {
-            "description": "In full mode only: whether to include parsed HTML body parts",
+            "description": "full format only.",
             "type": "boolean"
           },
           "messageIds": {
-            "description": "Only include messages with these IDs in the thread response. An empty array is treated as no filter.",
+            "description": "Only these message IDs; [] = all.",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
           "maxMessages": {
-            "description": "Only include the latest N messages of the thread (applied after messageIds). Omit for all. 0 or a negative value means unlimited. Fractional values are floored. Use 1-2 for the usual 'just the latest reply' case.",
+            "description": "Latest N after messageIds; omit or 0 for all.",
             "type": "number"
           },
           "maxResponseChars": {
             "default": 100000,
-            "description": "Whole-response character budget across all messages combined (unlike maxBodyChars, which only caps each message independently). When exceeded, the oldest messages are dropped (keeping the latest) and the response reports responseTruncated/totalMessages/includedMessages/truncationNote. Default 100000. 0 = unlimited.",
+            "description": "Whole-response budget; oldest messages drop first. 0 = unlimited.",
             "type": "number"
           }
         },
@@ -4788,7 +4629,7 @@
     },
     {
       "name": "listThreads",
-      "description": "Search or page through Gmail conversations. Use listMessages for individual messages or batchGetThreads for known IDs. Clean mode removes quoted reply history when it can be safely identified; an ambiguous Outlook-style quote (no \">\" prefixes to mark where it ends) is left in the body rather than guessed at, and flagged via quotedHistoryAmbiguous/quotedHistoryNote. Full mode limits decoded text bodies with maxBodyChars. Omit format to get bare thread stubs. maxResponseChars bounds the aggregate response size across all fetched threads combined and truncates (dropping the lowest-priority threads, then oldest messages within a thread) with a truncationNote when the call is too large.",
+      "description": "Search Gmail conversations (Gmail search syntax in q). Use listMessages for individual messages, batchGetThreads for known IDs. Without format returns thread stubs. Ambiguous quoted history is kept and flagged. maxResponseChars (default 100000) caps the whole response, dropping threads from the end first.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -4797,30 +4638,26 @@
         "type": "object",
         "properties": {
           "maxResults": {
-            "description": "Maximum number of threads to return",
             "type": "number"
           },
           "pageToken": {
-            "description": "Page token to retrieve a specific page of results",
             "type": "string"
           },
           "q": {
-            "description": "Only return threads matching the specified query",
             "type": "string"
           },
           "labelIds": {
-            "description": "Only return threads with labels that match all specified label IDs",
+            "description": "Must have all of these.",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
           "includeSpamTrash": {
-            "description": "Include threads from SPAM and TRASH",
             "type": "boolean"
           },
           "format": {
-            "description": "When set, auto-fetches full thread details. metadata=headers only (default when set), clean=with bodies, full=raw MIME tree.",
+            "description": "Also fetch each thread: metadata, clean (with bodies) or full.",
             "type": "string",
             "enum": [
               "full",
@@ -4830,25 +4667,25 @@
           },
           "maxBodyChars": {
             "default": 3000,
-            "description": "Max decoded chars per text body — per message in clean mode, per MIME text part in full mode; not a whole-response cap. Oversized undecoded parts (e.g. HTML) are omitted with a totalChars note. 0 = unlimited.",
+            "description": "Per text body, not per response; 0 = unlimited.",
             "type": "number"
           },
           "includeQuoted": {
             "default": false,
-            "description": "In clean mode: skip quote detection entirely and always return the full body, including any quoted reply history. Default false. Use this if quotedHistoryAmbiguous keeps showing up and you'd rather have the full text every time than a per-message flag.",
+            "description": "Clean format: keep quoted history instead of detecting it.",
             "type": "boolean"
           },
           "includeBodyHtml": {
-            "description": "In full mode only: whether to include parsed HTML body parts",
+            "description": "full format only.",
             "type": "boolean"
           },
           "maxMessages": {
-            "description": "Only include the latest N messages per thread. Omit for all. 0 or a negative value means unlimited. Fractional values are floored.",
+            "description": "Latest N messages per thread; omit or 0 for all.",
             "type": "number"
           },
           "maxResponseChars": {
             "default": 100000,
-            "description": "Whole-response character budget across every thread this call fetches combined (unlike maxBodyChars, which only caps each message independently, and applies per-thread besides). When exceeded, whole threads are dropped from the end of the list first; each retained thread is also capped individually. Reports responseTruncated/totalThreads/includedThreads/truncationNote at the top level, and the same per-thread when an individual thread's messages were cut. Default 100000. 0 = unlimited.",
+            "description": "Whole-response budget; 0 = unlimited.",
             "type": "number"
           }
         }
@@ -4856,7 +4693,7 @@
     },
     {
       "name": "batchGetThreads",
-      "description": "Fetch multiple Gmail conversations by known thread IDs. Use listThreads to discover IDs or batchGetMessages for individual messages. Clean mode removes quoted reply history when it can be safely identified; an ambiguous Outlook-style quote (no \">\" prefixes to mark where it ends) is left in the body rather than guessed at, and flagged via quotedHistoryAmbiguous/quotedHistoryNote. Full mode limits decoded text bodies with maxBodyChars. maxResponseChars bounds the aggregate response size across all requested threads combined: whole threads are dropped from the end of the ids list first, then each retained thread is capped individually, with truncation reported on the last returned thread (batchResponseTruncated/totalThreadsRequested/includedThreads/truncationNote).",
+      "description": "Fetch several Gmail conversations by ID. Use listThreads to find IDs, batchGetMessages for individual messages. maxResponseChars (default 100000) caps the whole response, dropping threads from the end of ids first.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -4868,12 +4705,11 @@
             "type": "array",
             "items": {
               "type": "string"
-            },
-            "description": "The IDs of the threads to retrieve"
+            }
           },
           "format": {
             "default": "clean",
-            "description": "Response format for each message: clean (default), metadata (headers only), or full (raw MIME tree)",
+            "description": "clean strips quoted history; metadata is headers only; full is the MIME tree.",
             "type": "string",
             "enum": [
               "full",
@@ -4883,25 +4719,25 @@
           },
           "maxBodyChars": {
             "default": 3000,
-            "description": "Max decoded chars per text body — per message in clean mode, per MIME text part in full mode; not a whole-response cap. Oversized undecoded parts (e.g. HTML) are omitted with a totalChars note. 0 = unlimited.",
+            "description": "Per text body, not per response; 0 = unlimited.",
             "type": "number"
           },
           "includeQuoted": {
             "default": false,
-            "description": "In clean mode: skip quote detection entirely and always return the full body, including any quoted reply history. Default false. Use this if quotedHistoryAmbiguous keeps showing up and you'd rather have the full text every time than a per-message flag.",
+            "description": "Clean format: keep quoted history instead of detecting it.",
             "type": "boolean"
           },
           "includeBodyHtml": {
-            "description": "In full mode only: whether to include parsed HTML body parts",
+            "description": "full format only.",
             "type": "boolean"
           },
           "maxMessages": {
-            "description": "Only include the latest N messages per thread. Omit for all. 0 or a negative value means unlimited. Fractional values are floored.",
+            "description": "Latest N messages per thread; omit or 0 for all.",
             "type": "number"
           },
           "maxResponseChars": {
             "default": 100000,
-            "description": "Whole-response character budget across every requested thread combined (unlike maxBodyChars, which only caps each message independently, and applies per-thread besides). When exceeded, whole threads are dropped from the end of the ids list first; each retained thread is also capped individually. Truncation is reported on the last returned thread via batchResponseTruncated/totalThreadsRequested/includedThreads/truncationNote, and per-thread when an individual thread's messages were cut. Default 100000. 0 = unlimited.",
+            "description": "Whole-response budget; 0 = unlimited.",
             "type": "number"
           }
         },
@@ -4912,7 +4748,7 @@
     },
     {
       "name": "modifyThread",
-      "description": "Change labels on messages in a Gmail conversation. Use modifyMessage to select individual messages.",
+      "description": "Add or remove labels on every message in a conversation. Use modifyMessage for individual messages.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -4923,18 +4759,15 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "string",
-            "description": "The ID of the thread to modify"
+            "type": "string"
           },
           "addLabelIds": {
-            "description": "Label IDs to add",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
           "removeLabelIds": {
-            "description": "Label IDs to remove",
             "type": "array",
             "items": {
               "type": "string"
@@ -4948,7 +4781,7 @@
     },
     {
       "name": "deleteThread",
-      "description": "Permanently delete Gmail conversations. Use trashThread for recoverable removal.",
+      "description": "Permanently delete a conversation (irreversible). Use trashThread to make it recoverable.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -4959,8 +4792,7 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "string",
-            "description": "The ID of the thread to delete"
+            "type": "string"
           }
         },
         "required": [
@@ -4970,7 +4802,7 @@
     },
     {
       "name": "trashThread",
-      "description": "Trash or restore entire Gmail conversations. Use trashMessage for individual messages. Pass a single id or an array of ids.",
+      "description": "Trash or untrash conversations. Use trashMessage for individual messages.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -4991,16 +4823,14 @@
                   "type": "string"
                 }
               }
-            ],
-            "description": "Thread ID or array of thread IDs"
+            ]
           },
           "action": {
             "type": "string",
             "enum": [
               "trash",
               "untrash"
-            ],
-            "description": "'trash' to move to trash, 'untrash' to restore"
+            ]
           }
         },
         "required": [
@@ -5013,7 +4843,7 @@
   "email_labels": [
     {
       "name": "manageLabel",
-      "description": "Manage Gmail labels. action: create | patch | delete | get | list. create requires name. patch/delete/get require id.",
+      "description": "Manage Gmail labels: create (name), patch/delete/get (id), list.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -5031,19 +4861,15 @@
               "delete",
               "get",
               "list"
-            ],
-            "description": "The label operation to perform"
+            ]
           },
           "id": {
-            "description": "The label ID (required for patch, delete, get)",
             "type": "string"
           },
           "name": {
-            "description": "The display name of the label (required for create)",
             "type": "string"
           },
           "messageListVisibility": {
-            "description": "Visibility of messages with this label in the message list",
             "type": "string",
             "enum": [
               "show",
@@ -5051,7 +4877,6 @@
             ]
           },
           "labelListVisibility": {
-            "description": "Visibility of the label in the label list",
             "type": "string",
             "enum": [
               "labelShow",
@@ -5060,16 +4885,13 @@
             ]
           },
           "color": {
-            "description": "The color settings for the label",
             "type": "object",
             "properties": {
               "textColor": {
-                "type": "string",
-                "description": "The text color as hex string"
+                "type": "string"
               },
               "backgroundColor": {
-                "type": "string",
-                "description": "The background color as hex string"
+                "type": "string"
               }
             },
             "required": [
@@ -5087,7 +4909,7 @@
   "email_settings": [
     {
       "name": "manageGmailSettings",
-      "description": "Manage Gmail account settings via a resource/action dispatch. Provide `resource`, `action`, and (where the action needs a body or identifier) a `payload`.\n\nValid resource → actions:\n  - imap: get, update (payload: { enabled, expungeBehavior?, maxFolderSize? })\n  - pop: get, update (payload: { accessWindow, disposition })\n  - vacation: get, update (payload: { enableAutoReply, responseSubject?, responseBodyPlainText, restrictToContacts?, restrictToDomain?, startTime?, endTime? })\n  - language: get, update (payload: { displayLanguage })\n  - autoForwarding: get, update (payload: { enabled, emailAddress, disposition })\n  - forwardingAddress: list, get/delete (payload: { forwardingEmail }), create (payload: { forwardingEmail })\n  - delegate: list, get/create/delete (payload: { delegateEmail })\n  - sendAs: list, get/delete/verify (payload: { sendAsEmail }), create/patch/update (payload: { sendAsEmail, displayName?, replyToAddress?, signature?, isPrimary?, treatAsAlias? })",
+      "description": "Manage Gmail settings by resource and action, with payload fields:\n- imap: get, update {enabled, expungeBehavior?, maxFolderSize?}\n- pop: get, update {accessWindow, disposition}\n- vacation: get, update {enableAutoReply, responseSubject?, responseBodyPlainText, restrictToContacts?, restrictToDomain?, startTime?, endTime?}\n- language: get, update {displayLanguage}\n- autoForwarding: get, update {enabled, emailAddress, disposition}\n- forwardingAddress: list; get, create, delete {forwardingEmail}\n- delegate: list; get, create, delete {delegateEmail}\n- sendAs: list; get, delete, verify {sendAsEmail}; create, patch, update {sendAsEmail, displayName?, replyToAddress?, signature?, isPrimary?, treatAsAlias?}",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -5108,8 +4930,7 @@
               "forwardingAddress",
               "delegate",
               "sendAs"
-            ],
-            "description": "The settings resource to operate on"
+            ]
           },
           "action": {
             "type": "string",
@@ -5121,11 +4942,10 @@
               "delete",
               "patch",
               "verify"
-            ],
-            "description": "The operation to perform (must be valid for the chosen resource)"
+            ]
           },
           "payload": {
-            "description": "Resource/action-specific fields (request body or identifier). See the description for valid keys per resource.",
+            "description": "Fields per resource/action, listed in the description.",
             "type": "object",
             "propertyNames": {
               "type": "string"
@@ -5141,7 +4961,7 @@
     },
     {
       "name": "manageSmime",
-      "description": "Manage S/MIME configurations for a send-as alias. action: list | get | insert | delete | setDefault. All actions require sendAsEmail. get/delete/setDefault require id. insert requires encryptedKeyPassword and pkcs12.",
+      "description": "Manage S/MIME configs for a send-as address: list, get/delete/setDefault (id), insert (encryptedKeyPassword, pkcs12).",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -5159,23 +4979,20 @@
               "insert",
               "delete",
               "setDefault"
-            ],
-            "description": "The S/MIME operation to perform"
+            ]
           },
           "sendAsEmail": {
             "type": "string",
-            "description": "The email address in the 'From:' header"
+            "description": "Send-as address."
           },
           "id": {
-            "description": "The S/MIME config ID (required for get, delete, setDefault)",
             "type": "string"
           },
           "encryptedKeyPassword": {
-            "description": "Encrypted key password (required for insert)",
             "type": "string"
           },
           "pkcs12": {
-            "description": "PKCS#12 format key pair and certificate chain (required for insert)",
+            "description": "PKCS#12 key and certificate chain.",
             "type": "string"
           }
         },
@@ -5187,7 +5004,7 @@
     },
     {
       "name": "manageFilter",
-      "description": "Manage Gmail message filters. action: create | update | preview | delete | get | list. create requires criteria and filterAction. get/delete/update require id. Update preserves omitted fields and returns the replacement ID and diff. Preview counts matches and samples metadata without writing (maximum 20 pages). Filters apply only to new mail unless applyToExisting is true on create/update. Existing mail receives merged label actions only. Preview ignores id/filterAction and returns {matched, complete, sample}; incomplete counts are lower bounds. Backfill exceeding 20 pages applies no labels. Update returns {filter, diff}; backfill adds appliedToExisting. Set fields to null to clear them during update; supplied arrays replace old arrays. Preview and label backfill refuse excludeChats: true, require single non-keyword tokens for from, to and negatedQuery, and reject quotes or parentheses in subject and query.",
+      "description": "Manage Gmail filters: create (criteria, filterAction), update/get/delete (id), list, preview. Filters affect new mail only unless applyToExisting (label actions only, max 20 pages). update keeps omitted fields (null clears; arrays replace) and returns {filter, diff} with a new ID. preview returns {matched, complete, sample} without writing; incomplete counts are lower bounds. preview and backfill reject excludeChats, need single plain tokens for from, to and negatedQuery, and reject quotes or parentheses in subject and query.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -5206,23 +5023,19 @@
               "delete",
               "get",
               "list"
-            ],
-            "description": "The filter operation to perform"
+            ]
           },
           "id": {
-            "description": "The filter ID (required for get, update and delete)",
             "type": "string"
           },
           "applyToExisting": {
-            "description": "On create/update, apply merged label actions to matching existing incoming messages. Forwarding is skipped.",
+            "description": "Also label matching existing mail (no forwarding).",
             "type": "boolean"
           },
           "criteria": {
-            "description": "Filter criteria (required for create and preview)",
             "type": "object",
             "properties": {
               "from": {
-                "description": "Sender's display name or email",
                 "anyOf": [
                   {
                     "type": "string"
@@ -5233,7 +5046,6 @@
                 ]
               },
               "to": {
-                "description": "Recipient's display name or email",
                 "anyOf": [
                   {
                     "type": "string"
@@ -5244,7 +5056,6 @@
                 ]
               },
               "subject": {
-                "description": "Case-insensitive phrase in subject",
                 "anyOf": [
                   {
                     "type": "string"
@@ -5255,7 +5066,6 @@
                 ]
               },
               "query": {
-                "description": "Gmail search query for filter criteria",
                 "anyOf": [
                   {
                     "type": "string"
@@ -5266,7 +5076,6 @@
                 ]
               },
               "negatedQuery": {
-                "description": "Query for criteria the message must NOT match",
                 "anyOf": [
                   {
                     "type": "string"
@@ -5277,7 +5086,6 @@
                 ]
               },
               "hasAttachment": {
-                "description": "Whether the message has any attachment",
                 "anyOf": [
                   {
                     "type": "boolean"
@@ -5288,7 +5096,6 @@
                 ]
               },
               "excludeChats": {
-                "description": "Exclude chats from results",
                 "anyOf": [
                   {
                     "type": "boolean"
@@ -5299,7 +5106,7 @@
                 ]
               },
               "size": {
-                "description": "Size of RFC822 message in bytes",
+                "description": "Bytes.",
                 "anyOf": [
                   {
                     "type": "number"
@@ -5310,7 +5117,6 @@
                 ]
               },
               "sizeComparison": {
-                "description": "Size comparison operator",
                 "anyOf": [
                   {
                     "type": "string",
@@ -5328,11 +5134,9 @@
             "additionalProperties": false
           },
           "filterAction": {
-            "description": "Actions on matching messages (required for create)",
             "type": "object",
             "properties": {
               "addLabelIds": {
-                "description": "Labels to add",
                 "anyOf": [
                   {
                     "type": "array",
@@ -5346,7 +5150,6 @@
                 ]
               },
               "removeLabelIds": {
-                "description": "Labels to remove",
                 "anyOf": [
                   {
                     "type": "array",
@@ -5360,7 +5163,6 @@
                 ]
               },
               "forward": {
-                "description": "Email to forward to",
                 "anyOf": [
                   {
                     "type": "string"
@@ -5381,7 +5183,7 @@
     },
     {
       "name": "getProfile",
-      "description": "Get the current user's Gmail profile",
+      "description": "Get the user's Gmail profile.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -5393,7 +5195,7 @@
     },
     {
       "name": "watchMailbox",
-      "description": "Watch for changes to the user's mailbox via Cloud Pub/Sub",
+      "description": "Push mailbox changes to a Cloud Pub/Sub topic.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -5404,18 +5206,15 @@
         "type": "object",
         "properties": {
           "topicName": {
-            "type": "string",
-            "description": "Cloud Pub/Sub topic to publish notifications to"
+            "type": "string"
           },
           "labelIds": {
-            "description": "Label IDs to restrict notifications to",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
           "labelFilterAction": {
-            "description": "Whether to include or exclude specified labels",
             "type": "string",
             "enum": [
               "include",
@@ -5430,7 +5229,7 @@
     },
     {
       "name": "stopMailWatch",
-      "description": "Stop receiving push notifications for the user's mailbox",
+      "description": "Stop mailbox push notifications.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -5464,7 +5263,7 @@
             "minLength": 1
           },
           "fields": {
-            "description": "Contact fields to retrieve. Defaults to names, email addresses and phone numbers.",
+            "description": "Default names, emails, phones.",
             "minItems": 1,
             "type": "array",
             "items": {
@@ -5499,7 +5298,7 @@
             "maximum": 30
           },
           "fields": {
-            "description": "Contact fields to retrieve. Defaults to names, email addresses and phone numbers.",
+            "description": "Default names, emails, phones.",
             "minItems": 1,
             "type": "array",
             "items": {
@@ -5532,7 +5331,7 @@
             "pattern": "^people\\/[A-Za-z0-9_-]+$"
           },
           "fields": {
-            "description": "Contact fields to retrieve. Defaults to names, email addresses and phone numbers.",
+            "description": "Default names, emails, phones.",
             "minItems": 1,
             "type": "array",
             "items": {
@@ -5554,7 +5353,7 @@
   "calendar": [
     {
       "name": "listCalendars",
-      "description": "Lists all calendars accessible to the authenticated user. Returns calendar name, ID, access role, and whether it is the primary calendar.",
+      "description": "List calendars you can access with name, ID, access role and primary flag.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -5566,7 +5365,7 @@
     },
     {
       "name": "getEvents",
-      "description": "Retrieves events from a Google Calendar. Can get a single event by ID, or list events in a time range with optional search. By default only returns future events (time_min defaults to now). To retrieve past events, set time_min to a past date (e.g. \"2025-01-01T00:00:00Z\"). Use calendar_id to query another user's calendar (requires sharing) or \"primary\" for the authenticated user.",
+      "description": "Get one event by event_id, or list events in a time range with optional text search. time_min defaults to now, so set it to see past events.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -5576,33 +5375,31 @@
         "properties": {
           "calendar_id": {
             "default": "primary",
-            "description": "Calendar ID to query. Use \"primary\" for the main calendar, or an email address for a shared calendar.",
+            "description": "\"primary\" or a shared calendar's email.",
             "type": "string"
           },
           "event_id": {
-            "description": "Specific event ID to retrieve. If provided, other filter params are ignored.",
+            "description": "Overrides the filters.",
             "type": "string"
           },
           "time_min": {
-            "description": "Start of time range in RFC3339 format (e.g. \"2025-01-01T00:00:00Z\"). Defaults to now if not specified.",
+            "description": "RFC 3339; default now.",
             "type": "string"
           },
           "time_max": {
-            "description": "End of time range in RFC3339 format (e.g. \"2025-01-31T23:59:59Z\").",
+            "description": "RFC 3339.",
             "type": "string"
           },
           "max_results": {
             "default": 25,
-            "description": "Maximum number of events to return (default 25, max 2500).",
             "type": "number"
           },
           "query": {
-            "description": "Free-text search across event summary, description, location, attendees, etc.",
             "type": "string"
           },
           "detailed": {
             "default": false,
-            "description": "If true, includes attendees, attachments, conferencing details, and extended properties.",
+            "description": "Include attendees, attachments, conferencing and extended properties.",
             "type": "boolean"
           }
         }
@@ -5610,7 +5407,7 @@
     },
     {
       "name": "manageEvent",
-      "description": "Create, update, or delete a calendar event. Supports attendees, Google Meet, reminders, attachments, visibility, and transparency settings. IMPORTANT: To modify an existing event, always use action \"update\" with the existing event_id. Never delete and recreate an event to make changes — this destroys the event ID, attendee RSVPs, and sent notifications.",
+      "description": "Create, update or delete a calendar event with attendees, Meet, reminders, recurrence and visibility. To change an event use update with its event_id; never delete and recreate, which loses the ID, RSVPs and sent notifications.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -5626,28 +5423,26 @@
               "create",
               "update",
               "delete"
-            ],
-            "description": "The operation to perform. Use \"update\" to modify existing events — do not delete and recreate. \"delete\" should only be used to permanently remove an event, not to redo one."
+            ]
           },
           "calendar_id": {
             "default": "primary",
-            "description": "Calendar ID. Defaults to \"primary\".",
             "type": "string"
           },
           "event_id": {
-            "description": "Event ID — required for update and delete.",
+            "description": "Required for update and delete.",
             "type": "string"
           },
           "summary": {
-            "description": "Event title. Required for create.",
+            "description": "Title; required for create.",
             "type": "string"
           },
           "start_time": {
-            "description": "Start time in RFC3339 format (e.g. \"2025-03-15T10:00:00-05:00\") or date for all-day (e.g. \"2025-03-15\"). Required for create.",
+            "description": "RFC 3339, or a date for all-day. Required for create.",
             "type": "string"
           },
           "end_time": {
-            "description": "End time in RFC3339 format or date for all-day. Required for create.",
+            "description": "RFC 3339, or a date for all-day. Required for create.",
             "type": "string"
           },
           "description": {
@@ -5655,26 +5450,23 @@
             "type": "string"
           },
           "location": {
-            "description": "Event location.",
             "type": "string"
           },
           "attendees": {
-            "description": "List of attendee email addresses.",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
           "timezone": {
-            "description": "Timezone for the event (e.g. \"America/New_York\"). Defaults to calendar timezone.",
+            "description": "IANA zone; default the calendar's.",
             "type": "string"
           },
           "add_google_meet": {
-            "description": "If true, adds a Google Meet conference link. If false on update, removes it.",
+            "description": "false on update removes it.",
             "type": "boolean"
           },
           "reminders": {
-            "description": "Custom reminders. Overrides calendar defaults.",
             "type": "array",
             "items": {
               "type": "object",
@@ -5684,12 +5476,10 @@
                   "enum": [
                     "email",
                     "popup"
-                  ],
-                  "description": "Reminder method."
+                  ]
                 },
                 "minutes": {
-                  "type": "number",
-                  "description": "Minutes before the event to send reminder."
+                  "type": "number"
                 }
               },
               "required": [
@@ -5699,7 +5489,7 @@
             }
           },
           "transparency": {
-            "description": "\"opaque\" = busy (default), \"transparent\" = free/available.",
+            "description": "transparent = shows as free.",
             "type": "string",
             "enum": [
               "opaque",
@@ -5707,7 +5497,6 @@
             ]
           },
           "visibility": {
-            "description": "Event visibility.",
             "type": "string",
             "enum": [
               "default",
@@ -5717,11 +5506,10 @@
             ]
           },
           "color_id": {
-            "description": "Color ID for the event (1-11). Use listCalendars or Google Calendar docs for color mapping.",
             "type": "string"
           },
           "recurrence": {
-            "description": "RRULE recurrence rules (e.g. [\"RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR\"]). Only for create.",
+            "description": "Create only, e.g. [\"RRULE:FREQ=WEEKLY;BYDAY=MO\"].",
             "type": "array",
             "items": {
               "type": "string"
@@ -5729,7 +5517,6 @@
           },
           "send_updates": {
             "default": "all",
-            "description": "Who to send email notifications to: \"all\" = all attendees (default), \"externalOnly\" = non-Google Calendar attendees only, \"none\" = no emails.",
             "type": "string",
             "enum": [
               "all",
@@ -5745,7 +5532,7 @@
     },
     {
       "name": "getBusy",
-      "description": "List occupied calendar intervals. Use getFree to find available slots. Works across your Google Workspace org without needing calendar sharing — you see when people are busy but not event details. Pass email addresses as calendar_ids to check other people.",
+      "description": "List busy intervals for calendars or people's emails across your org, without event details. Use getFree for open slots.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -5755,17 +5542,16 @@
         "properties": {
           "time_min": {
             "type": "string",
-            "description": "Start of query range in RFC3339 format (e.g. \"2025-03-15T00:00:00Z\")."
+            "description": "RFC 3339."
           },
           "time_max": {
             "type": "string",
-            "description": "End of query range in RFC3339 format (e.g. \"2025-03-16T23:59:59Z\")."
+            "description": "RFC 3339."
           },
           "calendar_ids": {
             "default": [
               "primary"
             ],
-            "description": "Calendar IDs or email addresses to check. Defaults to [\"primary\"].",
             "type": "array",
             "items": {
               "type": "string"
@@ -5780,7 +5566,7 @@
     },
     {
       "name": "getFree",
-      "description": "Find available calendar time slots. Use getBusy for occupied intervals. Takes a duration and working hours as boundaries, then returns open slots. Uses the freebusy API under the hood — works across your org without calendar sharing.",
+      "description": "Find open slots of a given duration within working hours, across your org. Use getBusy for busy intervals.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -5790,21 +5576,19 @@
         "properties": {
           "time_min": {
             "type": "string",
-            "description": "Start of search range in RFC3339 format (e.g. \"2025-03-15T00:00:00Z\")."
+            "description": "RFC 3339."
           },
           "time_max": {
             "type": "string",
-            "description": "End of search range in RFC3339 format (e.g. \"2025-03-21T23:59:59Z\")."
+            "description": "RFC 3339."
           },
           "duration_minutes": {
-            "type": "number",
-            "description": "Required slot duration in minutes (e.g. 30, 60)."
+            "type": "number"
           },
           "calendar_ids": {
             "default": [
               "primary"
             ],
-            "description": "Calendar IDs or email addresses to check mutual availability. Defaults to [\"primary\"].",
             "type": "array",
             "items": {
               "type": "string"
@@ -5812,22 +5596,20 @@
           },
           "working_hours_start": {
             "default": "09:00",
-            "description": "Start of working hours in HH:MM format (e.g. \"09:00\"). Defaults to \"09:00\".",
+            "description": "HH:MM.",
             "type": "string"
           },
           "working_hours_end": {
             "default": "17:00",
-            "description": "End of working hours in HH:MM format (e.g. \"17:00\"). Defaults to \"17:00\".",
+            "description": "HH:MM.",
             "type": "string"
           },
           "timezone": {
             "default": "UTC",
-            "description": "Timezone for working hours (e.g. \"America/New_York\"). Defaults to \"UTC\".",
             "type": "string"
           },
           "max_results": {
             "default": 10,
-            "description": "Maximum number of available slots to return. Defaults to 10.",
             "type": "number"
           }
         },
@@ -5840,7 +5622,7 @@
     },
     {
       "name": "moveEvent",
-      "description": "Moves an event from one calendar to another. The event is removed from the source calendar and added to the destination.",
+      "description": "Move an event to another calendar.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -5851,21 +5633,17 @@
         "type": "object",
         "properties": {
           "event_id": {
-            "type": "string",
-            "description": "The event ID to move."
+            "type": "string"
           },
           "source_calendar_id": {
             "default": "primary",
-            "description": "Calendar ID the event is currently in. Defaults to \"primary\".",
             "type": "string"
           },
           "destination_calendar_id": {
-            "type": "string",
-            "description": "Calendar ID to move the event to."
+            "type": "string"
           },
           "send_updates": {
             "default": "all",
-            "description": "Who to send email notifications to: \"all\" = all attendees (default), \"externalOnly\" = non-Google Calendar attendees only, \"none\" = no emails.",
             "type": "string",
             "enum": [
               "all",
@@ -5882,7 +5660,7 @@
     },
     {
       "name": "listRecurringEventInstances",
-      "description": "Lists individual occurrences of a recurring event. Use this to find specific instances you want to modify or cancel (e.g. \"cancel next Tuesday's standup\"). Each instance has its own event ID that you can pass to manageEvent. By default only returns future instances (time_min defaults to now). To retrieve past instances, set time_min to a past date. Note: all parameters use snake_case (event_id, time_min, time_max), not camelCase.",
+      "description": "List occurrences of a recurring event; each has its own event_id for manageEvent (e.g. cancel one meeting). time_min defaults to now.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -5892,24 +5670,22 @@
         "properties": {
           "calendar_id": {
             "default": "primary",
-            "description": "Calendar ID. Defaults to \"primary\".",
             "type": "string"
           },
           "event_id": {
             "type": "string",
-            "description": "The recurring event ID (the parent event, not an instance)."
+            "description": "Parent recurring event ID."
           },
           "time_min": {
-            "description": "Start of range in RFC3339 format. Defaults to now.",
+            "description": "RFC 3339; default now.",
             "type": "string"
           },
           "time_max": {
-            "description": "End of range in RFC3339 format.",
+            "description": "RFC 3339.",
             "type": "string"
           },
           "max_results": {
             "default": 10,
-            "description": "Maximum number of instances to return. Defaults to 10.",
             "type": "number"
           }
         },
@@ -5920,7 +5696,7 @@
     },
     {
       "name": "manageCalendar",
-      "description": "Create, update, or delete a calendar. Use this to create project-specific calendars, rename calendars, change timezone/description, or remove calendars you own.",
+      "description": "Create, update (name, timezone, description) or delete a calendar you own.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -5936,15 +5712,14 @@
               "create",
               "update",
               "delete"
-            ],
-            "description": "The operation to perform."
+            ]
           },
           "calendar_id": {
-            "description": "Calendar ID — required for update and delete. Cannot delete primary calendar.",
+            "description": "Required for update and delete; not primary.",
             "type": "string"
           },
           "summary": {
-            "description": "Calendar name/title. Required for create.",
+            "description": "Required for create.",
             "type": "string"
           },
           "description": {
@@ -5952,7 +5727,6 @@
             "type": "string"
           },
           "timezone": {
-            "description": "Calendar timezone (e.g. \"America/New_York\").",
             "type": "string"
           }
         },
@@ -5965,7 +5739,7 @@
   "forms": [
     {
       "name": "create_form",
-      "description": "Creates a new Google Form with a title and optional description. Returns the form ID, edit URL, and responder URL.",
+      "description": "Create a Google Form. Returns its ID, edit URL and responder URL.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -5976,15 +5750,14 @@
         "type": "object",
         "properties": {
           "title": {
-            "type": "string",
-            "description": "The title of the form (shown to respondents)"
+            "type": "string"
           },
           "description": {
             "description": "A description displayed at the top of the form",
             "type": "string"
           },
           "documentTitle": {
-            "description": "The document title (shown in Drive). Defaults to the form title if not provided",
+            "description": "Drive title; default the form title.",
             "type": "string"
           }
         },
@@ -5995,7 +5768,7 @@
     },
     {
       "name": "get_form",
-      "description": "Retrieves a Google Form by ID. Returns the form title, description, URLs, and all items (questions, sections, images, etc.) with their types, options, and metadata.",
+      "description": "Get a form's title, URLs and items with types and options.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -6004,8 +5777,7 @@
         "type": "object",
         "properties": {
           "formId": {
-            "type": "string",
-            "description": "The ID of the Google Form to retrieve"
+            "type": "string"
           }
         },
         "required": [
@@ -6015,7 +5787,7 @@
     },
     {
       "name": "list_form_responses",
-      "description": "Lists responses submitted to a Google Form. Use get_form_response when you know the response ID. Returns a paginated list of responses with timestamps and answers.",
+      "description": "List a form's responses with answers, paged. Use get_form_response for one response ID.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -6024,17 +5796,14 @@
         "type": "object",
         "properties": {
           "formId": {
-            "type": "string",
-            "description": "The ID of the Google Form"
+            "type": "string"
           },
           "pageSize": {
-            "description": "Number of responses to return per page (default 10, max 5000)",
             "type": "number",
             "minimum": 1,
             "maximum": 5000
           },
           "pageToken": {
-            "description": "Token for fetching the next page of results",
             "type": "string"
           }
         },
@@ -6045,7 +5814,7 @@
     },
     {
       "name": "get_form_response",
-      "description": "Retrieves a single response from a Google Form by response ID. Use list_form_responses to discover response IDs. Returns the response timestamps and all answers keyed by question ID.",
+      "description": "Get one form response's answers keyed by question ID. Use list_form_responses to find IDs.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -6054,12 +5823,10 @@
         "type": "object",
         "properties": {
           "formId": {
-            "type": "string",
-            "description": "The ID of the Google Form"
+            "type": "string"
           },
           "responseId": {
-            "type": "string",
-            "description": "The ID of the specific response to retrieve"
+            "type": "string"
           }
         },
         "required": [
@@ -6070,7 +5837,7 @@
     },
     {
       "name": "batch_update_form",
-      "description": "Applies one or more updates to a Google Form. Supports creating, updating, deleting, and moving items, as well as updating form info and settings. Each request in the array should be an object with exactly one key: createItem, updateItem, deleteItem, moveItem, updateFormInfo, or updateSettings. See the Google Forms API batchUpdate documentation for the full request schema.",
+      "description": "Apply Google Forms API batchUpdate requests: each object has exactly one of createItem, updateItem, deleteItem, moveItem, updateFormInfo, updateSettings.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -6081,8 +5848,7 @@
         "type": "object",
         "properties": {
           "formId": {
-            "type": "string",
-            "description": "The ID of the Google Form to update"
+            "type": "string"
           },
           "requests": {
             "minItems": 1,
@@ -6093,8 +5859,7 @@
                 "type": "string"
               },
               "additionalProperties": {}
-            },
-            "description": "Array of update requests. Each object should have one key: createItem, updateItem, deleteItem, moveItem, updateFormInfo, or updateSettings"
+            }
           }
         },
         "required": [
@@ -6105,7 +5870,7 @@
     },
     {
       "name": "set_publish_settings",
-      "description": "Updates the publish settings of a Google Form. Controls whether the form is published as a template and whether respondents must be authenticated.",
+      "description": "Set whether a form is published as a template and whether respondents must sign in.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -6116,15 +5881,12 @@
         "type": "object",
         "properties": {
           "formId": {
-            "type": "string",
-            "description": "The ID of the Google Form"
+            "type": "string"
           },
           "publishAsTemplate": {
-            "description": "Whether to publish the form as a reusable template",
             "type": "boolean"
           },
           "requireAuthentication": {
-            "description": "Whether respondents must sign in with a Google account to submit the form",
             "type": "boolean"
           }
         },
@@ -6137,7 +5899,7 @@
   "slides": [
     {
       "name": "createPresentation",
-      "description": "Create a new Google Slides presentation with initial slides. Each slide has a title and content body using the TITLE_AND_BODY layout.",
+      "description": "Create a Slides presentation with TITLE_AND_BODY slides.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -6148,8 +5910,7 @@
         "type": "object",
         "properties": {
           "name": {
-            "type": "string",
-            "description": "Presentation name"
+            "type": "string"
           },
           "slides": {
             "minItems": 1,
@@ -6158,23 +5919,19 @@
               "type": "object",
               "properties": {
                 "title": {
-                  "type": "string",
-                  "description": "Slide title"
+                  "type": "string"
                 },
                 "content": {
-                  "type": "string",
-                  "description": "Slide body content"
+                  "type": "string"
                 }
               },
               "required": [
                 "title",
                 "content"
               ]
-            },
-            "description": "Array of slide objects with title and content"
+            }
           },
           "parentFolderId": {
-            "description": "Parent Drive folder ID (defaults to root)",
             "type": "string"
           }
         },
@@ -6186,7 +5943,7 @@
     },
     {
       "name": "updatePresentation",
-      "description": "Replace all slides in an existing Google Slides presentation with new content. Deletes existing slides and creates new ones with the provided title/content pairs.",
+      "description": "Replace every slide in a presentation with new title/content slides (deletes the existing slides).",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -6197,8 +5954,7 @@
         "type": "object",
         "properties": {
           "presentationId": {
-            "type": "string",
-            "description": "Presentation ID"
+            "type": "string"
           },
           "slides": {
             "minItems": 1,
@@ -6207,20 +5963,17 @@
               "type": "object",
               "properties": {
                 "title": {
-                  "type": "string",
-                  "description": "Slide title"
+                  "type": "string"
                 },
                 "content": {
-                  "type": "string",
-                  "description": "Slide body content"
+                  "type": "string"
                 }
               },
               "required": [
                 "title",
                 "content"
               ]
-            },
-            "description": "Array of slide objects to replace existing slides"
+            }
           }
         },
         "required": [
@@ -6231,7 +5984,7 @@
     },
     {
       "name": "getPresentation",
-      "description": "Get the content of a Google Slides presentation with element IDs for formatting. Optionally retrieve a single slide by index.",
+      "description": "Get a presentation's slides and element IDs, or one slide by index.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -6240,11 +5993,10 @@
         "type": "object",
         "properties": {
           "presentationId": {
-            "type": "string",
-            "description": "Presentation ID"
+            "type": "string"
           },
           "slideIndex": {
-            "description": "Specific slide index (0-based). Omit to get all slides.",
+            "description": "0-based; omit for all.",
             "type": "number",
             "minimum": 0
           }
@@ -6256,7 +6008,7 @@
     },
     {
       "name": "formatSlidesText",
-      "description": "Apply text formatting (bold, italic, underline, font size, color, etc.) to a text element in Google Slides. Use formatSlidesParagraph for alignment or paragraph spacing. Use getPresentation to find element objectIds first.",
+      "description": "Style characters in a Slides text element (find objectId with getPresentation). Use formatSlidesParagraph for alignment and spacing.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -6267,49 +6019,40 @@
         "type": "object",
         "properties": {
           "presentationId": {
-            "type": "string",
-            "description": "Presentation ID"
+            "type": "string"
           },
           "objectId": {
-            "type": "string",
-            "description": "Object ID of the text element"
+            "type": "string"
           },
           "startIndex": {
-            "description": "Start character index (0-based). Omit with endIndex to format all text.",
+            "description": "0-based; omit both indices for all text.",
             "type": "number",
             "minimum": 0
           },
           "endIndex": {
-            "description": "End character index (0-based)",
             "type": "number",
             "minimum": 0
           },
           "bold": {
-            "description": "Make text bold",
             "type": "boolean"
           },
           "italic": {
-            "description": "Make text italic",
             "type": "boolean"
           },
           "underline": {
-            "description": "Underline text",
             "type": "boolean"
           },
           "strikethrough": {
-            "description": "Strikethrough text",
             "type": "boolean"
           },
           "fontSize": {
-            "description": "Font size in points",
             "type": "number"
           },
           "fontFamily": {
-            "description": "Font family name (e.g. \"Arial\", \"Roboto\")",
             "type": "string"
           },
           "foregroundColor": {
-            "description": "Text color as RGB values (0-1)",
+            "description": "RGB 0-1.",
             "type": "object",
             "properties": {
               "red": {
@@ -6338,7 +6081,7 @@
     },
     {
       "name": "formatSlidesParagraph",
-      "description": "Apply paragraph formatting (alignment, line spacing, bullets) to a text element in Google Slides. Use formatSlidesText for character styling.",
+      "description": "Set alignment, line spacing or bullets on a Slides text element. Use formatSlidesText for character styling.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -6349,15 +6092,12 @@
         "type": "object",
         "properties": {
           "presentationId": {
-            "type": "string",
-            "description": "Presentation ID"
+            "type": "string"
           },
           "objectId": {
-            "type": "string",
-            "description": "Object ID of the text element"
+            "type": "string"
           },
           "alignment": {
-            "description": "Text alignment",
             "type": "string",
             "enum": [
               "START",
@@ -6367,11 +6107,10 @@
             ]
           },
           "lineSpacing": {
-            "description": "Line spacing multiplier (e.g. 1.5)",
+            "description": "Multiplier.",
             "type": "number"
           },
           "bulletStyle": {
-            "description": "Bullet style",
             "type": "string",
             "enum": [
               "NONE",
@@ -6392,7 +6131,7 @@
     },
     {
       "name": "styleSlidesShape",
-      "description": "Style a shape in Google Slides: set background color, outline color/weight/dash style.",
+      "description": "Set a Slides shape's fill and outline.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -6403,15 +6142,13 @@
         "type": "object",
         "properties": {
           "presentationId": {
-            "type": "string",
-            "description": "Presentation ID"
+            "type": "string"
           },
           "objectId": {
-            "type": "string",
-            "description": "Shape object ID"
+            "type": "string"
           },
           "backgroundColor": {
-            "description": "Fill color (RGBA 0-1)",
+            "description": "RGBA 0-1.",
             "type": "object",
             "properties": {
               "red": {
@@ -6437,7 +6174,7 @@
             }
           },
           "outlineColor": {
-            "description": "Outline color (RGB 0-1)",
+            "description": "RGB 0-1.",
             "type": "object",
             "properties": {
               "red": {
@@ -6458,11 +6195,9 @@
             }
           },
           "outlineWeight": {
-            "description": "Outline thickness in points",
             "type": "number"
           },
           "outlineDashStyle": {
-            "description": "Outline dash style",
             "type": "string",
             "enum": [
               "SOLID",
@@ -6482,7 +6217,7 @@
     },
     {
       "name": "setSlidesBackground",
-      "description": "Set the background color for one or more slides in a Google Slides presentation.",
+      "description": "Set the background color of slides.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -6493,16 +6228,14 @@
         "type": "object",
         "properties": {
           "presentationId": {
-            "type": "string",
-            "description": "Presentation ID"
+            "type": "string"
           },
           "pageObjectIds": {
             "minItems": 1,
             "type": "array",
             "items": {
               "type": "string"
-            },
-            "description": "Array of slide page object IDs to update"
+            }
           },
           "backgroundColor": {
             "type": "object",
@@ -6528,7 +6261,7 @@
                 "maximum": 1
               }
             },
-            "description": "Background color (RGBA 0-1)"
+            "description": "RGBA 0-1."
           }
         },
         "required": [
@@ -6540,7 +6273,7 @@
     },
     {
       "name": "createSlidesTextBox",
-      "description": "Create a text box on a slide in Google Slides. Position and size are in EMU (English Metric Units: 914400 EMU = 1 inch).",
+      "description": "Add a text box to a slide. Position and size in EMU (914400 = 1 inch).",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -6551,43 +6284,33 @@
         "type": "object",
         "properties": {
           "presentationId": {
-            "type": "string",
-            "description": "Presentation ID"
+            "type": "string"
           },
           "pageObjectId": {
-            "type": "string",
-            "description": "Slide page object ID"
+            "type": "string"
           },
           "text": {
-            "type": "string",
-            "description": "Text content"
+            "type": "string"
           },
           "x": {
-            "type": "number",
-            "description": "X position in EMU"
+            "type": "number"
           },
           "y": {
-            "type": "number",
-            "description": "Y position in EMU"
+            "type": "number"
           },
           "width": {
-            "type": "number",
-            "description": "Width in EMU"
+            "type": "number"
           },
           "height": {
-            "type": "number",
-            "description": "Height in EMU"
+            "type": "number"
           },
           "fontSize": {
-            "description": "Font size in points",
             "type": "number"
           },
           "bold": {
-            "description": "Make text bold",
             "type": "boolean"
           },
           "italic": {
-            "description": "Make text italic",
             "type": "boolean"
           }
         },
@@ -6604,7 +6327,7 @@
     },
     {
       "name": "createSlidesShape",
-      "description": "Create a shape on a slide in Google Slides. Position and size are in EMU (914400 EMU = 1 inch).",
+      "description": "Add a shape to a slide. Position and size in EMU (914400 = 1 inch).",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -6615,12 +6338,10 @@
         "type": "object",
         "properties": {
           "presentationId": {
-            "type": "string",
-            "description": "Presentation ID"
+            "type": "string"
           },
           "pageObjectId": {
-            "type": "string",
-            "description": "Slide page object ID"
+            "type": "string"
           },
           "shapeType": {
             "type": "string",
@@ -6632,27 +6353,22 @@
               "STAR",
               "ROUND_RECTANGLE",
               "ARROW"
-            ],
-            "description": "Shape type"
+            ]
           },
           "x": {
-            "type": "number",
-            "description": "X position in EMU"
+            "type": "number"
           },
           "y": {
-            "type": "number",
-            "description": "Y position in EMU"
+            "type": "number"
           },
           "width": {
-            "type": "number",
-            "description": "Width in EMU"
+            "type": "number"
           },
           "height": {
-            "type": "number",
-            "description": "Height in EMU"
+            "type": "number"
           },
           "backgroundColor": {
-            "description": "Fill color (RGBA 0-1)",
+            "description": "RGBA 0-1.",
             "type": "object",
             "properties": {
               "red": {
@@ -6691,7 +6407,7 @@
     },
     {
       "name": "getSpeakerNotes",
-      "description": "Get the speaker notes from a specific slide in a Google Slides presentation.",
+      "description": "Get a slide's speaker notes.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -6700,13 +6416,12 @@
         "type": "object",
         "properties": {
           "presentationId": {
-            "type": "string",
-            "description": "Presentation ID"
+            "type": "string"
           },
           "slideIndex": {
             "type": "number",
             "minimum": 0,
-            "description": "Slide index (0-based)"
+            "description": "0-based."
           }
         },
         "required": [
@@ -6717,7 +6432,7 @@
     },
     {
       "name": "updateSpeakerNotes",
-      "description": "Update the speaker notes for a specific slide in a Google Slides presentation.",
+      "description": "Replace a slide's speaker notes.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -6728,17 +6443,15 @@
         "type": "object",
         "properties": {
           "presentationId": {
-            "type": "string",
-            "description": "Presentation ID"
+            "type": "string"
           },
           "slideIndex": {
             "type": "number",
             "minimum": 0,
-            "description": "Slide index (0-based)"
+            "description": "0-based."
           },
           "notes": {
-            "type": "string",
-            "description": "Speaker notes content"
+            "type": "string"
           }
         },
         "required": [
@@ -6750,7 +6463,7 @@
     },
     {
       "name": "deleteSlide",
-      "description": "Delete a slide from a Google Slides presentation.",
+      "description": "Delete a slide.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -6761,12 +6474,10 @@
         "type": "object",
         "properties": {
           "presentationId": {
-            "type": "string",
-            "description": "Presentation ID"
+            "type": "string"
           },
           "slideObjectId": {
-            "type": "string",
-            "description": "Object ID of the slide to delete"
+            "type": "string"
           }
         },
         "required": [
@@ -6777,7 +6488,7 @@
     },
     {
       "name": "duplicateSlide",
-      "description": "Duplicate a slide in a Google Slides presentation.",
+      "description": "Duplicate a slide.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -6788,12 +6499,10 @@
         "type": "object",
         "properties": {
           "presentationId": {
-            "type": "string",
-            "description": "Presentation ID"
+            "type": "string"
           },
           "slideObjectId": {
-            "type": "string",
-            "description": "Object ID of the slide to duplicate"
+            "type": "string"
           }
         },
         "required": [
@@ -6804,7 +6513,7 @@
     },
     {
       "name": "reorderSlides",
-      "description": "Reorder one or more slides in a Google Slides presentation by moving them to a target index.",
+      "description": "Move slides to a new position.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -6815,21 +6524,19 @@
         "type": "object",
         "properties": {
           "presentationId": {
-            "type": "string",
-            "description": "Presentation ID"
+            "type": "string"
           },
           "slideObjectIds": {
             "minItems": 1,
             "type": "array",
             "items": {
               "type": "string"
-            },
-            "description": "Array of slide object IDs to move"
+            }
           },
           "insertionIndex": {
             "type": "integer",
             "minimum": 0,
-            "description": "Target insertion index (0-based)"
+            "description": "0-based."
           }
         },
         "required": [
@@ -6841,7 +6548,7 @@
     },
     {
       "name": "replaceAllTextInSlides",
-      "description": "Find and replace all matching text across all slides in a Google Slides presentation.",
+      "description": "Replace all matching text across a presentation.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -6852,20 +6559,16 @@
         "type": "object",
         "properties": {
           "presentationId": {
-            "type": "string",
-            "description": "Presentation ID"
+            "type": "string"
           },
           "containsText": {
-            "type": "string",
-            "description": "Text to search for"
+            "type": "string"
           },
           "replaceText": {
-            "type": "string",
-            "description": "Replacement text"
+            "type": "string"
           },
           "matchCase": {
             "default": false,
-            "description": "Case-sensitive match",
             "type": "boolean"
           }
         },
@@ -6878,7 +6581,7 @@
     },
     {
       "name": "exportSlideThumbnail",
-      "description": "Export a slide as a thumbnail image URL (PNG or JPEG) from a Google Slides presentation.",
+      "description": "Get a PNG or JPEG thumbnail URL for a slide.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -6887,16 +6590,13 @@
         "type": "object",
         "properties": {
           "presentationId": {
-            "type": "string",
-            "description": "Presentation ID"
+            "type": "string"
           },
           "slideObjectId": {
-            "type": "string",
-            "description": "Slide object ID"
+            "type": "string"
           },
           "mimeType": {
             "default": "PNG",
-            "description": "Image format",
             "type": "string",
             "enum": [
               "PNG",
@@ -6905,7 +6605,6 @@
           },
           "size": {
             "default": "LARGE",
-            "description": "Thumbnail size",
             "type": "string",
             "enum": [
               "SMALL",
@@ -6924,7 +6623,7 @@
   "tasks": [
     {
       "name": "listTaskLists",
-      "description": "Lists all Google Task lists for the authenticated user. Returns the id and title of each list.",
+      "description": "List your Google Tasks lists.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -6936,7 +6635,7 @@
     },
     {
       "name": "createTaskList",
-      "description": "Creates a new Google Tasks task list with the given title.",
+      "description": "Create a task list.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -6947,8 +6646,7 @@
         "type": "object",
         "properties": {
           "title": {
-            "type": "string",
-            "description": "Title for the new task list"
+            "type": "string"
           }
         },
         "required": [
@@ -6958,7 +6656,7 @@
     },
     {
       "name": "deleteTaskList",
-      "description": "Permanently deletes a task list and all tasks within it.",
+      "description": "Permanently delete a task list and its tasks.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -6969,8 +6667,7 @@
         "type": "object",
         "properties": {
           "taskListId": {
-            "type": "string",
-            "description": "ID of the task list to delete"
+            "type": "string"
           }
         },
         "required": [
@@ -6980,7 +6677,7 @@
     },
     {
       "name": "listTasks",
-      "description": "Lists tasks in a Google Tasks task list. Optionally filter by completion status or due date range.",
+      "description": "List tasks in a list, optionally by completion or due range.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -6989,19 +6686,17 @@
         "type": "object",
         "properties": {
           "taskListId": {
-            "type": "string",
-            "description": "ID of the task list to read from"
+            "type": "string"
           },
           "showCompleted": {
-            "description": "Whether to include completed tasks (default: true)",
             "type": "boolean"
           },
           "dueMin": {
-            "description": "Lower bound for due date filter, RFC 3339 or plain date (e.g. \"2025-04-01\")",
+            "description": "RFC 3339 or YYYY-MM-DD.",
             "type": "string"
           },
           "dueMax": {
-            "description": "Upper bound for due date filter, RFC 3339 or plain date (e.g. \"2025-04-30\")",
+            "description": "RFC 3339 or YYYY-MM-DD.",
             "type": "string"
           }
         },
@@ -7012,7 +6707,7 @@
     },
     {
       "name": "createTask",
-      "description": "Creates a new task in a Google Tasks task list.",
+      "description": "Create a task.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -7023,19 +6718,16 @@
         "type": "object",
         "properties": {
           "taskListId": {
-            "type": "string",
-            "description": "ID of the task list to add the task to"
+            "type": "string"
           },
           "title": {
-            "type": "string",
-            "description": "Title of the task"
+            "type": "string"
           },
           "notes": {
-            "description": "Optional notes or description for the task",
             "type": "string"
           },
           "due": {
-            "description": "Optional due date in RFC 3339 or plain date format (e.g. \"2025-04-30\")",
+            "description": "RFC 3339 or YYYY-MM-DD.",
             "type": "string"
           }
         },
@@ -7047,7 +6739,7 @@
     },
     {
       "name": "updateTask",
-      "description": "Updates fields on an existing task. Only provided fields are changed; omitted fields are left as-is.",
+      "description": "Update a task; omitted fields are unchanged.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -7058,27 +6750,22 @@
         "type": "object",
         "properties": {
           "taskListId": {
-            "type": "string",
-            "description": "ID of the task list containing the task"
+            "type": "string"
           },
           "taskId": {
-            "type": "string",
-            "description": "ID of the task to update"
+            "type": "string"
           },
           "title": {
-            "description": "New title for the task",
             "type": "string"
           },
           "notes": {
-            "description": "New notes for the task",
             "type": "string"
           },
           "due": {
-            "description": "New due date in RFC 3339 or plain date format (e.g. \"2025-04-30\")",
+            "description": "RFC 3339 or YYYY-MM-DD.",
             "type": "string"
           },
           "status": {
-            "description": "New status for the task",
             "type": "string",
             "enum": [
               "needsAction",
@@ -7094,7 +6781,7 @@
     },
     {
       "name": "completeTask",
-      "description": "Marks a task as completed.",
+      "description": "Mark a task completed.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -7105,12 +6792,10 @@
         "type": "object",
         "properties": {
           "taskListId": {
-            "type": "string",
-            "description": "ID of the task list containing the task"
+            "type": "string"
           },
           "taskId": {
-            "type": "string",
-            "description": "ID of the task to complete"
+            "type": "string"
           }
         },
         "required": [
@@ -7121,7 +6806,7 @@
     },
     {
       "name": "deleteTask",
-      "description": "Permanently deletes a task.",
+      "description": "Permanently delete a task.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -7132,12 +6817,10 @@
         "type": "object",
         "properties": {
           "taskListId": {
-            "type": "string",
-            "description": "ID of the task list containing the task"
+            "type": "string"
           },
           "taskId": {
-            "type": "string",
-            "description": "ID of the task to delete"
+            "type": "string"
           }
         },
         "required": [
@@ -7150,7 +6833,7 @@
   "maps": [
     {
       "name": "mapsGeocode",
-      "description": "Convert an address to coordinates, a formatted address, and a Google place ID. Use mapsReverseGeocode for coordinates you already have.",
+      "description": "Convert an address to coordinates and a place ID. Use mapsReverseGeocode for coordinates.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -7160,8 +6843,7 @@
         "properties": {
           "address": {
             "type": "string",
-            "minLength": 1,
-            "description": "The street address or place name to geocode"
+            "minLength": 1
           }
         },
         "required": [
@@ -7171,7 +6853,7 @@
     },
     {
       "name": "mapsReverseGeocode",
-      "description": "Convert coordinates to the nearest formatted street address. Use mapsGeocode when starting with an address.",
+      "description": "Convert coordinates to the nearest address. Use mapsGeocode for an address.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -7182,14 +6864,12 @@
           "latitude": {
             "type": "number",
             "minimum": -90,
-            "maximum": 90,
-            "description": "Latitude in degrees"
+            "maximum": 90
           },
           "longitude": {
             "type": "number",
             "minimum": -180,
-            "maximum": 180,
-            "description": "Longitude in degrees"
+            "maximum": 180
           }
         },
         "required": [
@@ -7200,7 +6880,7 @@
     },
     {
       "name": "mapsSearchNearby",
-      "description": "Find places within a radius of known coordinates, optionally filtering by place types or a keyword. Use mapsSearchPlaces for a free-text query with an optional location bias.",
+      "description": "Find places within a radius of coordinates, by type or keyword. Use mapsSearchPlaces for a free-text query.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -7211,23 +6891,21 @@
           "latitude": {
             "type": "number",
             "minimum": -90,
-            "maximum": 90,
-            "description": "Center latitude in degrees"
+            "maximum": 90
           },
           "longitude": {
             "type": "number",
             "minimum": -180,
-            "maximum": 180,
-            "description": "Center longitude in degrees"
+            "maximum": 180
           },
           "radiusMeters": {
             "type": "number",
             "exclusiveMinimum": 0,
             "maximum": 50000,
-            "description": "Search radius in meters (max 50000)"
+            "description": "Meters."
           },
           "includedTypes": {
-            "description": "Place types to include, e.g. [\"restaurant\", \"gym\"]",
+            "description": "e.g. [\"restaurant\"].",
             "maxItems": 50,
             "type": "array",
             "items": {
@@ -7235,13 +6913,11 @@
             }
           },
           "keyword": {
-            "description": "Free-text query ranked server-side by Text Search, biased to the radius",
             "type": "string",
             "minLength": 1
           },
           "maxResults": {
             "default": 10,
-            "description": "Maximum places to return (default 10, max 20)",
             "type": "integer",
             "minimum": 1,
             "maximum": 20
@@ -7256,7 +6932,7 @@
     },
     {
       "name": "mapsSearchPlaces",
-      "description": "Search Google Places with free text and an optional circular location bias. Use mapsSearchNearby for a search centered on known coordinates.",
+      "description": "Search places by free text, optionally biased to a circle. Use mapsSearchNearby around known coordinates.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -7266,30 +6942,26 @@
         "properties": {
           "query": {
             "type": "string",
-            "minLength": 1,
-            "description": "Free-text place search, e.g. \"vegan restaurants in Lafayette IN\""
+            "minLength": 1
           },
           "locationBias": {
-            "description": "Optional circular area to bias results toward",
             "type": "object",
             "properties": {
               "latitude": {
                 "type": "number",
                 "minimum": -90,
-                "maximum": 90,
-                "description": "Bias center latitude"
+                "maximum": 90
               },
               "longitude": {
                 "type": "number",
                 "minimum": -180,
-                "maximum": 180,
-                "description": "Bias center longitude"
+                "maximum": 180
               },
               "radiusMeters": {
                 "type": "number",
                 "exclusiveMinimum": 0,
                 "maximum": 50000,
-                "description": "Bias radius in meters (max 50000)"
+                "description": "Meters."
               }
             },
             "required": [
@@ -7300,7 +6972,6 @@
           },
           "maxResults": {
             "default": 10,
-            "description": "Maximum places to return (default 10, max 20)",
             "type": "integer",
             "minimum": 1,
             "maximum": 20
@@ -7313,7 +6984,7 @@
     },
     {
       "name": "mapsPlaceDetails",
-      "description": "Get contact, hours, rating, price, type, map link, and location details for a place ID.",
+      "description": "Get contact, hours, rating, price and location for a place ID.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -7323,8 +6994,7 @@
         "properties": {
           "placeId": {
             "type": "string",
-            "minLength": 1,
-            "description": "Google place ID (from mapsGeocode or the search tools)"
+            "minLength": 1
           }
         },
         "required": [
@@ -7334,7 +7004,7 @@
     },
     {
       "name": "mapsDirections",
-      "description": "Get a route summary and turn-by-turn instructions between addresses or coordinates.",
+      "description": "Get a route summary and turn-by-turn directions between addresses or coordinates.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -7346,8 +7016,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "minLength": 1,
-                "description": "An address or place name"
+                "minLength": 1
               },
               {
                 "type": "object",
@@ -7355,31 +7024,26 @@
                   "latitude": {
                     "type": "number",
                     "minimum": -90,
-                    "maximum": 90,
-                    "description": "Latitude in degrees"
+                    "maximum": 90
                   },
                   "longitude": {
                     "type": "number",
                     "minimum": -180,
-                    "maximum": 180,
-                    "description": "Longitude in degrees"
+                    "maximum": 180
                   }
                 },
                 "required": [
                   "latitude",
                   "longitude"
-                ],
-                "description": "Explicit coordinates"
+                ]
               }
-            ],
-            "description": "Route start: address string or {latitude, longitude}"
+            ]
           },
           "destination": {
             "anyOf": [
               {
                 "type": "string",
-                "minLength": 1,
-                "description": "An address or place name"
+                "minLength": 1
               },
               {
                 "type": "object",
@@ -7387,24 +7051,20 @@
                   "latitude": {
                     "type": "number",
                     "minimum": -90,
-                    "maximum": 90,
-                    "description": "Latitude in degrees"
+                    "maximum": 90
                   },
                   "longitude": {
                     "type": "number",
                     "minimum": -180,
-                    "maximum": 180,
-                    "description": "Longitude in degrees"
+                    "maximum": 180
                   }
                 },
                 "required": [
                   "latitude",
                   "longitude"
-                ],
-                "description": "Explicit coordinates"
+                ]
               }
-            ],
-            "description": "Route end: address string or {latitude, longitude}"
+            ]
           },
           "travelMode": {
             "type": "string",
@@ -7413,11 +7073,10 @@
               "WALK",
               "BICYCLE",
               "TRANSIT"
-            ],
-            "description": "Travel mode for the route"
+            ]
           },
           "departureTime": {
-            "description": "RFC 3339 departure time. Omit to depart now. Must be in the future unless travelMode is TRANSIT (the Routes API rejects past times for other modes).",
+            "description": "RFC 3339; default now. Future unless TRANSIT.",
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"

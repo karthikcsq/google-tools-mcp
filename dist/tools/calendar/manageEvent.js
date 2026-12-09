@@ -6,75 +6,68 @@ export function register(server) {
     server.addTool({
         name: 'manageEvent',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description:
-            'Create, update, or delete a calendar event. Supports attendees, Google Meet, reminders, attachments, visibility, and transparency settings. IMPORTANT: To modify an existing event, always use action "update" with the existing event_id. Never delete and recreate an event to make changes — this destroys the event ID, attendee RSVPs, and sent notifications.',
+        description: 'Create, update or delete a calendar event with attendees, Meet, reminders, recurrence and visibility. To change an event use update with its event_id; never delete and recreate, which loses the ID, RSVPs and sent notifications.',
         parameters: z.object({
-            action: z.enum(['create', 'update', 'delete']).describe('The operation to perform. Use "update" to modify existing events — do not delete and recreate. "delete" should only be used to permanently remove an event, not to redo one.'),
+            action: z.enum(['create', 'update', 'delete']),
             calendar_id: z
                 .string()
                 .optional()
-                .default('primary')
-                .describe('Calendar ID. Defaults to "primary".'),
+                .default('primary'),
             event_id: z
                 .string()
                 .optional()
-                .describe('Event ID — required for update and delete.'),
+                .describe('Required for update and delete.'),
             summary: z
                 .string()
                 .optional()
-                .describe('Event title. Required for create.'),
+                .describe('Title; required for create.'),
             start_time: z
                 .string()
                 .optional()
-                .describe('Start time in RFC3339 format (e.g. "2025-03-15T10:00:00-05:00") or date for all-day (e.g. "2025-03-15"). Required for create.'),
+                .describe('RFC 3339, or a date for all-day. Required for create.'),
             end_time: z
                 .string()
                 .optional()
-                .describe('End time in RFC3339 format or date for all-day. Required for create.'),
+                .describe('RFC 3339, or a date for all-day. Required for create.'),
             description: z.string().optional().describe('Event description/body.'),
-            location: z.string().optional().describe('Event location.'),
+            location: z.string().optional(),
             attendees: z
                 .array(z.string())
-                .optional()
-                .describe('List of attendee email addresses.'),
+                .optional(),
             timezone: z
                 .string()
                 .optional()
-                .describe('Timezone for the event (e.g. "America/New_York"). Defaults to calendar timezone.'),
+                .describe("IANA zone; default the calendar's."),
             add_google_meet: z
                 .boolean()
                 .optional()
-                .describe('If true, adds a Google Meet conference link. If false on update, removes it.'),
+                .describe('false on update removes it.'),
             reminders: z
                 .array(
                     z.object({
-                        method: z.enum(['email', 'popup']).describe('Reminder method.'),
-                        minutes: z.number().describe('Minutes before the event to send reminder.'),
+                        method: z.enum(['email', 'popup']),
+                        minutes: z.number(),
                     })
                 )
-                .optional()
-                .describe('Custom reminders. Overrides calendar defaults.'),
+                .optional(),
             transparency: z
                 .enum(['opaque', 'transparent'])
                 .optional()
-                .describe('"opaque" = busy (default), "transparent" = free/available.'),
+                .describe('transparent = shows as free.'),
             visibility: z
                 .enum(['default', 'public', 'private', 'confidential'])
-                .optional()
-                .describe('Event visibility.'),
+                .optional(),
             color_id: z
                 .string()
-                .optional()
-                .describe('Color ID for the event (1-11). Use listCalendars or Google Calendar docs for color mapping.'),
+                .optional(),
             recurrence: z
                 .array(z.string())
                 .optional()
-                .describe('RRULE recurrence rules (e.g. ["RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR"]). Only for create.'),
+                .describe('Create only, e.g. ["RRULE:FREQ=WEEKLY;BYDAY=MO"].'),
             send_updates: z
                 .enum(['all', 'externalOnly', 'none'])
                 .optional()
-                .default('all')
-                .describe('Who to send email notifications to: "all" = all attendees (default), "externalOnly" = non-Google Calendar attendees only, "none" = no emails.'),
+                .default('all'),
         }),
         execute: async (args, { log }) => {
             const calendar = await getCalendarClient();

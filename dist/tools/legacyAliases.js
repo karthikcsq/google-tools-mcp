@@ -82,12 +82,12 @@ const sendAsBody = z.object({
 });
 const labelBody = {
     name: z.string().describe('The display name of the label'),
-    messageListVisibility: z.enum(['show', 'hide']).optional().describe('Visibility of messages with this label in the message list'),
-    labelListVisibility: z.enum(['labelShow', 'labelShowIfUnread', 'labelHide']).optional().describe('Visibility of the label in the label list'),
+    messageListVisibility: z.enum(['show', 'hide']).optional(),
+    labelListVisibility: z.enum(['labelShow', 'labelShowIfUnread', 'labelHide']).optional(),
     color: z.object({
-        textColor: z.string().describe('The text color as hex string'),
-        backgroundColor: z.string().describe('The background color as hex string'),
-    }).optional().describe('The color settings for the label'),
+        textColor: z.string(),
+        backgroundColor: z.string(),
+    }).optional(),
 };
 const filterCriteria = z.object({
     from: z.string().optional(),
@@ -270,7 +270,7 @@ export const CONSOLIDATED_ALIASES = {
     delete_smime_info: {
         target: 'manageSmime',
         parameters: z.object({
-            sendAsEmail: z.string().describe("The email address in the 'From:' header"),
+            sendAsEmail: z.string().describe('Send-as address.'),
             id: z.string().describe('The S/MIME config ID'),
         }),
         mapParams: (a) => ({ action: 'delete', sendAsEmail: a.sendAsEmail, id: a.id }),
@@ -279,7 +279,7 @@ export const CONSOLIDATED_ALIASES = {
     get_smime_info: {
         target: 'manageSmime',
         parameters: z.object({
-            sendAsEmail: z.string().describe("The email address in the 'From:' header"),
+            sendAsEmail: z.string().describe('Send-as address.'),
             id: z.string().describe('The S/MIME config ID'),
         }),
         mapParams: (a) => ({ action: 'get', sendAsEmail: a.sendAsEmail, id: a.id }),
@@ -288,7 +288,7 @@ export const CONSOLIDATED_ALIASES = {
     insert_smime_info: {
         target: 'manageSmime',
         parameters: z.object({
-            sendAsEmail: z.string().describe("The email address in the 'From:' header"),
+            sendAsEmail: z.string().describe('Send-as address.'),
             encryptedKeyPassword: z.string().describe('Encrypted key password'),
             pkcs12: z.string().describe('PKCS#12 format key pair and certificate chain'),
         }),
@@ -297,14 +297,14 @@ export const CONSOLIDATED_ALIASES = {
     },
     list_smime_info: {
         target: 'manageSmime',
-        parameters: z.object({ sendAsEmail: z.string().describe("The email address in the 'From:' header") }),
+        parameters: z.object({ sendAsEmail: z.string().describe('Send-as address.') }),
         mapParams: (a) => ({ action: 'list', sendAsEmail: a.sendAsEmail }),
         description: 'Lists S/MIME configs for a send-as alias',
     },
     set_default_smime_info: {
         target: 'manageSmime',
         parameters: z.object({
-            sendAsEmail: z.string().describe("The email address in the 'From:' header"),
+            sendAsEmail: z.string().describe('Send-as address.'),
             id: z.string().describe('The S/MIME config ID'),
         }),
         mapParams: (a) => ({ action: 'setDefault', sendAsEmail: a.sendAsEmail, id: a.id }),
@@ -368,11 +368,11 @@ export const CONSOLIDATED_ALIASES = {
             id: z.string().describe('The ID of the label to patch'),
             name: z.string().optional().describe('The display name of the label'),
             messageListVisibility: z.enum(['show', 'hide']).optional().describe('Visibility of messages with this label'),
-            labelListVisibility: z.enum(['labelShow', 'labelShowIfUnread', 'labelHide']).optional().describe('Visibility of the label in the label list'),
+            labelListVisibility: z.enum(['labelShow', 'labelShowIfUnread', 'labelHide']).optional(),
             color: z.object({
-                textColor: z.string().describe('The text color as hex string'),
-                backgroundColor: z.string().describe('The background color as hex string'),
-            }).optional().describe('The color settings for the label'),
+                textColor: z.string(),
+                backgroundColor: z.string(),
+            }).optional(),
         }),
         mapParams: (a) => ({ action: 'patch', ...a }),
         description: 'Patch an existing label (partial update)',

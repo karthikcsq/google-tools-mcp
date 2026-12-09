@@ -12,8 +12,7 @@ export function register(server) {
         description: 'Add a dropdown to a range, or remove it by omitting values. Needs a readCellFormat readHandle for the exact range.',
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('Google Sheets spreadsheet ID (from its URL).'),
+                .string(),
             range: z
                 .string(),
             values: z

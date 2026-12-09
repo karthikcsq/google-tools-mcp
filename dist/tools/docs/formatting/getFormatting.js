@@ -17,8 +17,7 @@ const GetFormattingParameters = DocumentIdParameter.extend({
         .union([RangeTarget, TextFindParameter]),
     tabId: z
         .string()
-        .optional()
-        .describe('Tab ID; default first tab.'),
+        .optional(),
 });
 
 /**

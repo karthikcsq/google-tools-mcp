@@ -99,9 +99,7 @@ export function register(server) {
                 .describe('Bold the first row.'),
             tabId: z
                 .string()
-                .optional()
-                .describe('The ID of the specific tab to insert into. Use listDocumentTabs to get tab IDs. ' +
-                'If not specified, inserts into the first tab.'),
+                .optional(),
             readHandle: ReadHandleParameter,
         }),
         execute: async (args, { log }) => {

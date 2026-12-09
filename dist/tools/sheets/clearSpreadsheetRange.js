@@ -12,8 +12,7 @@ export function register(server) {
         description: 'Clear values in a range, keeping cells and formatting. Every cell must be inside a readSpreadsheet handle whose values still match.',
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('Google Sheets spreadsheet ID (from its URL).'),
+                .string(),
             range: z.string(),
             readHandle: ResourceReadHandleParameter,
         }),

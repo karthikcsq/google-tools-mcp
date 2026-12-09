@@ -23,8 +23,7 @@ export function hexToRgbColor(hex) {
 // --- Zod Schema Fragments for Reusability ---
 export const DocumentIdParameter = z.object({
     documentId: z
-        .string()
-        .describe('Google Docs document ID (from its URL).'),
+        .string(),
 });
 export const RangeParameters = z
     .object({
@@ -74,7 +73,7 @@ export const TextStyleParameters = z
     italic: z.boolean().optional(),
     underline: z.boolean().optional(),
     strikethrough: z.boolean().optional(),
-    fontSize: z.number().min(1).optional().describe('Points.'),
+    fontSize: z.number().min(1).optional(),
     fontFamily: z
         .string()
         .optional(),
@@ -101,10 +100,10 @@ export const ParagraphStyleParameters = z
         .enum(['START', 'END', 'CENTER', 'JUSTIFIED'])
         .optional()
         .describe('START=left, END=right in left-to-right text.'),
-    indentStart: z.number().min(0).optional().describe('Points.'),
-    indentEnd: z.number().min(0).optional().describe('Points.'),
-    spaceAbove: z.number().min(0).optional().describe('Points.'),
-    spaceBelow: z.number().min(0).optional().describe('Points.'),
+    indentStart: z.number().min(0).optional(),
+    indentEnd: z.number().min(0).optional(),
+    spaceAbove: z.number().min(0).optional(),
+    spaceBelow: z.number().min(0).optional(),
     namedStyleType: z
         .enum([
         'NORMAL_TEXT',
@@ -132,8 +131,7 @@ export const ApplyTextStyleToolParameters = DocumentIdParameter.extend({
     style: TextStyleParameters.refine((styleArgs) => Object.values(styleArgs).some((v) => v !== undefined), { message: 'At least one text style option must be provided.' }),
     tabId: z
         .string()
-        .optional()
-        .describe('Tab ID; default first tab.'),
+        .optional(),
 });
 export const ApplyParagraphStyleToolParameters = DocumentIdParameter.extend({
     // Target EITHER by range OR by finding text (tool logic needs to find paragraph boundaries)
@@ -153,8 +151,7 @@ export const ApplyParagraphStyleToolParameters = DocumentIdParameter.extend({
     style: ParagraphStyleParameters.refine((styleArgs) => Object.values(styleArgs).some((v) => v !== undefined), { message: 'At least one paragraph style option must be provided.' }),
     tabId: z
         .string()
-        .optional()
-        .describe('Tab ID; default first tab.'),
+        .optional(),
 });
 // --- Error Classes ---
 // Use publicError()/UserError from ./errors.js for client-facing issues

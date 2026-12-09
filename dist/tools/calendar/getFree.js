@@ -7,46 +7,38 @@ export function register(server) {
     server.addTool({
         name: 'getFree',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description:
-            "Find available calendar time slots. " +
-            "Use getBusy for occupied intervals. " +
-            "Takes a duration and working hours as boundaries, then returns open slots. " +
-            "Uses the freebusy API under the hood — works across your org without calendar sharing.",
+        description: 'Find open slots of a given duration within working hours, across your org. Use getBusy for busy intervals.',
         parameters: z.object({
             time_min: z
                 .string()
-                .describe('Start of search range in RFC3339 format (e.g. "2025-03-15T00:00:00Z").'),
+                .describe('RFC 3339.'),
             time_max: z
                 .string()
-                .describe('End of search range in RFC3339 format (e.g. "2025-03-21T23:59:59Z").'),
+                .describe('RFC 3339.'),
             duration_minutes: z
-                .number()
-                .describe('Required slot duration in minutes (e.g. 30, 60).'),
+                .number(),
             calendar_ids: z
                 .array(z.string())
                 .optional()
-                .default(['primary'])
-                .describe('Calendar IDs or email addresses to check mutual availability. Defaults to ["primary"].'),
+                .default(['primary']),
             working_hours_start: z
                 .string()
                 .optional()
                 .default('09:00')
-                .describe('Start of working hours in HH:MM format (e.g. "09:00"). Defaults to "09:00".'),
+                .describe('HH:MM.'),
             working_hours_end: z
                 .string()
                 .optional()
                 .default('17:00')
-                .describe('End of working hours in HH:MM format (e.g. "17:00"). Defaults to "17:00".'),
+                .describe('HH:MM.'),
             timezone: z
                 .string()
                 .optional()
-                .default('UTC')
-                .describe('Timezone for working hours (e.g. "America/New_York"). Defaults to "UTC".'),
+                .default('UTC'),
             max_results: z
                 .number()
                 .optional()
-                .default(10)
-                .describe('Maximum number of available slots to return. Defaults to 10.'),
+                .default(10),
         }),
         execute: async (args, { log }) => {
             const calendar = await getCalendarClient();

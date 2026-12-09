@@ -11,8 +11,7 @@ export function register(server) {
         description: 'Write values to several non-overlapping ranges in one call. Every target cell must be inside a readSpreadsheet handle whose values still match. Use writeSpreadsheet for one range.',
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('Google Sheets spreadsheet ID (from its URL).'),
+                .string(),
             data: z
                 .array(z.object({
                 range: z.string(),

@@ -12,8 +12,7 @@ export function register(server) {
         parameters: z.object({
             readHandle: ResourceReadHandleParameter,
             spreadsheetId: z
-                .string()
-                .describe('Google Sheets spreadsheet ID (from its URL).'),
+                .string(),
             sheetId: z
                 .number()
                 .int()

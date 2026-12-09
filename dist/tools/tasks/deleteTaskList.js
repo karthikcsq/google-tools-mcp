@@ -6,9 +6,9 @@ export function register(server) {
     server.addTool({
         name: 'deleteTaskList',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description: 'Permanently deletes a task list and all tasks within it.',
+        description: 'Permanently delete a task list and its tasks.',
         parameters: z.object({
-            taskListId: z.string().describe('ID of the task list to delete'),
+            taskListId: z.string(),
         }),
         execute: async (args, { log }) => {
             const tasks = await getTasksClient();

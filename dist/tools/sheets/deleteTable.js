@@ -17,8 +17,7 @@ export function register(server) {
         description: 'Delete a table; keeps cell data unless deleteData is true. Needs a getSpreadsheetInfo readHandle, or with deleteData a readSpreadsheet handle covering the table.',
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('Google Sheets spreadsheet ID (from its URL).'),
+                .string(),
             tableIdentifier: z
                 .string()
                 .describe('Table name or ID from listTables.'),

@@ -181,25 +181,12 @@ export function register(server) {
     server.addTool({
         name: 'manageGmailSettings',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description:
-            'Manage Gmail account settings via a resource/action dispatch. ' +
-            'Provide `resource`, `action`, and (where the action needs a body or identifier) a `payload`.\n\n' +
-            'Valid resource → actions:\n' +
-            '  - imap: get, update (payload: { enabled, expungeBehavior?, maxFolderSize? })\n' +
-            '  - pop: get, update (payload: { accessWindow, disposition })\n' +
-            '  - vacation: get, update (payload: { enableAutoReply, responseSubject?, responseBodyPlainText, restrictToContacts?, restrictToDomain?, startTime?, endTime? })\n' +
-            '  - language: get, update (payload: { displayLanguage })\n' +
-            '  - autoForwarding: get, update (payload: { enabled, emailAddress, disposition })\n' +
-            '  - forwardingAddress: list, get/delete (payload: { forwardingEmail }), create (payload: { forwardingEmail })\n' +
-            '  - delegate: list, get/create/delete (payload: { delegateEmail })\n' +
-            '  - sendAs: list, get/delete/verify (payload: { sendAsEmail }), create/patch/update (payload: { sendAsEmail, displayName?, replyToAddress?, signature?, isPrimary?, treatAsAlias? })',
+        description: 'Manage Gmail settings by resource and action, with payload fields:\n- imap: get, update {enabled, expungeBehavior?, maxFolderSize?}\n- pop: get, update {accessWindow, disposition}\n- vacation: get, update {enableAutoReply, responseSubject?, responseBodyPlainText, restrictToContacts?, restrictToDomain?, startTime?, endTime?}\n- language: get, update {displayLanguage}\n- autoForwarding: get, update {enabled, emailAddress, disposition}\n- forwardingAddress: list; get, create, delete {forwardingEmail}\n- delegate: list; get, create, delete {delegateEmail}\n- sendAs: list; get, delete, verify {sendAsEmail}; create, patch, update {sendAsEmail, displayName?, replyToAddress?, signature?, isPrimary?, treatAsAlias?}',
         parameters: z.object({
-            resource: z.enum(['imap', 'pop', 'vacation', 'language', 'autoForwarding', 'forwardingAddress', 'delegate', 'sendAs'])
-                .describe('The settings resource to operate on'),
-            action: z.enum(['get', 'update', 'list', 'create', 'delete', 'patch', 'verify'])
-                .describe('The operation to perform (must be valid for the chosen resource)'),
+            resource: z.enum(['imap', 'pop', 'vacation', 'language', 'autoForwarding', 'forwardingAddress', 'delegate', 'sendAs']),
+            action: z.enum(['get', 'update', 'list', 'create', 'delete', 'patch', 'verify']),
             payload: z.record(z.string(), z.unknown()).optional()
-                .describe('Resource/action-specific fields (request body or identifier). See the description for valid keys per resource.'),
+                .describe('Fields per resource/action, listed in the description.'),
         }).superRefine((data, ctx) => addPayloadIssues(data.resource, data.action, data.payload, ctx)),
         execute: async ({ resource, action, payload = {} }) => {
             const resourceOps = SETTINGS_OPS[resource];
@@ -221,15 +208,13 @@ export function register(server) {
     server.addTool({
         name: 'manageSmime',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description:
-            'Manage S/MIME configurations for a send-as alias. action: list | get | insert | delete | setDefault. ' +
-            'All actions require sendAsEmail. get/delete/setDefault require id. insert requires encryptedKeyPassword and pkcs12.',
+        description: 'Manage S/MIME configs for a send-as address: list, get/delete/setDefault (id), insert (encryptedKeyPassword, pkcs12).',
         parameters: z.object({
-            action: z.enum(['list', 'get', 'insert', 'delete', 'setDefault']).describe('The S/MIME operation to perform'),
-            sendAsEmail: z.string().describe("The email address in the 'From:' header"),
-            id: z.string().optional().describe('The S/MIME config ID (required for get, delete, setDefault)'),
-            encryptedKeyPassword: z.string().optional().describe('Encrypted key password (required for insert)'),
-            pkcs12: z.string().optional().describe('PKCS#12 format key pair and certificate chain (required for insert)'),
+            action: z.enum(['list', 'get', 'insert', 'delete', 'setDefault']),
+            sendAsEmail: z.string().describe('Send-as address.'),
+            id: z.string().optional(),
+            encryptedKeyPassword: z.string().optional(),
+            pkcs12: z.string().optional().describe('PKCS#12 key and certificate chain.'),
         }),
         execute: async (params) => {
             if (['get', 'delete', 'setDefault'].includes(params.action) && !params.id) {
@@ -271,29 +256,27 @@ export function register(server) {
     server.addTool({
         name: 'manageFilter',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description:
-            'Manage Gmail message filters. action: create | update | preview | delete | get | list. ' +
-            'create requires criteria and filterAction. get/delete/update require id. Update preserves omitted fields and returns the replacement ID and diff. Preview counts matches and samples metadata without writing (maximum 20 pages). Filters apply only to new mail unless applyToExisting is true on create/update. Existing mail receives merged label actions only. Preview ignores id/filterAction and returns {matched, complete, sample}; incomplete counts are lower bounds. Backfill exceeding 20 pages applies no labels. Update returns {filter, diff}; backfill adds appliedToExisting. Set fields to null to clear them during update; supplied arrays replace old arrays. Preview and label backfill refuse excludeChats: true, require single non-keyword tokens for from, to and negatedQuery, and reject quotes or parentheses in subject and query.',
+        description: 'Manage Gmail filters: create (criteria, filterAction), update/get/delete (id), list, preview. Filters affect new mail only unless applyToExisting (label actions only, max 20 pages). update keeps omitted fields (null clears; arrays replace) and returns {filter, diff} with a new ID. preview returns {matched, complete, sample} without writing; incomplete counts are lower bounds. preview and backfill reject excludeChats, need single plain tokens for from, to and negatedQuery, and reject quotes or parentheses in subject and query.',
         parameters: z.object({
-            action: z.enum(['create', 'update', 'preview', 'delete', 'get', 'list']).describe('The filter operation to perform'),
-            id: z.string().optional().describe('The filter ID (required for get, update and delete)'),
-            applyToExisting: z.boolean().optional().describe('On create/update, apply merged label actions to matching existing incoming messages. Forwarding is skipped.'),
+            action: z.enum(['create', 'update', 'preview', 'delete', 'get', 'list']),
+            id: z.string().optional(),
+            applyToExisting: z.boolean().optional().describe('Also label matching existing mail (no forwarding).'),
             criteria: z.object({
-                from: z.string().nullish().describe("Sender's display name or email"),
-                to: z.string().nullish().describe("Recipient's display name or email"),
-                subject: z.string().nullish().describe('Case-insensitive phrase in subject'),
-                query: z.string().nullish().describe('Gmail search query for filter criteria'),
-                negatedQuery: z.string().nullish().describe('Query for criteria the message must NOT match'),
-                hasAttachment: z.boolean().nullish().describe('Whether the message has any attachment'),
-                excludeChats: z.boolean().nullish().describe('Exclude chats from results'),
-                size: z.number().nullish().describe('Size of RFC822 message in bytes'),
-                sizeComparison: z.enum(['smaller', 'larger']).nullish().describe('Size comparison operator'),
-            }).strict().optional().describe('Filter criteria (required for create and preview)'),
+                from: z.string().nullish(),
+                to: z.string().nullish(),
+                subject: z.string().nullish(),
+                query: z.string().nullish(),
+                negatedQuery: z.string().nullish(),
+                hasAttachment: z.boolean().nullish(),
+                excludeChats: z.boolean().nullish(),
+                size: z.number().nullish().describe('Bytes.'),
+                sizeComparison: z.enum(['smaller', 'larger']).nullish(),
+            }).strict().optional(),
             filterAction: z.object({
-                addLabelIds: z.array(z.string()).nullish().describe('Labels to add'),
-                removeLabelIds: z.array(z.string()).nullish().describe('Labels to remove'),
-                forward: z.string().nullish().describe('Email to forward to'),
-            }).strict().optional().describe('Actions on matching messages (required for create)'),
+                addLabelIds: z.array(z.string()).nullish(),
+                removeLabelIds: z.array(z.string()).nullish(),
+                forward: z.string().nullish(),
+            }).strict().optional(),
         }),
         execute: async (params, { log } = {}) => {
             if (params.action === 'preview' && (!params.criteria || Object.values(params.criteria).includes(null))) {
@@ -337,7 +320,7 @@ export function register(server) {
     server.addTool({
         name: 'getProfile',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: 'Get the current user\'s Gmail profile',
+        description: "Get the user's Gmail profile.",
         parameters: z.object({}),
         execute: async () => {
             const gmail = await getGmailClient();
@@ -349,11 +332,11 @@ export function register(server) {
     server.addTool({
         name: 'watchMailbox',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description: 'Watch for changes to the user\'s mailbox via Cloud Pub/Sub',
+        description: 'Push mailbox changes to a Cloud Pub/Sub topic.',
         parameters: z.object({
-            topicName: z.string().describe("Cloud Pub/Sub topic to publish notifications to"),
-            labelIds: z.array(z.string()).optional().describe("Label IDs to restrict notifications to"),
-            labelFilterAction: z.enum(['include', 'exclude']).optional().describe("Whether to include or exclude specified labels"),
+            topicName: z.string(),
+            labelIds: z.array(z.string()).optional(),
+            labelFilterAction: z.enum(['include', 'exclude']).optional(),
         }),
         execute: async (params) => {
             const gmail = await getGmailClient();
@@ -365,7 +348,7 @@ export function register(server) {
     server.addTool({
         name: 'stopMailWatch',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
-        description: 'Stop receiving push notifications for the user\'s mailbox',
+        description: 'Stop mailbox push notifications.',
         parameters: z.object({}),
         execute: async () => {
             const gmail = await getGmailClient();

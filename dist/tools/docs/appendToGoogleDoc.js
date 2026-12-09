@@ -22,8 +22,7 @@ export function register(server) {
                 .default(true),
             tabId: z
                 .string()
-                .optional()
-                .describe('Tab ID; default first tab.'),
+                .optional(),
             readHandle: ReadHandleParameter,
         }),
         execute: async (args, { log }) => {

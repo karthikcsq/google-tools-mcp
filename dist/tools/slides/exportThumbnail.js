@@ -6,12 +6,12 @@ export function register(server) {
     server.addTool({
         name: 'exportSlideThumbnail',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: 'Export a slide as a thumbnail image URL (PNG or JPEG) from a Google Slides presentation.',
+        description: 'Get a PNG or JPEG thumbnail URL for a slide.',
         parameters: z.object({
-            presentationId: z.string().describe('Presentation ID'),
-            slideObjectId: z.string().describe('Slide object ID'),
-            mimeType: z.enum(['PNG', 'JPEG']).optional().default('PNG').describe('Image format'),
-            size: z.enum(['SMALL', 'MEDIUM', 'LARGE']).optional().default('LARGE').describe('Thumbnail size'),
+            presentationId: z.string(),
+            slideObjectId: z.string(),
+            mimeType: z.enum(['PNG', 'JPEG']).optional().default('PNG'),
+            size: z.enum(['SMALL', 'MEDIUM', 'LARGE']).optional().default('LARGE'),
         }),
         execute: async (args, { log }) => {
             const slidesApi = await getSlidesClient();

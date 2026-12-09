@@ -10,8 +10,7 @@ export function register(server) {
         description: 'Append rows after the last row with content in a sheet range. Use appendTableRows for a table.',
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('Google Sheets spreadsheet ID (from its URL).'),
+                .string(),
             range: z
                 .string()
                 .describe('Where to append, e.g. Sheet1!A1.'),

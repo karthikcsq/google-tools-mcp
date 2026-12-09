@@ -14,8 +14,7 @@ export function register(server) {
         description: 'Delete a sheet (tab). Needs a getSpreadsheetInfo readHandle and a valueReadHandle.',
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('Google Sheets spreadsheet ID (from its URL).'),
+                .string(),
             sheetId: z
                 .number()
                 .int()

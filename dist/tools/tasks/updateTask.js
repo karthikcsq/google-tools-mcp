@@ -6,21 +6,19 @@ export function register(server) {
     server.addTool({
         name: 'updateTask',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description:
-            'Updates fields on an existing task. Only provided fields are changed; omitted fields are left as-is.',
+        description: 'Update a task; omitted fields are unchanged.',
         parameters: z.object({
-            taskListId: z.string().describe('ID of the task list containing the task'),
-            taskId: z.string().describe('ID of the task to update'),
-            title: z.string().optional().describe('New title for the task'),
-            notes: z.string().optional().describe('New notes for the task'),
+            taskListId: z.string(),
+            taskId: z.string(),
+            title: z.string().optional(),
+            notes: z.string().optional(),
             due: z
                 .string()
                 .optional()
-                .describe('New due date in RFC 3339 or plain date format (e.g. "2025-04-30")'),
+                .describe('RFC 3339 or YYYY-MM-DD.'),
             status: z
                 .enum(['needsAction', 'completed'])
-                .optional()
-                .describe('New status for the task'),
+                .optional(),
         }),
         execute: async (args, { log }) => {
             const tasks = await getTasksClient();

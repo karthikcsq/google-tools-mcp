@@ -98,8 +98,7 @@ export function register(server) {
         description: 'Read formatting, dropdown validation and column pixel widths in a bounded range. Its readHandle authorizes formatCells, setDropdownValidation, copyFormatting, setColumnWidths and autoResizeColumns there. Use readSpreadsheet for values.',
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('Google Sheets spreadsheet ID (from its URL).'),
+                .string(),
             range: z
                 .string(),
         }),

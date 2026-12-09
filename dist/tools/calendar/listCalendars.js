@@ -6,8 +6,7 @@ export function register(server) {
     server.addTool({
         name: 'listCalendars',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description:
-            'Lists all calendars accessible to the authenticated user. Returns calendar name, ID, access role, and whether it is the primary calendar.',
+        description: 'List calendars you can access with name, ID, access role and primary flag.',
         parameters: z.object({}),
         execute: async (_args, { log }) => {
             const calendar = await getCalendarClient();

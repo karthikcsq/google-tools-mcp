@@ -6,19 +6,18 @@ export function register(server) {
     server.addTool({
         name: 'createSlidesTextBox',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description:
-            'Create a text box on a slide in Google Slides. Position and size are in EMU (English Metric Units: 914400 EMU = 1 inch).',
+        description: 'Add a text box to a slide. Position and size in EMU (914400 = 1 inch).',
         parameters: z.object({
-            presentationId: z.string().describe('Presentation ID'),
-            pageObjectId: z.string().describe('Slide page object ID'),
-            text: z.string().describe('Text content'),
-            x: z.number().describe('X position in EMU'),
-            y: z.number().describe('Y position in EMU'),
-            width: z.number().describe('Width in EMU'),
-            height: z.number().describe('Height in EMU'),
-            fontSize: z.number().optional().describe('Font size in points'),
-            bold: z.boolean().optional().describe('Make text bold'),
-            italic: z.boolean().optional().describe('Make text italic'),
+            presentationId: z.string(),
+            pageObjectId: z.string(),
+            text: z.string(),
+            x: z.number(),
+            y: z.number(),
+            width: z.number(),
+            height: z.number(),
+            fontSize: z.number().optional(),
+            bold: z.boolean().optional(),
+            italic: z.boolean().optional(),
         }),
         execute: async (args, { log }) => {
             const slidesApi = await getSlidesClient();

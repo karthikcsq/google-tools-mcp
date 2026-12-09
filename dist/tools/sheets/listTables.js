@@ -9,8 +9,7 @@ export function register(server) {
         description: 'List tables in a spreadsheet or one sheet, with names and IDs.',
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('Google Sheets spreadsheet ID (from its URL).'),
+                .string(),
             sheetName: z
                 .string()
                 .optional(),

@@ -11,8 +11,7 @@ export function register(server) {
         description: 'Delete a chart by the ID insertChart or getSpreadsheetInfo returned. Needs a getSpreadsheetInfo readHandle.',
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('Google Sheets spreadsheet ID (from its URL).'),
+                .string(),
             chartId: z.number().int(),
             readHandle: ResourceReadHandleParameter,
         }),

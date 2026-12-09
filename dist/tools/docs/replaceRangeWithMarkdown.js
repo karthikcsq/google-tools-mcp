@@ -391,7 +391,7 @@ const ReplaceRangeParameters = DocumentIdParameter.extend({
     lineBreakMode: z.enum(['preserve', 'commonmark']).optional().default('commonmark').describe("'preserve' keeps single newlines as soft returns; 'commonmark' folds them to spaces."),
     onFidelityLoss: z.enum(['block', 'warn']).optional().default('block').describe("When the range holds images, footnotes or a table of contents: 'block' refuses, 'warn' proceeds."),
     dryRun: z.boolean().optional().default(false),
-    tabId: z.string().optional().describe('Tab ID; default first tab.'),
+    tabId: z.string().optional(),
     expectedRevisionId: z.string().optional().describe('Refuse unless the readHandle was issued for this revision (assertion, not authorization).'),
     readHandle: ReadHandleParameter,
 });

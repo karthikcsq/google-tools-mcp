@@ -94,21 +94,16 @@ export function register(server) {
     server.addTool({
         name: 'getThread',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: "Fetch one Gmail conversation by thread ID. " +
-            "Use getMessage for one message or batchGetThreads for several conversations. " +
-            "Clean mode removes quoted reply history when it can be safely identified; an ambiguous Outlook-style quote (no \">\" prefixes to mark where it ends) is left in the body rather than guessed at, and flagged via quotedHistoryAmbiguous/quotedHistoryNote. " +
-            "Full mode returns raw MIME trees with decoded text bodies limited by maxBodyChars. " +
-            "Use maxMessages (latest N) or messageIds to fetch only the messages you need. " +
-            "Note: maxBodyChars caps each message body independently, not the total response size. maxResponseChars bounds the aggregate response and truncates (keeping the latest messages) with a truncationNote when the thread is too large.",
+        description: 'Fetch one Gmail conversation. Use getMessage for one message, batchGetThreads for several conversations. Ambiguous quoted history is kept and flagged (quotedHistoryAmbiguous). Narrow with maxMessages or messageIds; maxResponseChars (default 100000) drops the oldest messages when exceeded.',
         parameters: z.object({
-            id: z.string().describe("The ID of the thread to retrieve"),
-            format: z.enum(['full', 'clean', 'metadata']).optional().default('clean').describe("Response format for each message: clean (default), metadata (headers only), or full (raw MIME tree)"),
-            maxBodyChars: z.number().optional().default(3000).describe("Max decoded chars per text body — per message in clean mode, per MIME text part in full mode; not a whole-response cap. Oversized undecoded parts (e.g. HTML) are omitted with a totalChars note. 0 = unlimited."),
-            includeQuoted: z.boolean().optional().default(false).describe("In clean mode: skip quote detection entirely and always return the full body, including any quoted reply history. Default false. Use this if quotedHistoryAmbiguous keeps showing up and you'd rather have the full text every time than a per-message flag."),
-            includeBodyHtml: z.boolean().optional().describe("In full mode only: whether to include parsed HTML body parts"),
-            messageIds: z.array(z.string()).optional().describe("Only include messages with these IDs in the thread response. An empty array is treated as no filter."),
-            maxMessages: z.number().optional().describe("Only include the latest N messages of the thread (applied after messageIds). Omit for all. 0 or a negative value means unlimited. Fractional values are floored. Use 1-2 for the usual 'just the latest reply' case."),
-            maxResponseChars: z.number().optional().default(DEFAULT_MAX_RESPONSE_CHARS).describe(`Whole-response character budget across all messages combined (unlike maxBodyChars, which only caps each message independently). When exceeded, the oldest messages are dropped (keeping the latest) and the response reports responseTruncated/totalMessages/includedMessages/truncationNote. Default ${DEFAULT_MAX_RESPONSE_CHARS}. 0 = unlimited.`),
+            id: z.string(),
+            format: z.enum(['full', 'clean', 'metadata']).optional().default('clean').describe('clean strips quoted history; metadata is headers only; full is the MIME tree.'),
+            maxBodyChars: z.number().optional().default(3000).describe('Per text body, not per response; 0 = unlimited.'),
+            includeQuoted: z.boolean().optional().default(false).describe('Clean format: keep quoted history instead of detecting it.'),
+            includeBodyHtml: z.boolean().optional().describe('full format only.'),
+            messageIds: z.array(z.string()).optional().describe('Only these message IDs; [] = all.'),
+            maxMessages: z.number().optional().describe('Latest N after messageIds; omit or 0 for all.'),
+            maxResponseChars: z.number().optional().default(DEFAULT_MAX_RESPONSE_CHARS).describe('Whole-response budget; oldest messages drop first. 0 = unlimited.'),
         }),
         execute: async (params) => {
             const gmail = await getGmailClient();
@@ -124,23 +119,19 @@ export function register(server) {
     server.addTool({
         name: 'listThreads',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: "Search or page through Gmail conversations. " +
-            "Use listMessages for individual messages or batchGetThreads for known IDs. " +
-            "Clean mode removes quoted reply history when it can be safely identified; an ambiguous Outlook-style quote (no \">\" prefixes to mark where it ends) is left in the body rather than guessed at, and flagged via quotedHistoryAmbiguous/quotedHistoryNote. " +
-            "Full mode limits decoded text bodies with maxBodyChars. " +
-            "Omit format to get bare thread stubs. maxResponseChars bounds the aggregate response size across all fetched threads combined and truncates (dropping the lowest-priority threads, then oldest messages within a thread) with a truncationNote when the call is too large.",
+        description: 'Search Gmail conversations (Gmail search syntax in q). Use listMessages for individual messages, batchGetThreads for known IDs. Without format returns thread stubs. Ambiguous quoted history is kept and flagged. maxResponseChars (default 100000) caps the whole response, dropping threads from the end first.',
         parameters: z.object({
-            maxResults: z.number().optional().describe("Maximum number of threads to return"),
-            pageToken: z.string().optional().describe("Page token to retrieve a specific page of results"),
-            q: z.string().optional().describe("Only return threads matching the specified query"),
-            labelIds: z.array(z.string()).optional().describe("Only return threads with labels that match all specified label IDs"),
-            includeSpamTrash: z.boolean().optional().describe("Include threads from SPAM and TRASH"),
-            format: z.enum(['full', 'clean', 'metadata']).optional().describe("When set, auto-fetches full thread details. metadata=headers only (default when set), clean=with bodies, full=raw MIME tree."),
-            maxBodyChars: z.number().optional().default(3000).describe("Max decoded chars per text body — per message in clean mode, per MIME text part in full mode; not a whole-response cap. Oversized undecoded parts (e.g. HTML) are omitted with a totalChars note. 0 = unlimited."),
-            includeQuoted: z.boolean().optional().default(false).describe("In clean mode: skip quote detection entirely and always return the full body, including any quoted reply history. Default false. Use this if quotedHistoryAmbiguous keeps showing up and you'd rather have the full text every time than a per-message flag."),
-            includeBodyHtml: z.boolean().optional().describe("In full mode only: whether to include parsed HTML body parts"),
-            maxMessages: z.number().optional().describe("Only include the latest N messages per thread. Omit for all. 0 or a negative value means unlimited. Fractional values are floored."),
-            maxResponseChars: z.number().optional().default(DEFAULT_MAX_RESPONSE_CHARS).describe(`Whole-response character budget across every thread this call fetches combined (unlike maxBodyChars, which only caps each message independently, and applies per-thread besides). When exceeded, whole threads are dropped from the end of the list first; each retained thread is also capped individually. Reports responseTruncated/totalThreads/includedThreads/truncationNote at the top level, and the same per-thread when an individual thread's messages were cut. Default ${DEFAULT_MAX_RESPONSE_CHARS}. 0 = unlimited.`),
+            maxResults: z.number().optional(),
+            pageToken: z.string().optional(),
+            q: z.string().optional(),
+            labelIds: z.array(z.string()).optional().describe('Must have all of these.'),
+            includeSpamTrash: z.boolean().optional(),
+            format: z.enum(['full', 'clean', 'metadata']).optional().describe('Also fetch each thread: metadata, clean (with bodies) or full.'),
+            maxBodyChars: z.number().optional().default(3000).describe('Per text body, not per response; 0 = unlimited.'),
+            includeQuoted: z.boolean().optional().default(false).describe('Clean format: keep quoted history instead of detecting it.'),
+            includeBodyHtml: z.boolean().optional().describe('full format only.'),
+            maxMessages: z.number().optional().describe('Latest N messages per thread; omit or 0 for all.'),
+            maxResponseChars: z.number().optional().default(DEFAULT_MAX_RESPONSE_CHARS).describe('Whole-response budget; 0 = unlimited.'),
         }),
         execute: async (params) => {
             const gmail = await getGmailClient();
@@ -189,18 +180,15 @@ export function register(server) {
     server.addTool({
         name: 'batchGetThreads',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: "Fetch multiple Gmail conversations by known thread IDs. " +
-            "Use listThreads to discover IDs or batchGetMessages for individual messages. " +
-            "Clean mode removes quoted reply history when it can be safely identified; an ambiguous Outlook-style quote (no \">\" prefixes to mark where it ends) is left in the body rather than guessed at, and flagged via quotedHistoryAmbiguous/quotedHistoryNote. " +
-            "Full mode limits decoded text bodies with maxBodyChars. maxResponseChars bounds the aggregate response size across all requested threads combined: whole threads are dropped from the end of the ids list first, then each retained thread is capped individually, with truncation reported on the last returned thread (batchResponseTruncated/totalThreadsRequested/includedThreads/truncationNote).",
+        description: 'Fetch several Gmail conversations by ID. Use listThreads to find IDs, batchGetMessages for individual messages. maxResponseChars (default 100000) caps the whole response, dropping threads from the end of ids first.',
         parameters: z.object({
-            ids: z.array(z.string()).describe("The IDs of the threads to retrieve"),
-            format: z.enum(['full', 'clean', 'metadata']).optional().default('clean').describe("Response format for each message: clean (default), metadata (headers only), or full (raw MIME tree)"),
-            maxBodyChars: z.number().optional().default(3000).describe("Max decoded chars per text body — per message in clean mode, per MIME text part in full mode; not a whole-response cap. Oversized undecoded parts (e.g. HTML) are omitted with a totalChars note. 0 = unlimited."),
-            includeQuoted: z.boolean().optional().default(false).describe("In clean mode: skip quote detection entirely and always return the full body, including any quoted reply history. Default false. Use this if quotedHistoryAmbiguous keeps showing up and you'd rather have the full text every time than a per-message flag."),
-            includeBodyHtml: z.boolean().optional().describe("In full mode only: whether to include parsed HTML body parts"),
-            maxMessages: z.number().optional().describe("Only include the latest N messages per thread. Omit for all. 0 or a negative value means unlimited. Fractional values are floored."),
-            maxResponseChars: z.number().optional().default(DEFAULT_MAX_RESPONSE_CHARS).describe(`Whole-response character budget across every requested thread combined (unlike maxBodyChars, which only caps each message independently, and applies per-thread besides). When exceeded, whole threads are dropped from the end of the ids list first; each retained thread is also capped individually. Truncation is reported on the last returned thread via batchResponseTruncated/totalThreadsRequested/includedThreads/truncationNote, and per-thread when an individual thread's messages were cut. Default ${DEFAULT_MAX_RESPONSE_CHARS}. 0 = unlimited.`),
+            ids: z.array(z.string()),
+            format: z.enum(['full', 'clean', 'metadata']).optional().default('clean').describe('clean strips quoted history; metadata is headers only; full is the MIME tree.'),
+            maxBodyChars: z.number().optional().default(3000).describe('Per text body, not per response; 0 = unlimited.'),
+            includeQuoted: z.boolean().optional().default(false).describe('Clean format: keep quoted history instead of detecting it.'),
+            includeBodyHtml: z.boolean().optional().describe('full format only.'),
+            maxMessages: z.number().optional().describe('Latest N messages per thread; omit or 0 for all.'),
+            maxResponseChars: z.number().optional().default(DEFAULT_MAX_RESPONSE_CHARS).describe('Whole-response budget; 0 = unlimited.'),
         }),
         execute: async (params) => {
             const gmail = await getGmailClient();
@@ -240,12 +228,11 @@ export function register(server) {
     server.addTool({
         name: 'modifyThread',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
-        description: "Change labels on messages in a Gmail conversation. " +
-            "Use modifyMessage to select individual messages.",
+        description: 'Add or remove labels on every message in a conversation. Use modifyMessage for individual messages.',
         parameters: z.object({
-            id: z.string().describe("The ID of the thread to modify"),
-            addLabelIds: z.array(z.string()).optional().describe("Label IDs to add"),
-            removeLabelIds: z.array(z.string()).optional().describe("Label IDs to remove"),
+            id: z.string(),
+            addLabelIds: z.array(z.string()).optional(),
+            removeLabelIds: z.array(z.string()).optional(),
         }),
         execute: async (params) => {
             const { id, ...threadData } = params;
@@ -258,10 +245,9 @@ export function register(server) {
     server.addTool({
         name: 'deleteThread',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description: "Permanently delete Gmail conversations. " +
-            "Use trashThread for recoverable removal.",
+        description: 'Permanently delete a conversation (irreversible). Use trashThread to make it recoverable.',
         parameters: z.object({
-            id: z.string().describe("The ID of the thread to delete"),
+            id: z.string(),
         }),
         execute: async (params) => {
             const gmail = await getGmailClient();
@@ -273,12 +259,10 @@ export function register(server) {
     server.addTool({
         name: 'trashThread',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
-        description: "Trash or restore entire Gmail conversations. " +
-            "Use trashMessage for individual messages. " +
-            "Pass a single id or an array of ids.",
+        description: 'Trash or untrash conversations. Use trashMessage for individual messages.',
         parameters: z.object({
-            ids: z.union([z.string(), z.array(z.string())]).describe("Thread ID or array of thread IDs"),
-            action: z.enum(['trash', 'untrash']).describe("'trash' to move to trash, 'untrash' to restore"),
+            ids: z.union([z.string(), z.array(z.string())]),
+            action: z.enum(['trash', 'untrash']),
         }),
         execute: async (params) => {
             const gmail = await getGmailClient();

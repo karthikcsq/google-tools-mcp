@@ -27,8 +27,7 @@ export function register(server) {
         description: 'Copy formatting (not values) between ranges in one spreadsheet. A smaller destination expands to the source size; the readCellFormat handle must cover that full destination.',
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('Google Sheets spreadsheet ID (from its URL).'),
+                .string(),
             sourceSheetName: z.string().min(1),
             sourceRange: z
                 .string()

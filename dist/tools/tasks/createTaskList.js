@@ -6,9 +6,9 @@ export function register(server) {
     server.addTool({
         name: 'createTaskList',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description: 'Creates a new Google Tasks task list with the given title.',
+        description: 'Create a task list.',
         parameters: z.object({
-            title: z.string().describe('Title for the new task list'),
+            title: z.string(),
         }),
         execute: async (args, { log }) => {
             const tasks = await getTasksClient();

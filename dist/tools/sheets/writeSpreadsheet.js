@@ -12,8 +12,7 @@ export function register(server) {
         description: 'Write values to one range. Every target cell must be inside a readSpreadsheet handle whose values still match. Use batchWrite for several ranges, appendRows to add rows.',
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('Google Sheets spreadsheet ID (from its URL).'),
+                .string(),
             range: z
                 .string(),
             values: z

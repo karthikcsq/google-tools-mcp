@@ -27,12 +27,10 @@ export function register(server) {
         parameters: z
             .object({
             spreadsheetId: z
-                .string()
-                .describe('Google Sheets spreadsheet ID (from its URL).'),
+                .string(),
             sheetName: z
                 .string()
-                .optional()
-                .describe('Default first sheet.'),
+                .optional(),
             ranges: z
                 .array(z.string())
                 .min(1),

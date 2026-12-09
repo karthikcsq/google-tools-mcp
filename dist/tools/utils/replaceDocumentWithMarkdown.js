@@ -113,8 +113,7 @@ export function register(server) {
                 .describe('Keep the first heading/title; replace what follows.'),
             tabId: z
                 .string()
-                .optional()
-                .describe('Tab ID; default first tab.'),
+                .optional(),
             firstHeadingAsTitle: z
                 .boolean()
                 .optional()

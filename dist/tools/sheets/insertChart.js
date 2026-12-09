@@ -10,12 +10,10 @@ export function register(server) {
         description: 'Insert a chart overlay anchored at a cell: bar, column, line, area, scatter, pie, donut or treemap (needs label, parent label with "" for roots, and size columns).',
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('Google Sheets spreadsheet ID (from its URL).'),
+                .string(),
             sheetName: z
                 .string()
-                .optional()
-                .describe('Default first sheet.'),
+                .optional(),
             chartType: z
                 .enum(['BAR', 'COLUMN', 'LINE', 'AREA', 'SCATTER', 'PIE', 'DONUT', 'TREEMAP']),
             stackedType: z

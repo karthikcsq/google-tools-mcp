@@ -9,8 +9,7 @@ export function register(server) {
         description: 'Duplicate a sheet (tab) with values, formulas, formatting and validation.',
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('Google Sheets spreadsheet ID (from its URL).'),
+                .string(),
             sheetId: z
                 .number()
                 .int()

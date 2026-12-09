@@ -24,8 +24,7 @@ export function register(server) {
                 .describe('Exclusive.'),
             tabId: z
                 .string()
-                .optional()
-                .describe('Tab ID; default first tab.'),
+                .optional(),
             readHandle: ReadHandleParameter,
         }).refine((data) => data.endIndex > data.startIndex, {
             message: 'endIndex must be greater than startIndex',

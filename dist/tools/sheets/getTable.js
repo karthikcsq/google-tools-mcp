@@ -9,8 +9,7 @@ export function register(server) {
         description: "Get a table's columns, range and properties.",
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('Google Sheets spreadsheet ID (from its URL).'),
+                .string(),
             tableIdentifier: z
                 .string()
                 .describe('Table name or ID from listTables.'),

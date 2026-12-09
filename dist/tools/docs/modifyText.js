@@ -65,8 +65,7 @@ const ModifyTextParameters = DocumentIdParameter.extend({
     paragraphStyle: ModifyTextParagraphStyle.optional(),
     tabId: z
         .string()
-        .optional()
-        .describe('Tab ID; default first tab.'),
+        .optional(),
     readHandle: ReadHandleParameter,
 })
     .refine((args) => args.text !== undefined || args.style !== undefined || args.paragraphStyle !== undefined, {

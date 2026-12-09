@@ -19,8 +19,7 @@ export function register(server) {
                 .describe("1-based index; find with readDocument format='index'."),
             tabId: z
                 .string()
-                .optional()
-                .describe('Tab ID from listTabs; default first tab.'),
+                .optional(),
             readHandle: ReadHandleParameter,
         }),
         execute: async (args, { log }) => {

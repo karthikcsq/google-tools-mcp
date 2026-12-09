@@ -25,12 +25,11 @@ export function register(server) {
                 .int()
                 .min(1)
                 .describe("1-based index; find with readDocument format='index'."),
-            width: z.number().min(1).optional().describe('Points.'),
-            height: z.number().min(1).optional().describe('Points.'),
+            width: z.number().min(1).optional(),
+            height: z.number().min(1).optional(),
             tabId: z
                 .string()
-                .optional()
-                .describe('Tab ID from listTabs; default first tab.'),
+                .optional(),
             readHandle: ReadHandleParameter,
         })
             .refine((data) => data.imageUrl || data.localImagePath, {

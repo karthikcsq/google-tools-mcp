@@ -10,8 +10,7 @@ export function register(server) {
         description: 'Get spreadsheet title, URL, sheets with IDs and sizes, charts and tables. Its readHandle authorizes structure changes. Use readSpreadsheet for values.',
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('Google Sheets spreadsheet ID (from its URL).'),
+                .string(),
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();

@@ -6,13 +6,12 @@ export function register(server) {
     server.addTool({
         name: 'replaceAllTextInSlides',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description:
-            'Find and replace all matching text across all slides in a Google Slides presentation.',
+        description: 'Replace all matching text across a presentation.',
         parameters: z.object({
-            presentationId: z.string().describe('Presentation ID'),
-            containsText: z.string().describe('Text to search for'),
-            replaceText: z.string().describe('Replacement text'),
-            matchCase: z.boolean().optional().default(false).describe('Case-sensitive match'),
+            presentationId: z.string(),
+            containsText: z.string(),
+            replaceText: z.string(),
+            matchCase: z.boolean().optional().default(false),
         }),
         execute: async (args, { log }) => {
             const slidesApi = await getSlidesClient();

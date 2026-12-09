@@ -28,8 +28,7 @@ const MAX_HEADING_TEXT_CHARS = 300;
 const ListHeadingsParameters = DocumentIdParameter.extend({
     tabId: z
         .string()
-        .optional()
-        .describe('Tab ID; default first tab.'),
+        .optional(),
     maxResults: z
         .number()
         .int()
