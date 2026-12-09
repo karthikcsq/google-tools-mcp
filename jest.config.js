@@ -21,6 +21,8 @@ export default {
         { ...shared, displayName: 'parallel', testMatch: ['**/tests/**/*.test.js', ...brokerSuites.map(file => `!${file}`)] },
         { ...shared, displayName: 'broker', testMatch: brokerSuites, runner: '<rootDir>/tests/brokerRunner.cjs' },
     ],
+    // CI shards the suite; spread the serial broker suites across shards.
+    testSequencer: '<rootDir>/tests/shardSequencer.cjs',
     // Jest's 5s default is not enough for the suites that call registerAllTools()
     // (doctorSetupInspection, documentationConsistency, feedbackDraftBinding,
     // legacyAliasAuthRetry). That function dynamically imports all 12 tool

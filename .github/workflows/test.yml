@@ -37,15 +37,12 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1
 
-      # Hosted Windows' system drive is slow: installing Node 20 into
-      # C:\hostedtoolcache took ~7 s and unpacking the npm cache into
-      # C:\npm\cache ~9 s. runner.temp is on the fast workspace drive.
-      - name: Keep Node and npm caches on the fast drive
+      # Hosted Windows' system drive is slow: unpacking the npm cache into
+      # C:\npm\cache took ~9 s, ~1.5 s under runner.temp on the workspace drive.
+      - name: Keep the npm cache on the fast drive
         if: runner.os == 'Windows'
         shell: bash
-        run: |
-          echo "RUNNER_TOOL_CACHE=$RUNNER_TEMP/toolcache" >> "$GITHUB_ENV"
-          echo "npm_config_cache=$RUNNER_TEMP/npm-cache" >> "$GITHUB_ENV"
+        run: echo "npm_config_cache=$RUNNER_TEMP/npm-cache" >> "$GITHUB_ENV"
 
       - name: Use Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -146,11 +143,10 @@ jobs:
 
       # Same slow-system-drive workaround as the test job. The consumer install
       # itself took ~68 s under the default C: TEMP and ~8 s under runner.temp.
-      - name: Keep Node, npm and the consumer on the fast drive
+      - name: Keep the npm cache and the consumer on the fast drive
         if: runner.os == 'Windows'
         shell: bash
         run: |
-          echo "RUNNER_TOOL_CACHE=$RUNNER_TEMP/toolcache" >> "$GITHUB_ENV"
           echo "npm_config_cache=$RUNNER_TEMP/npm-cache" >> "$GITHUB_ENV"
           echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
           echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
