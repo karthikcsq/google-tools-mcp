@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   test:
-    name: test (${{ matrix.os }}, ${{ matrix.node-version }})
+    name: test (${{ matrix.os }}, ${{ matrix.node-version }}${{ matrix.shard && format(', shard {0}', matrix.shard) || '' }})
     runs-on: ${{ matrix.os }}
 
     strategy:
@@ -26,8 +26,10 @@ jobs:
           - { os: ubuntu-latest, node-version: 20 }
           - { os: ubuntu-latest, node-version: 22, coverage: true }
           - { os: ubuntu-latest, node-version: 24 }
-          - { os: windows-latest, node-version: 20 }
-          - { os: windows-latest, node-version: 24 }
+          - { os: windows-latest, node-version: 20, shard: '1/2' }
+          - { os: windows-latest, node-version: 20, shard: '2/2' }
+          - { os: windows-latest, node-version: 24, shard: '1/2' }
+          - { os: windows-latest, node-version: 24, shard: '2/2' }
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1
@@ -39,14 +41,14 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --prefer-offline
 
       - name: Verify release metadata
         run: npm run release:check
 
       - name: Run tests
         if: ${{ !matrix.coverage }}
-        run: npm test -- --ci
+        run: npm test -- --ci ${{ matrix.shard && format('--shard={0}', matrix.shard) || '' }}
 
       - name: Run tests with coverage
         if: ${{ matrix.coverage }}
@@ -60,10 +62,8 @@ jobs:
           path: coverage/
           retention-days: 14
 
-  # Packs the tarball and installs it into a fresh consumer with an empty npm
-  # cache. That install is network- and filesystem-bound (over a minute on
-  # Windows), so it runs beside the test jobs instead of in front of them. The
-  # check needs no repository dependencies, so it skips `npm ci`.
+  # Installs the tarball into a fresh consumer. The npm download cache speeds up
+  # dependency fetches. This job needs no repository install, so it skips npm ci.
   consumer:
     runs-on: ${{ matrix.os }}
 
@@ -79,6 +79,7 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
+          cache: npm
 
       - name: Verify packed consumer
-        run: npm run package:consumer-check
+        run: npm run package:consumer-check -- --use-npm-cache
