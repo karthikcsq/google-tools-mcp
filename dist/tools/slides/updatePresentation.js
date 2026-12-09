@@ -39,12 +39,10 @@ export function register(server) {
 
                 const requests = [];
 
-                // Delete extra slides
                 for (const id of slideIdsToDelete) {
                     requests.push({ deleteObject: { objectId: id } });
                 }
 
-                // Clear text from the first slide's text elements
                 const firstSlide = currentPresentation.data.slides[0];
                 if (firstSlide?.pageElements) {
                     for (const el of firstSlide.pageElements) {
@@ -54,7 +52,6 @@ export function register(server) {
                     }
                 }
 
-                // Insert new content into first slide
                 const firstContent = args.slides[0];
                 if (firstSlide?.pageElements) {
                     let titleId, bodyId;
@@ -67,7 +64,6 @@ export function register(server) {
                     if (bodyId) requests.push({ insertText: { objectId: bodyId, text: firstContent.content, insertionIndex: 0 } });
                 }
 
-                // Create additional slides
                 for (let i = 1; i < args.slides.length; i++) {
                     requests.push({
                         createSlide: {
@@ -82,7 +78,6 @@ export function register(server) {
                     requestBody: { requests },
                 });
 
-                // Populate new slides (index 1+)
                 if (args.slides.length > 1) {
                     const updated = await slidesApi.presentations.get({ presentationId: args.presentationId });
                     const contentRequests = [];

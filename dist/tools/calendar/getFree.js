@@ -60,7 +60,6 @@ export function register(server) {
 
                 const calendars = response.data.calendars || {};
 
-                // Check for errors
                 const errors = [];
                 for (const [calId, data] of Object.entries(calendars)) {
                     if (data.errors?.length) {
@@ -105,7 +104,6 @@ export function register(server) {
                 const freeSlots = [];
                 const currentDay = new Date(rangeStart);
 
-                // Iterate day by day
                 while (currentDay < rangeEnd && freeSlots.length < args.max_results) {
                     const dayStart = getTimeInTimezone(currentDay, whStartH, whStartM, args.timezone);
                     const dayEnd = getTimeInTimezone(currentDay, whEndH, whEndM, args.timezone);
@@ -144,7 +142,6 @@ export function register(server) {
                         }
                     }
 
-                    // Move to next day
                     currentDay.setDate(currentDay.getDate() + 1);
                 }
 
@@ -171,7 +168,6 @@ throw wrapOperationError('find available calendar slots', error, { status: error
  * Uses Intl.DateTimeFormat to resolve the timezone offset.
  */
 function getTimeInTimezone(date, hours, minutes, timezone) {
-    // Build a date string for the target day
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, '0');
     const day = String(date.getDate()).padStart(2, '0');

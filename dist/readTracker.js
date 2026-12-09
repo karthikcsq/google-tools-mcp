@@ -288,7 +288,6 @@ export async function guardMutation(fileId, opts) {
                     throw new UserError('The Docs revision could not be verified after possible comment or document changes. Read the document again before editing.');
                 }
             }
-            // Update modifiedTime on successful check
             entry.modifiedTime = currentModifiedTime;
         } catch (error) {
             if (error instanceof UserError) throw error;

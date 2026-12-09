@@ -28,9 +28,7 @@ export function register(server) {
             const sheets = await getSheetsClient();
             log.info("Appending", `${args.values.length} rows to table "${args.tableIdentifier}"`);
             try {
-                // Resolve the table to get its ID
                 const { table } = await SheetsHelpers.resolveTableIdentifier(sheets, args.spreadsheetId, args.tableIdentifier);
-                // Append rows to the table
                 const result = await SheetsHelpers.appendToTableHelper(sheets, args.spreadsheetId, table.tableId || '', args.values);
                 return JSON.stringify({
                     url: `https://docs.google.com/spreadsheets/d/${args.spreadsheetId}/edit`,

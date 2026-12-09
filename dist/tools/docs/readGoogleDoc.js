@@ -128,7 +128,6 @@ export function register(server) {
             const docs = await getDocsClient();
             log.info("Reading Google Doc:", `${args.documentId}, Format: ${args.format}${args.tabId ? `, Tab: ${args.tabId}` : ''}`);
             try {
-                // Determine if we need tabs content
                 const needsTabsContent = !!args.tabId;
                 // Index mode is the whole point of #105: it never falls back to
                 // '*', not even for tabs, because the affordability claim is
@@ -157,7 +156,6 @@ export function register(server) {
                 const revisionProjection = fields === '*'
                     ? captureDocsRevisionProjection(res.data)
                     : null;
-                // If tabId is specified, find the specific tab
                 let contentSource;
                 if (args.tabId) {
                     const targetTab = GDocsHelpers.requireDocumentTab(res.data, args.tabId);
@@ -244,7 +242,6 @@ export function register(server) {
                     }
                     trackRead(args.documentId, modifiedTime, undefined, res.data.revisionId, revisionProjection, needsTabsContent);
                     await mintHandle(jsonContent, undefined, true);
-                    // Apply length limit to JSON if specified
                     if (args.maxLength && jsonContent.length > args.maxLength) {
                         return (jsonContent.substring(0, args.maxLength) +
                             `\n... [JSON truncated: ${jsonContent.length} total chars]`);
@@ -416,7 +413,6 @@ export function register(server) {
                 // Process all content elements from contentSource
                 contentSource.body?.content?.forEach((element) => {
                     elementCount++;
-                    // Handle paragraphs
                     if (element.paragraph?.elements) {
                         element.paragraph.elements.forEach((pe) => {
                             if (pe.textRun?.content) {
@@ -424,7 +420,6 @@ export function register(server) {
                             }
                         });
                     }
-                    // Handle tables
                     if (element.table?.tableRows) {
                         element.table.tableRows.forEach((row) => {
                             row.tableCells?.forEach((cell) => {
@@ -460,7 +455,6 @@ export function register(server) {
                     log.info("Truncating content from", `${totalLength} to ${args.maxLength} characters`);
                     return `Content (truncated to ${args.maxLength} chars of ${totalLength} total):\n---\n${truncatedContent}\n\n... [Document continues for ${totalLength - args.maxLength} more characters. Use maxLength parameter to adjust limit or remove it to get full content.]`;
                 }
-                // Return full content
                 const fullResponse = `Content (${totalLength} characters):\n---\n${textContent}`;
                 const responseLength = fullResponse.length;
                 log.info("Returning full content:", `${responseLength} characters in response (${totalLength} content + ${responseLength - totalLength} metadata)`);
@@ -468,7 +462,6 @@ export function register(server) {
             }
             catch (error) {
                 log.error('Error reading document:', { status: Number.isInteger(error?.response?.status) ? error.response.status : null });
-                // Handle errors thrown by helpers or API directly
                 if (isPublicError(error))
                     throw error;
                 if (error instanceof NotImplementedError)

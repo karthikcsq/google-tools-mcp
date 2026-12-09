@@ -317,7 +317,6 @@ export function register(server) {
                     ),
                     (response) => response?.writeControl?.requiredRevisionId,
                 );
-                // Build descriptive result
                 const actions = [];
                 if (endIndex !== undefined && normalizedText === '')
                     actions.push('deleted text');

@@ -24,7 +24,6 @@ export function register(server) {
             const drive = await getDriveClient();
             log.info("Creating document from template", `${args.templateId} with title "${args.newTitle}"`);
             try {
-                // First copy the template
                 const copyMetadata = {
                     name: args.newTitle,
                 };

@@ -19,7 +19,6 @@ export function register(server) {
             log.info("Getting table details for:", args.tableIdentifier);
             try {
                 const { table, sheetName, sheetId } = await SheetsHelpers.resolveTableIdentifier(sheets, args.spreadsheetId, args.tableIdentifier);
-                // Build detailed table information
                 const columns = table.columnProperties?.map((col) => ({
                     index: col.columnIndex,
                     name: col.columnName,

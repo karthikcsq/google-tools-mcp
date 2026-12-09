@@ -40,7 +40,6 @@ export function register(server) {
                 readHandle: args.readHandle,
                 legacyGuard: docsContentGuard(docs, args.documentId),
             });
-            // Resolve markdown content from filePath or inline parameter
             let markdown = args.markdown;
             if (args.filePath) {
                 await guardLocalInputPath(args.filePath, lease);

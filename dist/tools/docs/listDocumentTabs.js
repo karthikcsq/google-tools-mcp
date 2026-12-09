@@ -20,7 +20,6 @@ export function register(server) {
             const docs = await getDocsClient();
             log.info("Listing tabs for document:", args.documentId);
             try {
-                // Get document with tabs structure
                 const res = await docs.documents.get({
                     documentId: args.documentId,
                     includeTabsContent: true,

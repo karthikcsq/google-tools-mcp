@@ -215,7 +215,6 @@ export function register(server) {
             try {
                 // STEP 1: Determine the target paragraph's range based on the targeting method
                 if ('textToFind' in args.target) {
-                    // Find the text first
                     log.info("Finding text \"", `${args.target.textToFind}" (instance ${args.target.matchInstance ?? 'auto'})${args.tabId ? ` in tab ${args.tabId}` : ''}`);
                     const textRange = await GDocsHelpers.findTextRange(docs, args.documentId, args.target.textToFind, args.target.matchInstance, args.tabId);
                     if (!textRange || textRange.found === false) {
@@ -223,7 +222,6 @@ export function register(server) {
                             ?? `Could not find "${args.target.textToFind}" in the document${args.tabId ? ` (tab: ${args.tabId})` : ''}.`);
                     }
                     log.info("Found text at range", `${textRange.startIndex}-${textRange.endIndex}, now locating containing paragraph`);
-                    // Then find the paragraph containing this text
                     const paragraphRange = await GDocsHelpers.getParagraphRange(docs, args.documentId, textRange.startIndex, args.tabId);
                     if (!paragraphRange) {
                         throw publicError(`Found the text but could not determine the paragraph boundaries.`);
@@ -233,7 +231,6 @@ export function register(server) {
                     log.info("Text is contained within paragraph at range", `${startIndex}-${endIndex}`);
                 }
                 else if ('indexWithinParagraph' in args.target) {
-                    // Find paragraph containing the specified index
                     log.info("Finding paragraph containing index", `${args.target.indexWithinParagraph}${args.tabId ? ` in tab ${args.tabId}` : ''}`);
                     const paragraphRange = await GDocsHelpers.getParagraphRange(docs, args.documentId, args.target.indexWithinParagraph, args.tabId);
                     if (!paragraphRange) {
@@ -249,7 +246,6 @@ export function register(server) {
                     endIndex = args.target.endIndex;
                     log.info("Using provided paragraph range", `${startIndex}-${endIndex}`);
                 }
-                // Verify that we have a valid range
                 if (startIndex === undefined || endIndex === undefined) {
                     throw publicError('Could not determine target paragraph range from the provided information.');
                 }
@@ -314,7 +310,6 @@ export function register(server) {
                 return `${docUrl}\nSuccessfully applied ${parts.join(' and ')} to the paragraph${args.tabId ? ` in tab ${args.tabId}` : ''}.`;
             }
             catch (error) {
-                // Detailed error logging
                 log.error("Error applying paragraph style in doc", `${args.documentId}:`);
                 log.error("Paragraph style operation failed:", error.stack || error.message || error);
                 if (isPublicError(error))

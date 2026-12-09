@@ -147,7 +147,6 @@ export function register(server) {
                 expectedRevisionId: args.expectedRevisionId ?? null,
                 legacyGuard: docsContentGuard(docs, args.documentId),
             });
-            // Resolve markdown content from filePath or inline parameter
             let markdown = args.markdown;
             if (args.filePath) {
                 await guardLocalInputPath(args.filePath, lease);
@@ -172,14 +171,6 @@ export function register(server) {
             let deleteLanded = false;
             let wroteSomething = false;
             try {
-                // The guard's authorized revision: the validated read handle's on
-                // the v2 runtime, the tracked read's on the legacy one.
-                // Optimistic-concurrency guard. The first write carries the revision
-                // from our last read; each subsequent write advances to the revision the
-                // previous write produced (returned by batchUpdate). This keeps every
-                // write in the operation (delete → cleanup → insert) guarded against
-                // concurrent edits instead of dropping the guard after the first write
-                // (PR #42 review).
                 // 1. Get document structure
                 const doc = await docs.documents.get({
                     documentId: args.documentId,
@@ -214,7 +205,6 @@ export function register(server) {
                 }
                 let endIndex = bodyContent[bodyContent.length - 1].endIndex - 1;
                 if (args.preserveTitle) {
-                    // Find first content element that's a heading or paragraph
                     for (const element of bodyContent) {
                         if (element.paragraph && element.endIndex) {
                             startIndex = element.endIndex;

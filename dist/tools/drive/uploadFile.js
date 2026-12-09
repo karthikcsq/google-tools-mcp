@@ -59,7 +59,6 @@ export function register(server) {
             await guardLocalInputPath(args.localPath);
             const drive = await getDriveClient();
 
-            // Validate file exists
             if (!fs.existsSync(args.localPath)) {
                 throw publicError(`File not found: ${args.localPath}`);
             }

@@ -26,7 +26,6 @@ function isPermissionDenied(error) {
 // --- Core Helper to Execute Batch Updates ---
 export async function executeBatchUpdate(docs, documentId, requests, writeControl) {
     if (!requests || requests.length === 0) {
-        // console.warn("executeBatchUpdate called with no requests.");
         return {}; // Nothing to do
     }
     // TODO: Consider splitting large request arrays into multiple batches if needed
@@ -43,7 +42,6 @@ export async function executeBatchUpdate(docs, documentId, requests, writeContro
     catch (error) {
         if (isPublicError(error)) throw error;
         logger.error("Google API batchUpdate Error for doc", `${documentId}:`, error.response?.data || error.message);
-        // Translate common API errors to UserErrors
         const apiMessage = error.response?.data?.error?.message || error.message || '';
         const apiStatus = error.response?.data?.error?.status;
         // A write sent with writeControl that fails on the revision is a
@@ -57,7 +55,6 @@ export async function executeBatchUpdate(docs, documentId, requests, writeContro
             throw brandRevisionConflict(publicError(`This document (${documentId}) changed since you last read it. Read the document again before editing to ensure you have current content.`, error));
         }
         if (error.code === 400 && error.message.includes('Invalid requests')) {
-            // Try to extract more specific info if available
             const details = error.response?.data?.error?.details;
             if (!Array.isArray(details) || !details.some(detail => typeof detail?.description === 'string')) {
                 throw wrapOperationError('Google Docs batch update', error, { status: error.code });
@@ -140,10 +137,6 @@ export function getBatchUpdateProgress(error) {
  * Executes batch updates with automatic splitting for large request arrays.
  * Separates insert and format operations, executing inserts first.
  *
- * @param docs - The Google Docs client
- * @param documentId - The document ID
- * @param requests - Array of requests to execute
- * @param log - Optional logger for progress tracking
  * @returns Metadata about the execution (request counts, API calls, timing)
  */
 export async function executeBatchUpdateWithSplitting(docs, documentId, requests, log, writeControl) {
@@ -229,7 +222,6 @@ export async function executeBatchUpdateWithSplitting(docs, documentId, requests
         }
     }
     const deleteElapsed = performance.now() - deleteStart;
-    // Then execute insert batches
     const insertStart = performance.now();
     if (insertRequests.length > 0) {
         for (let i = 0; i < insertRequests.length; i += MAX_BATCH) {
@@ -244,7 +236,6 @@ export async function executeBatchUpdateWithSplitting(docs, documentId, requests
         }
     }
     const insertElapsed = performance.now() - insertStart;
-    // Finally execute format batches
     const formatStart = performance.now();
     if (formatRequests.length > 0) {
         for (let i = 0; i < formatRequests.length; i += MAX_BATCH) {
@@ -737,16 +728,13 @@ export async function getParagraphRange(docs, documentId, indexWithin, tabId) {
         logger.debug("Finding paragraph containing index", `${indexWithin} in document ${documentId}${tabId ? ` (tab: ${tabId})` : ''}`);
         // When tabId is specified, we need to use includeTabsContent to access tab-specific content
         const needsTabsContent = !!tabId;
-        // Request more detailed document structure to handle nested elements
         const res = await docs.documents.get({
             documentId,
             ...(needsTabsContent && { includeTabsContent: true }),
-            // Request more comprehensive structure information
             fields: needsTabsContent
                 ? 'tabs(tabProperties(tabId),documentTab(body(content(startIndex,endIndex,paragraph,table,sectionBreak,tableOfContents))))'
                 : 'body(content(startIndex,endIndex,paragraph,table,sectionBreak,tableOfContents))',
         });
-        // Get body content from the correct tab or default
         let bodyContent;
         if (tabId) {
             const targetTab = findTabById(res.data, tabId);
@@ -769,11 +757,8 @@ export async function getParagraphRange(docs, documentId, indexWithin, tabId) {
         // We'll look at all structural elements recursively
         const findParagraphInContent = (content) => {
             for (const element of content) {
-                // Check if we have element boundaries defined
                 if (element.startIndex !== undefined && element.endIndex !== undefined) {
-                    // Check if index is within this element's range first
                     if (indexWithin >= element.startIndex && indexWithin < element.endIndex) {
-                        // If it's a paragraph, we've found our target
                         if (element.paragraph) {
                             logger.debug("Found paragraph containing index", `${indexWithin}, range: ${element.startIndex}-${element.endIndex}`);
                             return {
@@ -1056,7 +1041,6 @@ export function buildUpdateTextStyleRequest(startIndex, endIndex, style, tabId) 
     return { request, fields: fieldsToUpdate };
 }
 export function buildUpdateParagraphStyleRequest(startIndex, endIndex, style, tabId) {
-    // Create style object and track which fields to update
     const paragraphStyle = {};
     const fieldsToUpdate = [];
     logger.debug("Building paragraph style request for range", `${startIndex}-${endIndex} with options:`, style);
@@ -1100,17 +1084,14 @@ export function buildUpdateParagraphStyleRequest(startIndex, endIndex, style, ta
         fieldsToUpdate.push('keepWithNext');
         logger.debug("Setting keepWithNext to", style.keepWithNext);
     }
-    // Verify we have styles to apply
     if (fieldsToUpdate.length === 0) {
         logger.warn('No paragraph styling options were provided');
         return null; // No styles to apply
     }
-    // Build the range with optional tabId
     const range = { startIndex, endIndex };
     if (tabId) {
         range.tabId = tabId;
     }
-    // Build the request object
     const request = {
         updateParagraphStyle: {
             range,
@@ -1160,7 +1141,6 @@ export async function getTableCellRange(docs, documentId, tableStartIndex, rowIn
         documentId,
         ...(tabId && { includeTabsContent: true }),
     });
-    // Get body content from the correct tab or default
     let bodyContent;
     if (tabId) {
         const allTabs = getAllTabs(res.data);
@@ -1175,7 +1155,6 @@ export async function getTableCellRange(docs, documentId, tableStartIndex, rowIn
     if (!bodyContent) {
         throw publicError(`No content found in document ${documentId}.`);
     }
-    // Find the table element matching tableStartIndex
     const tableElement = bodyContent.find((el) => el.table && el.startIndex === tableStartIndex);
     if (!tableElement || !tableElement.table) {
         throw publicError(`No table found at startIndex ${tableStartIndex}. Use readDocument with format='index' to find the correct table startIndex.`);
@@ -1262,23 +1241,17 @@ export async function addCommentHelper(docs, documentId, text, startIndex, endIn
 // --- Image Insertion Helpers ---
 /**
  * Inserts an inline image into a document from a publicly accessible URL
- * @param docs - Google Docs API client
- * @param documentId - The document ID
- * @param imageUrl - Publicly accessible URL to the image
  * @param index - Position in the document where image should be inserted (1-based)
  * @param width - Optional width in points
  * @param height - Optional height in points
- * @returns Promise with batch update response
  */
 export async function insertInlineImage(docs, documentId, imageUrl, index, width, height, tabId, writeControl) {
-    // Validate URL format
     try {
         new URL(imageUrl);
     }
     catch (e) {
         throw publicError(`Invalid image URL format: ${imageUrl}`);
     }
-    // Build the insertInlineImage request
     const location = { index };
     if (tabId) {
         location.tabId = tabId;
@@ -1403,7 +1376,6 @@ deploymentId, documentId, driveFileId, charIndex, tabId, writeControl) {
 }
 /**
  * Recursively collect all tabs from a document in a flat list with hierarchy info
- * @param doc - The Google Doc document object
  * @returns Array of tabs with nesting level information
  */
 export function getAllTabs(doc) {
@@ -1418,8 +1390,6 @@ export function getAllTabs(doc) {
 }
 /**
  * Recursive helper to add tabs with their nesting level
- * @param tab - The tab to add
- * @param allTabs - The accumulator array
  * @param level - Current nesting level (0 for top-level)
  */
 function addCurrentAndChildTabs(tab, allTabs, level) {
@@ -1432,8 +1402,6 @@ function addCurrentAndChildTabs(tab, allTabs, level) {
 }
 /**
  * Get the text length from a DocumentTab
- * @param documentTab - The DocumentTab object
- * @returns Total character count
  */
 export function getTabTextLength(documentTab) {
     let totalLength = 0;
@@ -1441,7 +1409,6 @@ export function getTabTextLength(documentTab) {
         return 0;
     }
     documentTab.body.content.forEach((element) => {
-        // Handle paragraphs
         if (element.paragraph?.elements) {
             element.paragraph.elements.forEach((pe) => {
                 if (pe.textRun?.content) {
@@ -1449,7 +1416,6 @@ export function getTabTextLength(documentTab) {
                 }
             });
         }
-        // Handle tables
         if (element.table?.tableRows) {
             element.table.tableRows.forEach((row) => {
                 row.tableCells?.forEach((cell) => {
@@ -1468,21 +1434,17 @@ export function getTabTextLength(documentTab) {
 }
 /**
  * Find a specific tab by ID in a document (searches recursively through child tabs)
- * @param doc - The Google Doc document object
- * @param tabId - The tab ID to search for
  * @returns The tab object if found, null otherwise
  */
 export function findTabById(doc, tabId) {
     if (!doc.tabs || doc.tabs.length === 0) {
         return null;
     }
-    // Helper function to search through tabs recursively
     const searchTabs = (tabs) => {
         for (const tab of tabs) {
             if (tab.tabProperties?.tabId === tabId) {
                 return tab;
             }
-            // Recursively search child tabs
             if (tab.childTabs && tab.childTabs.length > 0) {
                 const found = searchTabs(tab.childTabs);
                 if (found)

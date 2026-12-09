@@ -41,7 +41,6 @@ export function register(server) {
             const requestedName = args.name ?? args.newName;
             log.info("Copying file", `${args.fileId} ${requestedName ? `as "${requestedName}"` : ''}`);
             try {
-                // Get original file info
                 const originalFile = await drive.files.get({
                     fileId: args.fileId,
                     fields: 'name,parents',

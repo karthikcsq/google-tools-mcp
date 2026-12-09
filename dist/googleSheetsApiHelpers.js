@@ -618,7 +618,6 @@ export async function addConditionalFormatRule(sheets, spreadsheetId, ranges, co
  */
 export async function resolveTableIdentifier(sheets, spreadsheetId, tableIdentifier) {
     const metadata = await getSpreadsheetMetadata(sheets, spreadsheetId);
-    // Search through all sheets for the table
     for (const sheet of metadata.sheets || []) {
         // Check if sheetId exists (can be 0, which is valid for first sheet!)
         if (sheet.properties?.sheetId === null || sheet.properties?.sheetId === undefined) {
@@ -791,7 +790,6 @@ export async function updateTableRangeHelper(sheets, spreadsheetId, tableId, new
  */
 export async function appendToTableHelper(sheets, spreadsheetId, tableId, values) {
     try {
-        // First, get the table to find its range
         const { table, sheetName } = await resolveTableIdentifier(sheets, spreadsheetId, tableId);
         if (!table.range) {
             throw new UserError('Table does not have a range defined.');
@@ -801,7 +799,6 @@ export async function appendToTableHelper(sheets, spreadsheetId, tableId, values
         const startColumnIndex = table.range.startColumnIndex || 0;
         const endColumnIndex = table.range.endColumnIndex || 0;
         const range = `${sheetName}!${rowColToA1(startRowIndex, startColumnIndex)}:${rowColToA1(startRowIndex + values.length - 1, endColumnIndex - 1)}`;
-        // Append the values using the standard values.append API
         const response = await sheets.spreadsheets.values.append({
             spreadsheetId,
             range,

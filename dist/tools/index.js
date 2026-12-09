@@ -522,7 +522,6 @@ export async function registerAllTools(destination, { lazy = false } = {}) {
                 report.auth.hasRefreshToken = false;
             }
 
-            // Try refreshing token
             const { getAuthClientIfReady } = await import('../clients.js');
             const client = getAuthClientIfReady();
             if (client) {
@@ -736,7 +735,6 @@ export async function registerAllTools(destination, { lazy = false } = {}) {
 
             const enabledScopes = Object.values(SERVICE_SCOPES).flat().map(s => s.split('/').pop());
 
-            // Build markdown body
             const diagnostics = [
                 `- **Server version:** ${pkgVersion}`,
                 `- **Node version:** ${process.version}`,

@@ -33,7 +33,6 @@ function extractFormattingFromContent(bodyContent, startIndex, endIndex) {
         if (!element.paragraph) continue;
 
         const para = element.paragraph;
-        // Check if this paragraph overlaps our range
         const paraElements = para.elements || [];
         let paragraphOverlaps = false;
 
@@ -41,7 +40,6 @@ function extractFormattingFromContent(bodyContent, startIndex, endIndex) {
             const elStart = pe.startIndex ?? 0;
             const elEnd = pe.endIndex ?? 0;
 
-            // Check overlap with our target range
             if (elEnd > startIndex && elStart < endIndex) {
                 paragraphOverlaps = true;
                 if (pe.textRun) {
@@ -108,7 +106,6 @@ export function register(server) {
             log.info("getFormatting diagnostic:", `getFormatting on doc ${args.documentId}: target=${JSON.stringify(args.target)}` +
                 `${args.tabId ? `, tab=${args.tabId}` : ''}`);
             try {
-                // Resolve target to numeric indices
                 let startIndex;
                 let endIndex;
 
@@ -129,7 +126,6 @@ export function register(server) {
                     endIndex = args.target.endIndex;
                 }
 
-                // Fetch document with full content
                 const needsTabsContent = !!args.tabId;
                 const res = await docs.documents.get({
                     documentId: args.documentId,

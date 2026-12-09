@@ -71,7 +71,6 @@ export function register(server) {
                 }
                 const sourceSheetId = sourceSheet.sheetId;
                 const destSheetId = destSheet.sheetId;
-                // Convert A1 ranges to GridRange objects
                 const sourceGridRange = SheetsHelpers.parseA1ToGridRange(args.sourceRange, sourceSheetId);
                 const destGridRange = SheetsHelpers.parseA1ToGridRange(args.destinationRange, destSheetId);
                 await lease.write(() => sheets.spreadsheets.batchUpdate({

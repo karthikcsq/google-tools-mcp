@@ -31,7 +31,6 @@ export function register(server) {
                 });
                 const presentationId = presentation.data.presentationId;
 
-                // Move to folder if specified
                 if (args.parentFolderId) {
                     await drive.files.update({
                         fileId: presentationId,
@@ -41,7 +40,6 @@ export function register(server) {
                     });
                 }
 
-                // Create each slide and populate content
                 for (const slide of args.slides) {
                     const slideObjectId = `slide_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
                     await slides.presentations.batchUpdate({
@@ -58,7 +56,6 @@ export function register(server) {
                         },
                     });
 
-                    // Get the slide to find placeholder IDs
                     const slidePage = await slides.presentations.pages.get({
                         presentationId,
                         pageObjectId: slideObjectId,

@@ -319,13 +319,10 @@ function isInitialDocumentSectionBreak(element) {
 }
 // --- Paragraph Conversion ---
 function convertParagraph(paragraph, lists, options, listState) {
-    // 1. Determine paragraph type
     const headingLevel = getHeadingLevel(paragraph);
     const listInfo = getListInfo(paragraph, lists);
-    // 2. Extract text content with inline formatting
     const elements = paragraph.elements ?? [];
     const text = extractFormattedText(elements, options);
-    // 3. Format based on type
     if (listInfo && text.trim()) {
         // List items are handled before the "was the previous block a list
         // item" separator check below — they ARE the list, not the thing that

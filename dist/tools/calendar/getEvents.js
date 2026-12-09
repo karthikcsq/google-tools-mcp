@@ -44,7 +44,6 @@ export function register(server) {
             const calendar = await getCalendarClient();
 
             try {
-                // Single event fetch
                 if (args.event_id) {
                     log.info("Getting event", `${args.event_id} from calendar ${args.calendar_id}`);
                     const response = await calendar.events.get({
@@ -54,7 +53,6 @@ export function register(server) {
                     return JSON.stringify(formatEvent(response.data, true));
                 }
 
-                // List events
                 log.info("Listing events from calendar", args.calendar_id);
                 const params = {
                     calendarId: args.calendar_id,

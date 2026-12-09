@@ -66,7 +66,6 @@ export function register(server) {
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
 
-            // 1. Get file metadata to determine type
             let fileMeta;
             try {
                 const res = await drive.files.get({
@@ -84,7 +83,6 @@ export function register(server) {
             log.info("File \"", `${fileMeta.name}" is ${fileMeta.mimeType}`);
             trackRead(args.fileId, fileMeta.modifiedTime);
 
-            // 2. Route based on MIME type
             if (fileMeta.mimeType === GOOGLE_DOC) {
                 return await readGoogleDoc(args, fileMeta, log);
             }
@@ -93,13 +91,11 @@ export function register(server) {
                 return await readGoogleSheet(args, fileMeta, log);
             }
 
-            // Try reading as docx/pdf
             const text = await tryReadBinaryFile(drive, args.fileId, fileMeta, log);
             if (text !== null) {
                 return text;
             }
 
-            // Unsupported type
             const capInfo = CAPABILITIES.other;
             capInfo.fileType = fileMeta.mimeType;
             return JSON.stringify({
@@ -124,7 +120,6 @@ async function readGoogleDoc(args, fileMeta, log) {
     } else if (args.format === 'markdown') {
         content = docsJsonToMarkdown(res.data, { plainMarkdown: args.plainMarkdown });
     } else {
-        // text
         let textContent = '';
         res.data.body?.content?.forEach((element) => {
             if (element.paragraph?.elements) {
@@ -157,7 +152,6 @@ async function readGoogleDoc(args, fileMeta, log) {
 
 async function readGoogleSheet(args, fileMeta, log) {
     if (!args.range) {
-        // Return sheet info without data
         const sheets = await getSheetsClient();
         const info = await sheets.spreadsheets.get({
             spreadsheetId: args.fileId,

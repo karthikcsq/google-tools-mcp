@@ -50,7 +50,6 @@ export function register(server) {
                     ? selectedMimes[0]
                     : `(${selectedMimes.join(' or ')})`;
                 let queryString = `${mimeFilter} and trashed=false`;
-                // Add search criteria
                 if (args.searchIn === 'name') {
                     queryString += ` and name contains '${args.query}'`;
                 }

@@ -77,7 +77,6 @@ export function register(server) {
                     throw new UserError('This slide does not have a speaker notes object.');
                 }
 
-                // Check if there's existing text to delete first
                 const notesPage = slide.slideProperties?.notesPage;
                 const notesElement = notesPage?.pageElements?.find((el) => el.objectId === notesObjectId);
                 const hasExistingText = notesElement?.shape?.text?.textElements?.some((el) => el.textRun?.content);

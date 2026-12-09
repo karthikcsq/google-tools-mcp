@@ -45,29 +45,24 @@ export function register(server) {
         }),
         execute: async (params) => {
             const gmail = await getGmailClient();
-            // Fetch original message
             const { data: original } = await gmail.users.messages.get({ userId: 'me', id: params.messageId, format: 'full' });
             const headers = original.payload?.headers || [];
             const threadId = original.threadId;
-            // Get sender info for quoted content
             const fromHeader = findHeader(headers, 'reply-to') || findHeader(headers, 'from');
             const dateHeader = findHeader(headers, 'date');
             const originalSubject = findHeader(headers, 'subject') || '';
             const messageIdHeader = findHeader(headers, 'message-id');
             const referencesHeader = findHeader(headers, 'references');
-            // Build subject
             let subject = originalSubject;
             if (!subject.toLowerCase().startsWith('re:')) {
                 subject = `Re: ${subject}`;
             }
-            // Build recipients
             let to = params.to;
             let cc = params.cc;
             if (!to) {
                 to = fromHeader ? [fromHeader] : [];
             }
             if (!cc && params.replyAll) {
-                // Get own email for exclusion
                 const { data: profile } = await gmail.users.getProfile({ userId: 'me' });
                 const myEmail = profile.emailAddress?.toLowerCase();
                 const originalTo = formatEmailList(findHeader(headers, 'to'));
@@ -78,11 +73,9 @@ export function register(server) {
                 // Remove the sender from CC since they're in To
                 cc = allRecipients.filter(email => !to.some(t => email.toLowerCase().includes(t.toLowerCase())));
             }
-            // Build threading headers
             const references = [];
             if (referencesHeader) references.push(...referencesHeader.split(' '));
             if (messageIdHeader) references.push(messageIdHeader);
-            // Build quoted content from the original message
             let quotedContent = '';
             if (original.payload) {
                 const originalBody = getNestedHistory(original.payload);
@@ -133,19 +126,16 @@ export function register(server) {
         }),
         execute: async (params) => {
             const gmail = await getGmailClient();
-            // Fetch original message
             const { data: original } = await gmail.users.messages.get({ userId: 'me', id: params.messageId, format: 'full' });
             const headers = original.payload?.headers || [];
             const originalSubject = findHeader(headers, 'subject') || '';
             const fromHeader = findHeader(headers, 'from') || '';
             const dateHeader = findHeader(headers, 'date') || '';
             const toHeader = findHeader(headers, 'to') || '';
-            // Build subject
             let subject = originalSubject;
             if (!subject.toLowerCase().startsWith('fwd:')) {
                 subject = `Fwd: ${subject}`;
             }
-            // Build forwarded content
             const originalBody = original.payload ? getPlainTextBody(original.payload) : '';
             let forwardedContent = [
                 '---------- Forwarded message ---------',
@@ -157,7 +147,6 @@ export function register(server) {
                 originalBody,
             ].join('\n');
             const fullBody = (params.body ? params.body + '\n\n' : '') + forwardedContent;
-            // Collect original attachments
             const attachments = [];
             const includeAttachments = params.includeAttachments !== false;
             if (includeAttachments && original.payload) {
@@ -173,7 +162,6 @@ export function register(server) {
                 };
                 collectAttachments(original.payload);
             }
-            // Fetch attachment data
             const attachmentParts = [];
             for (const att of attachments) {
                 const { data: attData } = await gmail.users.messages.attachments.get({
@@ -187,7 +175,6 @@ export function register(server) {
                     base64Data: attData.data,
                 });
             }
-            // Build raw message
             const msgHeaders = [];
             msgHeaders.push(foldHeader('To', encodeAddressList(params.to)));
             if (params.cc?.length) msgHeaders.push(foldHeader('Cc', encodeAddressList(params.cc)));

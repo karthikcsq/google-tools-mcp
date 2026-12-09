@@ -20,7 +20,6 @@ export function register(server) {
             const drive = await getDriveClient();
             log.info("Moving file", `${args.fileId} to folder ${args.newParentId}`);
             try {
-                // First get the current parents
                 const fileInfo = await drive.files.get({
                     fileId: args.fileId,
                     fields: 'name,parents',

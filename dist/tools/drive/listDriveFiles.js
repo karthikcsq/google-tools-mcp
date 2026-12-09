@@ -51,7 +51,6 @@ export function register(server) {
             try {
                 let queryParts = ['trashed=false'];
 
-                // Filter by mime type
                 if (args.fileType !== 'all') {
                     queryParts.push(`mimeType='${MIME_TYPES[args.fileType]}'`);
                 } else if (!args.query) {

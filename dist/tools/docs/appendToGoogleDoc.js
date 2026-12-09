@@ -32,7 +32,6 @@ export function register(server) {
                 readHandle: args.readHandle,
                 legacyGuard: docsContentGuard(docs, args.documentId),
             });
-            // Resolve text content from filePath or inline parameter
             let text = args.text;
             if (args.filePath) {
                 await guardLocalInputPath(args.filePath, lease);
@@ -50,9 +49,7 @@ export function register(server) {
             }
             log.info("Appending to Google Doc:", `${args.documentId}${args.tabId ? ` (tab: ${args.tabId})` : ''}`);
             try {
-                // Determine if we need tabs content
                 const needsTabsContent = !!args.tabId;
-                // Get the current end index
                 const docInfo = await docs.documents.get({
                     documentId: args.documentId,
                     includeTabsContent: needsTabsContent,
@@ -60,7 +57,6 @@ export function register(server) {
                 });
                 let endIndex = 1;
                 let bodyContent;
-                // If tabId is specified, find the specific tab
                 if (args.tabId) {
                     const targetTab = GDocsHelpers.requireDocumentTab(docInfo.data, args.tabId);
                     bodyContent = targetTab.documentTab.body?.content;
