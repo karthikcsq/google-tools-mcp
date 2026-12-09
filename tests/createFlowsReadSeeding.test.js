@@ -1,14 +1,3 @@
-// #87 gap 2: createDocument and createFromTemplate created a document but
-// seeded no read state, so an immediate follow-up mutation was rejected as
-// "unread" even though the tool call itself had just produced the document's
-// exact content. This suite proves both creators now seed post-create read
-// state on success (createDocument always; createFromTemplate only when its
-// content ends in a fully-known state), on both stdio implicit state and v2
-// HTTP explicit readHandle, and that flows the plan leaves deliberately
-// unsupported (a failed template replacement) stay unseeded and explicit.
-//
-// Drives the real SDK v2 facade (dist/mcpServer.js) the same way
-// tests/readHandleIntegration.test.js does, with only dist/clients.js mocked.
 import { describe, expect, it, jest, afterEach } from '@jest/globals';
 import { docsClientMocks, docsToolFixture, textOf } from './fixtures/docsToolFixture.js';
 import { PassThrough } from 'node:stream';
@@ -143,246 +132,168 @@ afterEach(() => {
     docsClientFailure = new Error('simulated Docs client failure');
 });
 
-describe('createDocument seeds post-create read state (#87 gap 2)', () => {
-    it('v2 HTTP: an immediate follow-up mutation succeeds using the returned readHandle', async () => {
-        const docId = freshDocId('createdoc-http');
-        const { batchUpdate } = setUpGoogleMocks(docId);
-        const factory = await buildFactory();
-        const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
-        try {
-            const created = await call(handler, 'createDocument', { title: 'New Doc' });
-            expect(created.isError).toBeFalsy();
-            expect(created.readHandle).toMatch(/^[A-Za-z0-9_-]{43}$/);
+async function withHttp(run) {
+    const handler = createV2HttpHandler(await buildFactory(), { auth: { token: TOKEN } });
+    try {
+        await run(handler);
+    } finally {
+        await handler.close();
+    }
+}
+
+function executeDirect(register, args) {
+    let tool;
+    register({ addTool(definition) { tool = definition; } });
+    return tool.execute(args, { log: { info() {}, warn() {}, error() {} } });
+}
+
+const newDoc = { title: 'New Doc' };
+const rawDoc = { ...newDoc, initialContent: 'raw text', contentFormat: 'raw' };
+const template = { templateId: 'template-1', newTitle: 'From Template' };
+const replacements = { replacements: { '{{NAME}}': 'Ada' } };
+
+describe('create and copy seed Docs read state (#87)', () => {
+    it.each([
+        ['createDocument', newDoc],
+        ['copyFile', { fileId: 'template-1' }],
+    ])('%s returns an HTTP handle for an immediate write with the seeded revision', async (name, args) => {
+        const documentId = freshDocId(name);
+        const { batchUpdate } = setUpGoogleMocks(documentId);
+
+        await withHttp(async (handler) => {
+            const result = await call(handler, name, args);
+            expect(result.isError).toBeFalsy();
+            expect(result.readHandle).toMatch(/^[A-Za-z0-9_-]{43}$/);
+            if (name === 'copyFile') expect(textOf(result)).toMatch(/seeded as read/i);
 
             batchUpdate.mockClear();
             const write = await call(handler, 'appendText', {
-                documentId: docId, text: 'appended', readHandle: created.readHandle,
+                documentId, text: 'appended', readHandle: result.readHandle,
             });
             expect(write.isError).toBeFalsy();
             expect(batchUpdate).toHaveBeenCalledTimes(1);
             expect(batchUpdate.mock.calls[0][0].requestBody.writeControl).toEqual({ requiredRevisionId: REVISION });
-        } finally { await handler.close(); }
+        });
     });
 
-    it('v2 HTTP with raw initialContent: still seeds and the JSON body reports the seeding note', async () => {
+    it('returns a handle and a seeding note in the JSON body for raw initial content', async () => {
         setUpGoogleMocks(freshDocId('createdoc-raw'));
-        const factory = await buildFactory();
-        const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
-        try {
-            const created = await call(handler, 'createDocument', {
-                title: 'New Doc', initialContent: 'raw text', contentFormat: 'raw',
-            });
+        await withHttp(async (handler) => {
+            const created = await call(handler, 'createDocument', rawDoc);
             expect(created.isError).toBeFalsy();
-            const body = JSON.parse(created.content[0].text);
-            expect(body.readHandleNote).toMatch(/seeded as read/i);
+            expect(JSON.parse(created.content[0].text).readHandleNote).toMatch(/seeded as read/i);
             expect(created.readHandle).toBeTruthy();
-        } finally { await handler.close(); }
+        });
     });
 
-    it('stdio: the connection\'s implicit state authorizes an immediate follow-up mutation with no explicit handle', async () => {
-        const docId = freshDocId('createdoc-stdio');
-        const { batchUpdate } = setUpGoogleMocks(docId);
-        const factory = await buildFactory();
-        const client = await stdioClient(factory, 'create-doc-stdio-epoch');
+    it('seeds implicit state for a follow-up stdio mutation with no explicit handle', async () => {
+        const documentId = freshDocId('createdoc-stdio');
+        const { batchUpdate } = setUpGoogleMocks(documentId);
+        const client = await stdioClient(await buildFactory(), 'create-doc-stdio-epoch');
         try {
-            const created = await client.send('createDocument', { title: 'New Doc' });
+            const created = await client.send('createDocument', newDoc);
             expect(created.isError).toBeFalsy();
 
             batchUpdate.mockClear();
-            const write = await client.send('appendText', { documentId: docId, text: 'implicit append' });
+            const write = await client.send('appendText', { documentId, text: 'implicit append' });
             expect(write.isError).toBeFalsy();
             expect(batchUpdate).toHaveBeenCalledTimes(1);
-        } finally { await client.runtime.close(); }
+        } finally {
+            await client.runtime.close();
+        }
     });
 
-    it('legacy (no request context): trackRead seeds the module tracker so hasBeenRead is true', async () => {
-        const docId = freshDocId('createdoc-legacy');
-        setUpGoogleMocks(docId);
-        const server = { addTool(def) { this._def = def; }, getTool() { return this._def; } };
-        registerCreateDocument(server);
-        const result = await server.getTool().execute({ title: 'New Doc' }, { log: { info() {}, warn() {}, error() {} } });
-        const body = JSON.parse(result);
-        expect(body.id).toBe(docId);
-        expect(hasBeenRead(docId)).toBe(true);
+    it('seeds the legacy tracker when creating a document outside a request context', async () => {
+        const documentId = freshDocId('createdoc-legacy');
+        setUpGoogleMocks(documentId);
+
+        const body = JSON.parse(await executeDirect(registerCreateDocument, newDoc));
+
+        expect(body.id).toBe(documentId);
+        expect(hasBeenRead(documentId)).toBe(true);
     });
 
-    // Fix 10: getDocsClient() used to be hoisted to the top of execute(),
-    // before the Drive file was created. That meant a Docs-client failure
-    // failed the WHOLE tool call even though the Drive file was already
-    // created — an orphan the caller never learns about. The fix acquires
-    // the Docs client lazily, wherever it's actually needed (initialContent,
-    // then read-state seeding), so a failure there degrades to a warning
-    // that names the created document instead of throwing.
-    it('Docs client failure after Drive create still returns success, with a warning naming the created file', async () => {
-        const docId = freshDocId('createdoc-docsclient-fail');
-        const { filesCreate } = setUpGoogleMocks(docId);
-        docsClientShouldFail = true;
-        const server = { addTool(def) { this._def = def; }, getTool() { return this._def; } };
-        registerCreateDocument(server);
+    it.each([['without initial content', newDoc], ['with initial content', rawDoc]])(
+        'still reports the created file on Docs client failure (%s)', async (_name, args) => {
+            const documentId = freshDocId('createdoc-docsclient-fail');
+            const { filesCreate } = setUpGoogleMocks(documentId);
+            docsClientShouldFail = true;
 
-        const result = await server.getTool().execute(
-            { title: 'New Doc' },
-            { log: { info() {}, warn() {}, error() {} } },
-        );
+            const body = JSON.parse(await executeDirect(registerCreateDocument, args));
 
-        // The Drive file was created and is reported successfully — the tool
-        // call itself does not throw or come back as an error.
-        expect(filesCreate).toHaveBeenCalledTimes(1);
-        const body = JSON.parse(result);
-        expect(body.id).toBe(docId);
-        expect(body.name).toBe('New Doc');
-        // No read handle could be seeded (the Docs client never came up), and
-        // that is surfaced as a warning naming the created document, not
-        // silently dropped.
-        expect(body.readHandle).toBeUndefined();
-        expect(body.readHandleNote).toBeUndefined();
-        expect(body.warnings).toBeDefined();
-        expect(body.warnings.some((w) => w.includes(docId))).toBe(true);
-    });
+            expect(filesCreate).toHaveBeenCalledTimes(1);
+            expect(body.id).toBe(documentId);
+            expect(body.name).toBe('New Doc');
+            expect(body.readHandle).toBeUndefined();
+            expect(body.readHandleNote).toBeUndefined();
+            expect(body.warnings).toEqual(expect.arrayContaining([expect.stringContaining(documentId)]));
+        },
+    );
 
-    it('does not expose a seed failure message in the caller-visible warning', async () => {
-        const docId = freshDocId('createdoc-seed-warning-redaction');
-        setUpGoogleMocks(docId);
+    it('redacts seed failure details from the caller-visible warning', async () => {
+        const documentId = freshDocId('createdoc-seed-warning-redaction');
+        setUpGoogleMocks(documentId);
         docsClientShouldFail = true;
         docsClientFailure = new Error('seed error from C:/private/google-tools-mcp/token.json bearer hidden-token');
-        const server = { addTool(def) { this._def = def; }, getTool() { return this._def; } };
-        registerCreateDocument(server);
 
-        const result = await server.getTool().execute({ title: 'New Doc' }, { log: { info() {}, warn() {}, error() {} } });
-        const body = JSON.parse(result);
+        const body = JSON.parse(await executeDirect(registerCreateDocument, newDoc));
+        const warnings = body.warnings.join('\n');
 
-        expect(body.warnings.join('\n')).toContain(docId);
-        expect(body.warnings.join('\n')).not.toContain('C:/private');
-        expect(body.warnings.join('\n')).not.toContain('hidden-token');
-    });
-
-    it('Docs client failure with initialContent also warns, naming the file, and still returns success', async () => {
-        const docId = freshDocId('createdoc-docsclient-fail-content');
-        const { filesCreate } = setUpGoogleMocks(docId);
-        docsClientShouldFail = true;
-        const server = { addTool(def) { this._def = def; }, getTool() { return this._def; } };
-        registerCreateDocument(server);
-
-        const result = await server.getTool().execute(
-            { title: 'New Doc', initialContent: 'raw text', contentFormat: 'raw' },
-            { log: { info() {}, warn() {}, error() {} } },
-        );
-
-        expect(filesCreate).toHaveBeenCalledTimes(1);
-        const body = JSON.parse(result);
-        expect(body.id).toBe(docId);
-        expect(body.warnings).toBeDefined();
-        expect(body.warnings.some((w) => w.includes(docId))).toBe(true);
+        expect(warnings).toContain(documentId);
+        expect(warnings).not.toContain('C:/private');
+        expect(warnings).not.toContain('hidden-token');
     });
 });
 
-describe('copyFile seeds a copied Google Doc with a complete read snapshot (#87)', () => {
-    it('v2 HTTP: the returned readHandle authorizes an immediate append against the copied revision', async () => {
-        const docId = freshDocId('copydoc-http');
-        const { batchUpdate } = setUpGoogleMocks(docId);
-        const factory = await buildFactory();
-        const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
-        try {
-            const copied = await call(handler, 'copyFile', { fileId: 'template-1' });
-            expect(copied.isError).toBeFalsy();
-            expect(copied.readHandle).toMatch(/^[A-Za-z0-9_-]{43}$/);
-            expect(textOf(copied)).toMatch(/seeded as read/i);
+describe('createDocumentFromTemplate seeds only when the final content is known (#87)', () => {
+    it.each([['without replacements', template], ['with successful replacements', { ...template, ...replacements }]])(
+        'returns a handle for an immediate HTTP write %s', async (_name, args) => {
+            const documentId = freshDocId('from-template-http');
+            const { batchUpdate } = setUpGoogleMocks(documentId);
 
-            batchUpdate.mockClear();
-            const write = await call(handler, 'appendText', {
-                documentId: docId, text: 'appended', readHandle: copied.readHandle,
-            });
-            expect(write.isError).toBeFalsy();
-            expect(batchUpdate).toHaveBeenCalledTimes(1);
-            expect(batchUpdate.mock.calls[0][0].requestBody.writeControl).toEqual({ requiredRevisionId: REVISION });
-        } finally { await handler.close(); }
-    });
-});
+            await withHttp(async (handler) => {
+                const created = await call(handler, 'createDocumentFromTemplate', args);
+                expect(created.isError).toBeFalsy();
+                expect(created.readHandle).toMatch(/^[A-Za-z0-9_-]{43}$/);
+                expect(textOf(created)).toMatch(/seeded as read/i);
 
-describe('createFromTemplate seeds post-create read state only when content ends up fully known (#87 gap 2)', () => {
-    it('v2 HTTP, no replacements requested: seeds and an immediate write succeeds', async () => {
-        const docId = freshDocId('fromtemplate-http-noreplace');
-        const { batchUpdate } = setUpGoogleMocks(docId);
-        const factory = await buildFactory();
-        const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
-        try {
-            const created = await call(handler, 'createDocumentFromTemplate', {
-                templateId: 'template-1', newTitle: 'From Template',
+                batchUpdate.mockClear();
+                const write = await call(handler, 'appendText', {
+                    documentId, text: 'appended', readHandle: created.readHandle,
+                });
+                expect(write.isError).toBeFalsy();
+                expect(batchUpdate).toHaveBeenCalledTimes(1);
             });
-            expect(created.isError).toBeFalsy();
-            expect(created.readHandle).toMatch(/^[A-Za-z0-9_-]{43}$/);
-            expect(textOf(created)).toMatch(/seeded as read/i);
+        },
+    );
 
-            batchUpdate.mockClear();
-            const write = await call(handler, 'appendText', {
-                documentId: docId, text: 'appended', readHandle: created.readHandle,
-            });
-            expect(write.isError).toBeFalsy();
-            expect(batchUpdate).toHaveBeenCalledTimes(1);
-        } finally { await handler.close(); }
-    });
+    it('reports the partial result without an HTTP read handle when replacements fail', async () => {
+        const documentId = freshDocId('fromtemplate-http-replace-fail');
+        setUpGoogleMocks(documentId, { replacementsFail: true });
 
-    it('v2 HTTP, successful replacements: seeds and an immediate write succeeds', async () => {
-        setUpGoogleMocks(freshDocId('fromtemplate-http-replace-ok'));
-        const factory = await buildFactory();
-        const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
-        try {
-            const created = await call(handler, 'createDocumentFromTemplate', {
-                templateId: 'template-1',
-                newTitle: 'From Template',
-                replacements: { '{{NAME}}': 'Ada' },
-            });
-            expect(created.isError).toBeFalsy();
-            expect(created.readHandle).toBeTruthy();
-        } finally { await handler.close(); }
-    });
-
-    it('v2 HTTP, failed replacements: stays unseeded, no readHandle, and the message says so explicitly', async () => {
-        const docId = freshDocId('fromtemplate-http-replace-fail');
-        setUpGoogleMocks(docId, { replacementsFail: true });
-        const factory = await buildFactory();
-        const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
-        try {
-            const created = await call(handler, 'createDocumentFromTemplate', {
-                templateId: 'template-1',
-                newTitle: 'From Template',
-                replacements: { '{{NAME}}': 'Ada' },
-            });
+        await withHttp(async (handler) => {
+            const created = await call(handler, 'createDocumentFromTemplate', { ...template, ...replacements });
             expect(created.isError).toBeFalsy();
             expect(created.readHandle).toBeUndefined();
             expect(textOf(created)).toMatch(/NOT seeded as read/i);
             expect(textOf(created)).toMatch(/call readDocument/i);
 
-            const write = await call(handler, 'appendText', { documentId: docId, text: 'no handle' });
+            const write = await call(handler, 'appendText', { documentId, text: 'no handle' });
             expect(write.isError).toBe(true);
             expect(textOf(write)).toMatch(/requires a readHandle/i);
-        } finally { await handler.close(); }
+        });
     });
 
-    it('legacy (no request context), failed replacements: hasBeenRead stays false (explicit, unread)', async () => {
-        const docId = freshDocId('fromtemplate-legacy-fail');
-        setUpGoogleMocks(docId, { replacementsFail: true });
-        const server = { addTool(def) { this._def = def; }, getTool() { return this._def; } };
-        registerCreateFromTemplate(server);
-        const result = await server.getTool().execute({
-            templateId: 'template-1', newTitle: 'From Template', replacements: { '{{NAME}}': 'Ada' },
-        }, { log: { info() {}, warn() {}, error() {} } });
-        expect(result).toMatch(/NOT seeded as read/i);
-        expect(hasBeenRead(docId)).toBe(false);
-    });
+    it.each([
+        ['skips the legacy read after failure', { ...template, ...replacements }, true],
+        ['seeds the legacy read after success', template, false],
+    ])('%s', async (_name, args, replacementsFail) => {
+        const documentId = freshDocId('from-template-legacy');
+        setUpGoogleMocks(documentId, { replacementsFail });
 
-    it('legacy (no request context), successful flow: hasBeenRead is true (no readHandle note off the v2 runtime)', async () => {
-        const docId = freshDocId('fromtemplate-legacy-ok');
-        setUpGoogleMocks(docId);
-        const server = { addTool(def) { this._def = def; }, getTool() { return this._def; } };
-        registerCreateFromTemplate(server);
-        const result = await server.getTool().execute({
-            templateId: 'template-1', newTitle: 'From Template',
-        }, { log: { info() {}, warn() {}, error() {} } });
-        // mintDocsReadHandle is a no-op off the v2 runtime, so no "seeded as
-        // read" note is appended here — but trackRead() ran unconditionally,
-        // so the legacy readTracker guard still authorizes an immediate write.
-        expect(result).not.toMatch(/NOT seeded as read/i);
-        expect(hasBeenRead(docId)).toBe(true);
+        const result = await executeDirect(registerCreateFromTemplate, args);
+
+        expect(/NOT seeded as read/i.test(result)).toBe(replacementsFail);
+        expect(hasBeenRead(documentId)).toBe(!replacementsFail);
     });
 });
