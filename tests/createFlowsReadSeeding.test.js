@@ -1,6 +1,6 @@
 import { describe, expect, it, jest, afterEach } from '@jest/globals';
 import { docsClientMocks, docsToolFixture, textOf } from './fixtures/docsToolFixture.js';
-import { PassThrough } from 'node:stream';
+import { v2StdioClient } from './fixtures/stdioClientFixture.js';
 
 const TOKEN = 'create-flows-seed-token-aaaaaaaaaaaaaaaa';
 
@@ -87,44 +87,7 @@ const { buildFactory, call } = docsToolFixture(prepareMcpServerFactory, MCP_PROT
     registerAppendText,
 ]);
 
-function stdioMessages(output) {
-    let buffer = '';
-    const pending = [];
-    const messages = [];
-    output.on('data', (chunk) => {
-        buffer += chunk.toString('utf8');
-        let newline;
-        while ((newline = buffer.indexOf('\n')) !== -1) {
-            const line = buffer.slice(0, newline);
-            buffer = buffer.slice(newline + 1);
-            if (!line) continue;
-            const message = JSON.parse(line);
-            const waiter = pending.shift();
-            if (waiter) waiter(message); else messages.push(message);
-        }
-    });
-    return () => (messages.length ? Promise.resolve(messages.shift()) : new Promise((resolve) => pending.push(resolve)));
-}
-
-async function stdioClient(factory, epoch) {
-    const input = new PassThrough();
-    const output = new PassThrough();
-    const runtime = startV2Stdio(factory, {
-        input, output, epoch, profile: 'default', logger: { info() {}, warn() {}, error() {} },
-    });
-    const next = stdioMessages(output);
-    const meta = {
-        'io.modelcontextprotocol/protocolVersion': MCP_PROTOCOL_VERSION,
-        'io.modelcontextprotocol/clientCapabilities': {},
-    };
-    let id = 0;
-    const send = async (name, args) => {
-        id += 1;
-        input.write(`${JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args, _meta: meta } })}\n`);
-        return (await next()).result;
-    };
-    return { runtime, send };
-}
+const stdioClient = async (factory, epoch) => v2StdioClient(startV2Stdio, MCP_PROTOCOL_VERSION, factory, epoch);
 
 afterEach(() => {
     resetHandleRuntimeState();
@@ -153,10 +116,14 @@ const template = { templateId: 'template-1', newTitle: 'From Template' };
 const replacements = { replacements: { '{{NAME}}': 'Ada' } };
 
 describe('create and copy seed Docs read state (#87)', () => {
+    // createDocumentFromTemplate seeds only when the final content is known:
+    // with no replacements, or once every replacement succeeded.
     it.each([
-        ['createDocument', newDoc],
-        ['copyFile', { fileId: 'template-1' }],
-    ])('%s returns an HTTP handle for an immediate write with the seeded revision', async (name, args) => {
+        ['createDocument', '', newDoc],
+        ['copyFile', '', { fileId: 'template-1' }],
+        ['createDocumentFromTemplate', 'without replacements', template],
+        ['createDocumentFromTemplate', 'with successful replacements', { ...template, ...replacements }],
+    ])('%s %s returns an HTTP handle for an immediate write with the seeded revision', async (name, _variant, args) => {
         const documentId = freshDocId(name);
         const { batchUpdate } = setUpGoogleMocks(documentId);
 
@@ -164,7 +131,7 @@ describe('create and copy seed Docs read state (#87)', () => {
             const result = await call(handler, name, args);
             expect(result.isError).toBeFalsy();
             expect(result.readHandle).toMatch(/^[A-Za-z0-9_-]{43}$/);
-            if (name === 'copyFile') expect(textOf(result)).toMatch(/seeded as read/i);
+            if (name !== 'createDocument') expect(textOf(result)).toMatch(/seeded as read/i);
 
             batchUpdate.mockClear();
             const write = await call(handler, 'appendText', {
@@ -246,27 +213,6 @@ describe('create and copy seed Docs read state (#87)', () => {
 });
 
 describe('createDocumentFromTemplate seeds only when the final content is known (#87)', () => {
-    it.each([['without replacements', template], ['with successful replacements', { ...template, ...replacements }]])(
-        'returns a handle for an immediate HTTP write %s', async (_name, args) => {
-            const documentId = freshDocId('from-template-http');
-            const { batchUpdate } = setUpGoogleMocks(documentId);
-
-            await withHttp(async (handler) => {
-                const created = await call(handler, 'createDocumentFromTemplate', args);
-                expect(created.isError).toBeFalsy();
-                expect(created.readHandle).toMatch(/^[A-Za-z0-9_-]{43}$/);
-                expect(textOf(created)).toMatch(/seeded as read/i);
-
-                batchUpdate.mockClear();
-                const write = await call(handler, 'appendText', {
-                    documentId, text: 'appended', readHandle: created.readHandle,
-                });
-                expect(write.isError).toBeFalsy();
-                expect(batchUpdate).toHaveBeenCalledTimes(1);
-            });
-        },
-    );
-
     it('reports the partial result without an HTTP read handle when replacements fail', async () => {
         const documentId = freshDocId('fromtemplate-http-replace-fail');
         setUpGoogleMocks(documentId, { replacementsFail: true });

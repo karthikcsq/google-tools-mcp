@@ -11,8 +11,8 @@ import { describe, expect, it, jest, beforeEach, afterEach, afterAll } from '@je
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { PassThrough } from 'node:stream';
 import { z } from 'zod';
+import { v2StdioClient } from './fixtures/stdioClientFixture.js';
 
 // Point the whole workspace layer at a throwaway sandbox before anything reads
 // it, so these tests never touch the real per-user working-copy directory.
@@ -209,25 +209,6 @@ function textOf(result) {
 function localPathFrom(result) {
     const match = textOf(result).match(/Local file: (.+)\n/);
     return match ? match[1] : null;
-}
-
-function stdioMessages(output) {
-    let buffer = '';
-    const pending = [];
-    const messages = [];
-    output.on('data', (chunk) => {
-        buffer += chunk.toString('utf8');
-        let newline;
-        while ((newline = buffer.indexOf('\n')) !== -1) {
-            const line = buffer.slice(0, newline);
-            buffer = buffer.slice(newline + 1);
-            if (!line) continue;
-            const message = JSON.parse(line);
-            const waiter = pending.shift();
-            if (waiter) waiter(message); else messages.push(message);
-        }
-    });
-    return () => (messages.length ? Promise.resolve(messages.shift()) : new Promise((resolve) => pending.push(resolve)));
 }
 
 async function listWorkspaceEntries() {
@@ -1089,25 +1070,7 @@ describe('v2 HTTP: one request\'s read can never authorize another request\'s mu
 });
 
 describe('v2 stdio: implicit state is pinned to one connection', () => {
-    async function stdioClient(factory, epoch) {
-        const input = new PassThrough();
-        const output = new PassThrough();
-        const runtime = startV2Stdio(factory, {
-            input, output, epoch, profile: 'default', logger: { info() {}, warn() {}, error() {} },
-        });
-        const next = stdioMessages(output);
-        const meta = {
-            'io.modelcontextprotocol/protocolVersion': MCP_PROTOCOL_VERSION,
-            'io.modelcontextprotocol/clientCapabilities': {},
-        };
-        let id = 0;
-        const send = async (name, args) => {
-            id += 1;
-            input.write(`${JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args, _meta: meta } })}\n`);
-            return (await next()).result;
-        };
-        return { runtime, send };
-    }
+    const stdioClient = async (factory, epoch) => v2StdioClient(startV2Stdio, MCP_PROTOCOL_VERSION, factory, epoch);
 
     it('keeps full and diff reads in memory when editable files are disabled', async () => {
         const client = await stdioClient(await buildFactory(), 'no-editable-file');
