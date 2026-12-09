@@ -115,77 +115,60 @@ afterAll(async () => {
 
 afterEach(() => {
     resetHandleRuntimeState();
+    delete process.env.APPS_SCRIPT_DEPLOYMENT_ID;
 });
 
-describe('insertImage guard-before-upload (#87 gap 1), standard path', () => {
-    it('rejects without a readHandle on v2 HTTP before any Drive upload call', async () => {
+const insertArgs = (readHandle) => ({ documentId: DOC_ID, localImagePath: tmpImagePath, index: 1, readHandle });
+
+async function withHttp(run) {
+    const handler = createV2HttpHandler(await buildFactory(), { auth: { token: TOKEN } });
+    try { await run(handler); } finally { await handler.close(); }
+}
+
+async function withStdio(run) {
+    const client = stdioClient(await buildFactory());
+    try { await run(client); } finally { await client.close(); }
+}
+
+describe('insertImage guard-before-upload (#87 gap 1) over v2 HTTP', () => {
+    // A local image over HTTP is refused before Drive or Docs is touched, on
+    // both the standard (insertInlineImage) and Apps Script local-file paths,
+    // whatever the readHandle: missing, guessed, or a real document handle.
+    it.each([
+        ['standard path, no readHandle', undefined, false],
+        ['standard path, a guessed/invalid readHandle', 'A'.repeat(43), false],
+        ['standard path, even with a valid document handle', 'valid', false],
+        ['Apps Script path, no readHandle', undefined, true],
+    ])('rejects on the %s before any Drive upload call', async (_name, handle, appsScript) => {
+        if (appsScript) process.env.APPS_SCRIPT_DEPLOYMENT_ID = 'test-deployment-id';
         const { uploadCreate, batchUpdate } = setUpGoogleMocks();
-        const factory = await buildFactory();
-        const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
-        try {
-            const result = await call(handler, 'insertImage', {
-                documentId: DOC_ID,
-                localImagePath: tmpImagePath,
-                index: 1,
-            });
+        await withHttp(async (handler) => {
+            const readHandle = handle === 'valid'
+                ? (await call(handler, 'readDocument', { documentId: DOC_ID, format: 'markdown' })).readHandle
+                : handle;
+            const result = await call(handler, 'insertImage', insertArgs(readHandle));
             expect(result.isError).toBe(true);
             expect(textOf(result)).toMatch(/local file.*stdio/i);
             expect(uploadCreate).not.toHaveBeenCalled();
             expect(batchUpdate).not.toHaveBeenCalled();
-        } finally { await handler.close(); }
+        });
     });
+});
 
-    it('rejects a guessed/invalid readHandle on v2 HTTP before any Drive upload call', async () => {
-        const { uploadCreate, batchUpdate } = setUpGoogleMocks();
-        const factory = await buildFactory();
-        const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
-        try {
-            const result = await call(handler, 'insertImage', {
-                documentId: DOC_ID,
-                localImagePath: tmpImagePath,
-                index: 1,
-                readHandle: 'A'.repeat(43),
-            });
-            expect(result.isError).toBe(true);
-            expect(uploadCreate).not.toHaveBeenCalled();
-            expect(batchUpdate).not.toHaveBeenCalled();
-        } finally { await handler.close(); }
-    });
-
-    it('denies a local image over HTTP even with a valid document handle', async () => {
-        const { uploadCreate } = setUpGoogleMocks();
-        const handler = createV2HttpHandler(await buildFactory(), { auth: { token: TOKEN } });
-        try {
-            const read = await call(handler, 'readDocument', { documentId: DOC_ID, format: 'markdown' });
-            const result = await call(handler, 'insertImage', {documentId: DOC_ID, localImagePath: tmpImagePath,
-                index: 1, readHandle: read.readHandle});
-            expect(textOf(result)).toMatch(/local file.*stdio/i);
-            expect(uploadCreate).not.toHaveBeenCalled();
-        } finally { await handler.close(); }
-    });
-
+describe('insertImage guard-before-upload (#87 gap 1) over stdio, standard path', () => {
     it('uploads then writes once a valid readHandle authorizes the mutation', async () => {
         const { uploadCreate, batchUpdate } = setUpGoogleMocks();
-        const factory = await buildFactory();
-        const client = stdioClient(factory);
-        try {
+        await withStdio(async (client) => {
             const read = await client.send('readDocument', { documentId: DOC_ID, format: 'markdown' });
             expect(read.readHandle).toBeTruthy();
 
-            const write = await client.send('insertImage', {
-                documentId: DOC_ID,
-                localImagePath: tmpImagePath,
-                index: 1,
-                readHandle: read.readHandle,
-            });
+            const write = await client.send('insertImage', insertArgs(read.readHandle));
             expect(write.isError).toBeFalsy();
             expect(uploadCreate).toHaveBeenCalledTimes(1);
             expect(batchUpdate).toHaveBeenCalledTimes(1);
             // The upload must have happened strictly before the batchUpdate write.
-            const uploadOrder = uploadCreate.mock.invocationCallOrder[0];
-            const writeOrder = batchUpdate.mock.invocationCallOrder[0];
-            expect(uploadOrder).toBeLessThan(writeOrder);
-        } finally { await client.close(); }
+            expect(uploadCreate.mock.invocationCallOrder[0]).toBeLessThan(batchUpdate.mock.invocationCallOrder[0]);
+        });
     });
 
     // Fix 1: a failed Drive upload wrote nothing to the document, so the
@@ -195,79 +178,36 @@ describe('insertImage guard-before-upload (#87 gap 1), standard path', () => {
     // the corrected retry.
     it('an upload failure releases the lease so the SAME readHandle succeeds on retry', async () => {
         const { uploadCreate, batchUpdate } = setUpGoogleMocks({ failUploadTimes: 1 });
-        const factory = await buildFactory();
-        const client = stdioClient(factory);
-        try {
+        await withStdio(async (client) => {
             const read = await client.send('readDocument', { documentId: DOC_ID, format: 'markdown' });
             expect(read.readHandle).toBeTruthy();
 
-            const failedWrite = await client.send('insertImage', {
-                documentId: DOC_ID,
-                localImagePath: tmpImagePath,
-                index: 1,
-                readHandle: read.readHandle,
-            });
+            const failedWrite = await client.send('insertImage', insertArgs(read.readHandle));
             expect(failedWrite.isError).toBe(true);
             expect(uploadCreate).toHaveBeenCalledTimes(1);
             expect(batchUpdate).not.toHaveBeenCalled();
 
             // Retry with the exact same handle — a fail()-terminalized handle
             // would be rejected here as already-consumed/invalid.
-            const retryWrite = await client.send('insertImage', {
-                documentId: DOC_ID,
-                localImagePath: tmpImagePath,
-                index: 1,
-                readHandle: read.readHandle,
-            });
+            const retryWrite = await client.send('insertImage', insertArgs(read.readHandle));
             expect(retryWrite.isError).toBeFalsy();
             expect(uploadCreate).toHaveBeenCalledTimes(2);
             expect(batchUpdate).toHaveBeenCalledTimes(1);
-        } finally { await client.close(); }
+        });
     });
 });
 
-describe('insertImage guard-before-upload (#87 gap 1), Apps Script local-file path', () => {
-    beforeAll(() => {
-        process.env.APPS_SCRIPT_DEPLOYMENT_ID = 'test-deployment-id';
-    });
-    afterAll(() => {
-        delete process.env.APPS_SCRIPT_DEPLOYMENT_ID;
-    });
-
-    it('rejects without a readHandle on v2 HTTP before any Drive upload call', async () => {
-        const { uploadCreate } = setUpGoogleMocks();
-        const factory = await buildFactory();
-        const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
-        try {
-            const result = await call(handler, 'insertImage', {
-                documentId: DOC_ID,
-                localImagePath: tmpImagePath,
-                index: 1,
-            });
-            expect(result.isError).toBe(true);
-            expect(textOf(result)).toMatch(/local file.*stdio/i);
-            expect(uploadCreate).not.toHaveBeenCalled();
-        } finally { await handler.close(); }
-    });
-
+describe('insertImage guard-before-upload (#87 gap 1) over stdio, Apps Script local-file path', () => {
     it('uploads then inserts via Apps Script once a valid readHandle authorizes the mutation', async () => {
+        process.env.APPS_SCRIPT_DEPLOYMENT_ID = 'test-deployment-id';
         const { uploadCreate } = setUpGoogleMocks();
-        const factory = await buildFactory();
-        const client = stdioClient(factory);
-        try {
+        await withStdio(async (client) => {
             const read = await client.send('readDocument', { documentId: DOC_ID, format: 'markdown' });
-            const write = await client.send('insertImage', {
-                documentId: DOC_ID,
-                localImagePath: tmpImagePath,
-                index: 1,
-                readHandle: read.readHandle,
-            });
+            const write = await client.send('insertImage', insertArgs(read.readHandle));
             expect(write.isError).toBeFalsy();
             expect(uploadCreate).toHaveBeenCalledTimes(1);
             expect(fakeScript.scripts.run).toHaveBeenCalledTimes(1);
-            const uploadOrder = uploadCreate.mock.invocationCallOrder[0];
-            const scriptOrder = fakeScript.scripts.run.mock.invocationCallOrder[0];
-            expect(uploadOrder).toBeLessThan(scriptOrder);
-        } finally { await client.close(); }
+            expect(uploadCreate.mock.invocationCallOrder[0]).toBeLessThan(fakeScript.scripts.run.mock.invocationCallOrder[0]);
+        });
     });
 });
