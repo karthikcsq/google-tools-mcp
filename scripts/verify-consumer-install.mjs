@@ -92,10 +92,10 @@ export async function verifyPackedConsumer({
         if (!filename)
             throw new Error('npm pack did not return a tarball filename.');
         const tarball = path.join(packageDirectory, filename);
-        await run(npm.command, [...npm.prefix, 'init', '-y'], {
-            cwd: consumerDirectory,
-            env: { ...scopedEnv, HUSKY: '1' },
-        });
+        await fs.writeFile(
+            path.join(consumerDirectory, 'package.json'),
+            '{"private":true}\n',
+        );
         await run(
             npm.command,
             [...npm.prefix, 'install', '--omit=dev', tarball],

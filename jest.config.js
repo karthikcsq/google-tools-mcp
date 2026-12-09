@@ -37,7 +37,6 @@ export default {
     // is what is wrong. 30s matches the fixed MCP client connect timeout this
     // project already designs against, and still fails a genuinely hung test.
     testTimeout: 30000,
-    coverageProvider: 'v8',
     coverageDirectory: 'coverage',
     collectCoverageFrom: [
         'dist/**/*.js',
