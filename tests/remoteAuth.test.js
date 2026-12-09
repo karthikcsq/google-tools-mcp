@@ -22,6 +22,7 @@ beforeAll(async () => {
     await writeFile(preload, `
         import fs from 'node:fs/promises';
         import { syncBuiltinESMExports } from 'node:module';
+        if (process.env.FAKE_NOW) Date.now = () => Number(process.env.FAKE_NOW);
         if (process.env.FAIL_PUBLISH) {
             fs.link = async () => { throw Object.assign(new Error('simulated publication failure'), { code: process.env.FAIL_PUBLISH }); };
             syncBuiltinESMExports();
@@ -104,11 +105,69 @@ test.concurrent('separate processes persist PKCE, validate the callback and allo
     for (const secret of [code, callback, record.verifier, refresh, access]) expect(output).not.toContain(secret);
 }, 90000);
 
+test.concurrent('split consent enforces the reported one-hour deadline and sweeps expired flows', async () => {
+    const { dir, cli, start } = profile();
+    const now = Date.UTC(2030, 0, 1);
+    const deadline = now + 60 * 60_000;
+    const at = time => ({ FAKE_NOW: String(time) });
+    const flow = await start(at(now));
+    expect(JSON.parse(flow.result.stdout).expiresAt).toBe(new Date(deadline).toISOString());
+    expect(flow.record.expiresAt).toBe(deadline);
+    const expiring = await start(at(now));
+    const stale = await start(at(now));
+    const success = await cli(['complete', flow.flowId], flow.callback, {
+        ...at(deadline - 1), EXPECT_VERIFIER: flow.record.verifier, EXPECT_REDIRECT: flow.record.redirectUri,
+    });
+    expect(success.status).toBe(0);
+    expect((await cli(['complete', expiring.flowId], expiring.callback, at(deadline + 1))).stderr)
+        .toContain('Authorization link expired less than a minute ago. Run auth start again for a new link.');
+    await start(at(deadline));
+    expect(await readdir(dir)).not.toContain(path.basename(stale.file));
+}, 90000);
+
+test.concurrent.each([
+    [10, -1, null],
+    [10, 1, 'expired less than a minute ago'],
+    [60, 0, 'expired less than a minute ago'],
+    [60, 59_999, 'expired less than a minute ago'],
+    [60, 60_000, 'expired 1 minute ago'],
+])('honors a %i-minute record at deadline offset %i ms', async (minutes, offset, error) => {
+    const { dir, cli, start } = profile();
+    const now = Date.UTC(2030, 0, 1);
+    const flow = await start({ FAKE_NOW: String(now) });
+    const deadline = now + minutes * 60_000;
+    if (minutes === 10) {
+        // Older clients persisted their ten-minute deadline in the same record format.
+        await writeFile(flow.file, JSON.stringify({ ...flow.record, expiresAt: deadline }));
+    }
+    const result = await cli(['complete', flow.flowId], flow.callback, {
+        FAKE_NOW: String(deadline + offset), EXPECT_VERIFIER: flow.record.verifier, EXPECT_REDIRECT: flow.record.redirectUri,
+    });
+    expect(result.status).toBe(error ? 1 : 0);
+    if (error) expect(result.stderr).toContain(error);
+    expect(await readdir(dir)).not.toContain(path.basename(flow.file));
+}, 30000);
+
+test.concurrent('rejects a record with a deadline more than one hour ahead', async () => {
+    const { dir, cli, start } = profile();
+    const now = Date.UTC(2030, 0, 1);
+    const clock = { FAKE_NOW: String(now) };
+    const flow = await start(clock);
+    await writeFile(flow.file, JSON.stringify({ ...flow.record, expiresAt: now + 60 * 60_000 + 1 }));
+    const result = await cli(['complete', flow.flowId], flow.callback, clock);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('Invalid pending record');
+    expect(await readdir(dir)).not.toContain(path.basename(flow.file));
+}, 30000);
+
 test.concurrent('expired records are removed and exchange diagnostics cannot expose credentials', async () => {
     const { dir, log, cli, start } = profile();
-    const first = await start();
-    await writeFile(first.file, JSON.stringify({ ...first.record, expiresAt: Date.now() - 1 }));
-    expect((await cli(['complete', first.flowId], first.callback)).stderr).toMatch(/expired/);
+    const now = Date.UTC(2030, 0, 1);
+    const clock = { FAKE_NOW: String(now) };
+    const first = await start(clock);
+    await writeFile(first.file, JSON.stringify({ ...first.record, expiresAt: now - 12 * 60_000 }));
+    const expired = await cli(['complete', first.flowId], first.callback, clock);
+    expect(expired.stderr).toContain('expired 12 minutes ago. Run auth start again for a new link.');
     expect(await readdir(dir)).not.toContain(path.basename(first.file));
     const next = await start();
     const input = path.join(dir, 'private-input');
