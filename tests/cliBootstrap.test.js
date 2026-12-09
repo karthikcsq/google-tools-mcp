@@ -9,7 +9,11 @@ import { createRequire } from 'node:module';
 const ENTRYPOINT = fileURLToPath(new URL('../dist/index.js', import.meta.url));
 const PACKAGE_VERSION = createRequire(import.meta.url)('../package.json').version;
 
-async function runCommand(args, { env = {}, config = '', timeoutMs = 3000 } = {}) {
+// A hang guard only: a command that waits on the open stdin never exits. Whether
+// early commands skip the runtime imports is asserted through their output, so
+// the budget can fit a loaded machine (runtime commands such as status and
+// doctor import the server before answering).
+async function runCommand(args, { env = {}, config = '', timeoutMs = 20000 } = {}) {
     const configRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'google-tools-mcp-cli-bootstrap-'));
     const configDir = path.join(configRoot, 'google-tools-mcp');
     await fs.mkdir(configDir, { recursive: true });
@@ -71,9 +75,7 @@ describe('early CLI bootstrap', () => {
     });
 
     it('prints a readable missing-token status from doctor --json', async () => {
-        // doctor loads the runtime and inspects setup, so it gets the same budget as
-        // the notifier cases below; the 3s default guards only the early exits.
-        const result = await runCommand(['doctor', '--json'], { env: { GOOGLE_MCP_TRANSPORT: 'stdio', PATH: '' }, timeoutMs: 20000 });
+        const result = await runCommand(['doctor', '--json'], { env: { GOOGLE_MCP_TRANSPORT: 'stdio', PATH: '' } });
         const report = JSON.parse(result.stdout);
         expect(report.token.status).toBe('missing');
         expect(report.problems).toContain('OAuth token: missing');
@@ -98,7 +100,7 @@ it.each([false, true])('doctor reports the explicit notifier opt-out (json=%s)',
     const { stdout } = await runCommand(json ? ['doctor', '--json'] : ['doctor'], {
         // PATH is empty so doctor does not launch whatever claude/codex CLIs the
         // host has installed; this test is about the notifier opt-out only.
-        env: { CI: undefined, NO_UPDATE_NOTIFIER: undefined, GOOGLE_MCP_NO_UPDATE_CHECK: '1', PATH: '' }, timeoutMs: 20000,
+        env: { CI: undefined, NO_UPDATE_NOTIFIER: undefined, GOOGLE_MCP_NO_UPDATE_CHECK: '1', PATH: '' },
     });
     if (json) expect(JSON.parse(stdout).version.status).toBe('disabled');
     else expect(stdout).toContain('Update check disabled.');

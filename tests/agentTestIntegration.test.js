@@ -8,6 +8,11 @@ import { fileURLToPath } from 'node:url';
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cli = path.join(repositoryRoot, 'scripts', 'agent-test.mjs');
 const ownedSessions = new Map();
+// Session expiry and broker startup budgets for the concurrent cases. They are
+// hang guards, not assertions; the CLI defaults (30s each) left no headroom
+// when several brokers start at once on a saturated Windows host.
+const SESSION_TIMEOUT_MS = 120_000;
+const STARTUP_TIMEOUT_MS = 120_000;
 
 function textFromEnvelope(envelope) {
     return envelope?.result?.content?.map((item) => item?.text ?? '').join('\n') ?? '';
@@ -42,7 +47,8 @@ function cliJson(result) {
 async function startSession(transport, goal = `CLI ${transport} integration`, extraArgs = []) {
     const result = await runCli([
         'start', '--backend', 'offline', '--transport', transport,
-        '--goal', goal, '--timeout-ms', '30000', ...extraArgs,
+        '--goal', goal, '--timeout-ms', String(SESSION_TIMEOUT_MS),
+        '--startup-timeout-ms', String(STARTUP_TIMEOUT_MS), ...extraArgs,
     ]);
     expect(result).toMatchObject({ code: 0, signal: null });
     const started = cliJson(result);
@@ -118,10 +124,10 @@ describe('agent-test CLI integration', () => {
         const before = Date.now();
         const session = await startSession('stdio', 'startup budget', ['--startup-timeout-ms', '180000']);
         const config = JSON.parse(await fs.readFile(path.join(path.dirname(session.manifestPath), 'broker-config.json'), 'utf8'));
-        expect(config.sessionTimeoutMs).toBe(30_000);
+        expect(config.sessionTimeoutMs).toBe(SESSION_TIMEOUT_MS);
         expect(config.startupDeadlineAt).toBeGreaterThanOrEqual(before + 180_000);
         expect(config.startupDeadlineAt).toBeLessThanOrEqual(Date.now() + 180_000);
-    });
+    }, 120_000);
     test.concurrent.each(['stdio', 'http'])('starts an offline %s session and runs a complete Docs lifecycle', async (transport) => {
         const help = await runCli(['help']);
         expect(help).toMatchObject({ code: 0, signal: null });

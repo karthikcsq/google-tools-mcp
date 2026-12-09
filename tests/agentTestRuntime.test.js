@@ -17,11 +17,16 @@ async function tempDir(prefix) {
 }
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const brokerPath = path.join(repositoryRoot, 'scripts', 'agent-testing', 'broker.mjs');
+// Hang guards, not assertions: they only stop a stuck child. Concurrent broker
+// startups on a saturated Windows host have needed well over the old 10-20s,
+// so they sit far above a healthy startup (~2s) and below TEST_TIMEOUT_MS.
+const HANG_GUARD_MS = 60_000;
+const TEST_TIMEOUT_MS = 120_000;
 
 function runNode(file) {
     return new Promise((resolve, reject) => {
         const child = spawn(process.execPath, [file], { cwd: repositoryRoot, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-        const timer = setTimeout(() => { try { child.kill('SIGTERM'); } catch {} }, 15_000);
+        const timer = setTimeout(() => { try { child.kill('SIGTERM'); } catch {} }, HANG_GUARD_MS);
         let stdout = '';
         let stderr = '';
         child.stdout.setEncoding('utf8');
@@ -44,14 +49,14 @@ function startBroker(configFile, { entrypoint = brokerPath, env = process.env } 
     child.stdout.on('data', (chunk) => { stdout += chunk; });
     child.stderr.on('data', (chunk) => { stderr += chunk; });
     const exited = new Promise((resolve, reject) => {
-        const timer = setTimeout(() => { try { child.kill('SIGTERM'); } catch {} }, 15_000);
+        const timer = setTimeout(() => { try { child.kill('SIGTERM'); } catch {} }, HANG_GUARD_MS);
         child.once('error', (error) => { clearTimeout(timer); reject(error); });
         child.once('exit', (code, signal) => { clearTimeout(timer); resolve({ code, signal, stdout, stderr }); });
     });
     return { child, exited };
 }
 
-async function waitForFile(file, timeoutMs = 10_000) {
+async function waitForFile(file, timeoutMs = HANG_GUARD_MS) {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
         if (await fs.stat(file).then(() => true).catch(() => false)) return;
@@ -66,7 +71,7 @@ async function makeBrokerConfig({ startupFault, startupPauseAt, backend = 'offli
     const config = {
         runId: 'startup-fault-test', backend, transport: 'http', goal: 'startup ownership test',
         workspaceDir, folderId: 'agent_test_root', controlToken: 'control-test-token', nativeToken: 'native-test-token',
-        sessionTimeoutMs: 30_000, callTimeoutMs: 5_000, startupDeadlineAt: Date.now() + 20_000,
+        sessionTimeoutMs: 30_000, callTimeoutMs: 5_000, startupDeadlineAt: Date.now() + HANG_GUARD_MS,
         manifestFile: path.join(temporary, 'session.json'), configFile: path.join(temporary, 'broker-config.json'),
         reportFile: path.join(temporary, 'report.json'), journalFile: path.join(temporary, 'journal.jsonl'),
         startupErrorFile: path.join(temporary, 'startup-error.json'), startupOwnershipFile: path.join(temporary, 'startup-ownership.json'),
@@ -216,7 +221,7 @@ describe('agent-test runtime accounting', () => {
         const probe = JSON.parse(result.stdout.slice(marker + '__PROBE__'.length));
         expect(probe).toMatchObject({ insideChild: true, outsideRejected: true, remaining: [] });
         expect(probe.cleaned).toEqual(expect.arrayContaining([expect.any(String)]));
-    }, 30_000);
+    }, TEST_TIMEOUT_MS);
 
     test.concurrent.each(['after-transport', 'after-native-listen', 'after-control-listen', 'before-manifest', 'after-session-ready-journal'])('cleans partial offline startup surfaces after an injected %s failure', async (startupFault) => {
         const config = await makeBrokerConfig({ startupFault });
@@ -227,7 +232,7 @@ describe('agent-test runtime accounting', () => {
         const failure = JSON.parse(await fs.readFile(config.startupErrorFile, 'utf8'));
         expect(failure).toMatchObject({ phase: startupFault, partialRuntimeClosed: true, cleanup: { remaining: [] } });
         expect(await fs.readFile(config.journalFile, 'utf8')).toContain('startup-failure');
-    }, 30_000);
+    }, TEST_TIMEOUT_MS);
 
     test.concurrent('honors IPC cancellation before ready and records cleanup evidence', async () => {
         const config = await makeBrokerConfig({ startupPauseAt: 'before-manifest' });
@@ -242,7 +247,7 @@ describe('agent-test runtime accounting', () => {
             phase: 'before-manifest', cancelled: 'controller requested cooperative startup cancellation',
             partialRuntimeClosed: true, cleanup: { remaining: [] },
         });
-    }, 30_000);
+    }, TEST_TIMEOUT_MS);
 
     test.concurrent.each(['ownership-double-failure', 'factory-failure'])('retains live child ownership evidence after %s', async (fault) => {
         const config = await makeBrokerConfig({
@@ -272,7 +277,7 @@ describe('agent-test runtime accounting', () => {
         });
         const ownership = JSON.parse(await fs.readFile(config.startupOwnershipFile, 'utf8'));
         expect(ownership).toMatchObject({ folderId: failure.ownedResource.id, rootFolderId: 'agent_test_root', state: 'cleanup-incomplete' });
-    }, 30_000);
+    }, TEST_TIMEOUT_MS);
     test.concurrent('detached live startup rejects stale credentials without changing the shared token', async () => {
         const config = await makeBrokerConfig({ backend: 'live' });
         const configHome = path.join(path.dirname(config.configFile), 'config');
@@ -288,7 +293,7 @@ describe('agent-test runtime accounting', () => {
         expect(await fs.stat(config.manifestFile).then(() => true).catch(() => false)).toBe(false);
         const failure = JSON.parse(await fs.readFile(config.startupErrorFile, 'utf8'));
         expect(failure.error).toContain('outside the test broker');
-    }, 30_000);
+    }, TEST_TIMEOUT_MS);
     test.concurrent('tracks and cleans legacy draft creation through the actual MCP factory', async () => {
         const temporary = await tempDir('agent-legacy-draft-');
         const childFile = path.join(temporary, 'alias-probe.mjs');
@@ -333,5 +338,5 @@ describe('agent-test runtime accounting', () => {
         const probe = JSON.parse(result.stdout.slice(result.stdout.lastIndexOf('__PROBE__') + '__PROBE__'.length));
         expect(probe).toMatchObject({ tracked: true, remainingDrafts: 0, sends: 0, sendBlocked: true, cleanup: { remaining: [] } });
         expect(probe.cleanup.cleaned).toContain('owned-draft');
-    }, 30_000);
+    }, TEST_TIMEOUT_MS);
 });
