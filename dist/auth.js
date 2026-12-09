@@ -402,7 +402,7 @@ export async function runAuthFlow(service) {
     return authenticate(await consentScopes(service), service);
 }
 
-const FLOW_TTL = 600_000;
+const FLOW_TTL = 60 * 60_000;
 const flowName = /^oauth-[a-f0-9]{48}\.json$/;
 
 function parseFlow(data) {
@@ -473,7 +473,7 @@ export async function startRemoteAuth(service) {
     } catch {
         throw new Error('Cannot save pending authorization. Check profile storage and run auth start again.');
     }
-    return { authorizationUrl: url, flowId };
+    return { authorizationUrl: url, flowId, expiresAt: new Date(record.expiresAt).toISOString() };
 }
 
 export async function completeRemoteAuth(flowId, callback) {
@@ -490,9 +490,12 @@ export async function completeRemoteAuth(flowId, callback) {
         await fs.rm(file, { force: true }).catch(() => {});
         throw new Error('Invalid pending record. Run auth start again.');
     }
-    if (!(record.expiresAt > Date.now())) {
+    const elapsed = Date.now() - record.expiresAt;
+    if (elapsed >= 0) {
         await fs.rm(file, { force: true });
-        throw new Error('Authorization expired. Run auth start again.');
+        const minutes = Math.floor(elapsed / 60_000);
+        const age = minutes === 0 ? 'less than a minute' : minutes + (minutes === 1 ? ' minute' : ' minutes');
+        throw new Error('Authorization link expired ' + age + ' ago. Run auth start again for a new link.');
     }
     let url;
     try { url = new URL(callback.trim()); } catch {}

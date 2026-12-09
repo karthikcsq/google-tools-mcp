@@ -1,6 +1,6 @@
 # Remote OAuth
 
-On the MCP host, run `google-tools-mcp auth start` (optionally with `--service SERVICE`). It prints JSON containing `authorizationUrl` and `flowId`. Open the authorization URL on your own computer and approve Google's consent screen.
+On the MCP host, run `google-tools-mcp auth start` (optionally with `--service SERVICE`). It prints JSON containing `authorizationUrl`, `flowId` and `expiresAt` (the ISO 8601 deadline). Open the authorization URL on your own computer and approve Google's consent screen.
 
 Google redirects to a loopback address on your browser machine. A connection error is expected. Copy the **entire URL from the address bar**, including its query string. It is a short-lived credential. Keep it out of chat, logs, shell arguments and shell history.
 
@@ -12,7 +12,7 @@ pbpaste | ssh YOUR_REMOTE_SSH_HOST google-tools-mcp auth complete FLOW_ID
 
 On Linux with Wayland, use `wl-paste --no-newline` in place of `pbpaste`; on Windows PowerShell use `Get-Clipboard -Raw`. SSH needs the binary on the remote non-interactive PATH, or use `npx -y google-tools-mcp` there. Desktop OAuth clients accept the random loopback port. For a Web client, set `GOOGLE_MCP_OAUTH_PORT` and register the exact `http://127.0.0.1:PORT` redirect URI.
 
-Replace `FLOW_ID` with the value from start. Alternatively, supply a privately transferred file on the MCP host with `google-tools-mcp auth complete FLOW_ID --file PATH`. Restrict the file to your account (mode `0600` on Unix), then remove it after completion. Clear the clipboard. Run both commands under the same account and `GOOGLE_MCP_PROFILE`. Each flow expires after ten minutes and allows one exchange attempt. Start a fresh flow if it expires or the exchange fails.
+Replace `FLOW_ID` with the value from start. Alternatively, supply a privately transferred file on the MCP host with `google-tools-mcp auth complete FLOW_ID --file PATH`. Restrict the file to your account (mode `0600` on Unix), then remove it after completion. Clear the clipboard. Run both commands under the same account and `GOOGLE_MCP_PROFILE`. Approve within 60 minutes of `auth start` and run `auth complete` promptly before `expiresAt`, because Google's short-lived authorization code can expire earlier with `invalid_grant`. Use the same version for `auth start` and `auth complete` (pin it when using `npx -y`), because 4.0.0 can reject and delete a 60-minute record as invalid. Each flow allows one exchange attempt. Start a fresh flow if it expires or the exchange fails.
 
 Google's seven-day refresh-token expiry for external apps in Testing still applies. See [production OAuth setup](production-oauth.md).
 
