@@ -16,172 +16,94 @@ import {
     resolveRunningIndexPath,
 } from '../dist/setup.js';
 
-// ---------------------------------------------------------------------------
-// resolveGlobalIndexPath
-// ---------------------------------------------------------------------------
 describe('resolveGlobalIndexPath', () => {
-    it('joins the global root with the package dist/index.js path', () => {
-        const result = resolveGlobalIndexPath('/usr/local/lib/node_modules');
-        expect(result).toBe(path.join('/usr/local/lib/node_modules', 'google-tools-mcp', 'dist', 'index.js'));
-    });
-
-    it('works with a Windows-style root', () => {
-        const root = 'C:\\Users\\2supe\\AppData\\Roaming\\npm\\node_modules';
-        const result = resolveGlobalIndexPath(root);
-        expect(result).toBe(path.join(root, 'google-tools-mcp', 'dist', 'index.js'));
-        expect(result.endsWith(path.join('google-tools-mcp', 'dist', 'index.js'))).toBe(true);
+    it.each([
+        ['a POSIX root', '/usr/local/lib/node_modules'],
+        ['a Windows-style root', 'C:\\Users\\2supe\\AppData\\Roaming\\npm\\node_modules'],
+    ])('joins %s with the package dist/index.js path', (_label, root) => {
+        expect(resolveGlobalIndexPath(root)).toBe(path.join(root, 'google-tools-mcp', 'dist', 'index.js'));
     });
 });
 
-// ---------------------------------------------------------------------------
-// installGlobalFastLaunch
-// ---------------------------------------------------------------------------
 describe('installGlobalFastLaunch', () => {
-    it('returns ok:false without attempting install when npm is not on PATH', async () => {
-        const run = jest.fn();
-        const access = jest.fn();
-        const result = await installGlobalFastLaunch({ run, access, hasNpm: () => false });
+    const globalRoot = '/usr/local/lib/node_modules';
+    const indexPath = resolveGlobalIndexPath(globalRoot);
+    const install = 'npm install -g google-tools-mcp@latest';
+    // `run` answers the install and then `npm root -g` (with a trailing newline).
+    const installs = () => jest.fn().mockResolvedValueOnce('').mockResolvedValueOnce(`${globalRoot}\n`);
 
-        expect(result.ok).toBe(false);
-        expect(result.reason).toMatch(/npm.*not found/i);
-        expect(run).not.toHaveBeenCalled();
-        expect(access).not.toHaveBeenCalled();
-    });
-
-    it('falls back gracefully when the global install command fails', async () => {
-        const run = jest.fn().mockRejectedValueOnce(new Error('EACCES: permission denied'));
-        const access = jest.fn();
-        const result = await installGlobalFastLaunch({ run, access, hasNpm: () => true });
-
-        expect(result.ok).toBe(false);
-        expect(result.reason).toMatch(/npm install -g google-tools-mcp failed/);
-        expect(result.reason).toMatch(/EACCES/);
-        expect(run).toHaveBeenCalledWith('npm install -g google-tools-mcp@latest');
-        expect(access).not.toHaveBeenCalled();
-    });
-
-    it('falls back gracefully when resolving the npm global root fails', async () => {
-        const run = jest.fn()
-            .mockResolvedValueOnce('') // install succeeds
-            .mockRejectedValueOnce(new Error('npm root -g exploded'));
-        const access = jest.fn();
-        const result = await installGlobalFastLaunch({ run, access, hasNpm: () => true });
-
-        expect(result.ok).toBe(false);
-        expect(result.reason).toMatch(/could not resolve the npm global root/);
-        expect(access).not.toHaveBeenCalled();
-    });
-
-    it('falls back gracefully when the installed dist/index.js cannot be found', async () => {
-        const globalRoot = '/usr/local/lib/node_modules';
-        const run = jest.fn()
-            .mockResolvedValueOnce('') // install succeeds
-            .mockResolvedValueOnce(`${globalRoot}\n`); // npm root -g (with trailing newline)
-        const access = jest.fn().mockRejectedValueOnce(new Error('ENOENT'));
-        const result = await installGlobalFastLaunch({ run, access, hasNpm: () => true });
-
-        expect(result.ok).toBe(false);
-        expect(result.reason).toMatch(/dist\/index\.js was not found/);
-        expect(access).toHaveBeenCalledWith(resolveGlobalIndexPath(globalRoot));
-    });
-
-    it('returns ok:true with the resolved index path on success', async () => {
-        const globalRoot = '/usr/local/lib/node_modules';
-        const run = jest.fn()
-            .mockResolvedValueOnce('') // install succeeds
-            .mockResolvedValueOnce(`${globalRoot}\n`); // npm root -g
-        const access = jest.fn().mockResolvedValueOnce(undefined);
-        const result = await installGlobalFastLaunch({ run, access, hasNpm: () => true });
-
-        expect(result.ok).toBe(true);
-        expect(result.indexPath).toBe(resolveGlobalIndexPath(globalRoot));
+    it.each([
+        {
+            name: 'returns ok:false without attempting install when npm is not on PATH', hasNpm: false,
+            run: jest.fn(), access: jest.fn(), runCalls: [], accessCalls: [],
+            expected: { ok: false, npmMissing: true, reason: 'npm was not found on PATH, so nothing can be installed globally.' },
+        },
+        {
+            name: 'falls back gracefully when the global install command fails',
+            run: jest.fn().mockRejectedValueOnce(new Error('EACCES: permission denied')), access: jest.fn(),
+            runCalls: [[install]], accessCalls: [],
+            expected: { ok: false, reason: 'npm install -g google-tools-mcp failed: EACCES: permission denied' },
+        },
+        {
+            name: 'falls back gracefully when resolving the npm global root fails',
+            run: jest.fn().mockResolvedValueOnce('').mockRejectedValueOnce(new Error('npm root -g exploded')), access: jest.fn(),
+            runCalls: [[install], ['npm root -g']], accessCalls: [],
+            expected: { ok: false, reason: 'could not resolve the npm global root: npm root -g exploded' },
+        },
+        {
+            name: 'falls back gracefully when the installed dist/index.js cannot be found',
+            run: installs(), access: jest.fn().mockRejectedValueOnce(new Error('ENOENT')),
+            runCalls: [[install], ['npm root -g']], accessCalls: [[indexPath]],
+            expected: { ok: false, reason: `installed globally, but dist/index.js was not found at ${indexPath}` },
+        },
+        {
+            name: 'returns ok:true with the resolved index path on success',
+            run: installs(), access: jest.fn().mockResolvedValueOnce(undefined),
+            runCalls: [[install], ['npm root -g']], accessCalls: [[indexPath]],
+            expected: { ok: true, indexPath },
+        },
+    ])('$name', async ({ hasNpm = true, run, access, runCalls, accessCalls, expected }) => {
+        await expect(installGlobalFastLaunch({ run, access, hasNpm: () => hasNpm })).resolves.toEqual(expected);
+        expect(run.mock.calls).toEqual(runCalls);
+        expect(access.mock.calls).toEqual(accessCalls);
     });
 });
 
-// ---------------------------------------------------------------------------
-// buildLaunchCommand
-// ---------------------------------------------------------------------------
 describe('buildLaunchCommand', () => {
-    it('builds a direct node launch command when fast-launch succeeded', () => {
-        const fastLaunch = { ok: true, indexPath: '/usr/local/lib/node_modules/google-tools-mcp/dist/index.js' };
-        const result = buildLaunchCommand(fastLaunch, { execPath: '/usr/bin/node' });
+    const npxLaunch = { command: 'npx', args: ['-y', 'google-tools-mcp'], shellDisplay: 'npx -y google-tools-mcp', source: 'npx' };
+    const globalIndex = '/usr/local/lib/node_modules/google-tools-mcp/dist/index.js';
+    const npmMissing = { ok: false, npmMissing: true, reason: 'npm was not found on PATH' };
 
-        expect(result.command).toBe('/usr/bin/node');
-        expect(result.args).toEqual(['/usr/local/lib/node_modules/google-tools-mcp/dist/index.js']);
-        expect(result.shellDisplay).toBe('"/usr/bin/node" "/usr/local/lib/node_modules/google-tools-mcp/dist/index.js"');
-    });
-
-    it('quotes paths so a space in the node or install path is still valid shell syntax', () => {
-        const fastLaunch = { ok: true, indexPath: 'C:\\Users\\2supe\\google-tools-mcp\\dist\\index.js' };
-        const result = buildLaunchCommand(fastLaunch, { execPath: 'C:\\Program Files\\nodejs\\node.exe' });
-
-        expect(result.shellDisplay).toBe(
-            '"C:\\Program Files\\nodejs\\node.exe" "C:\\Users\\2supe\\google-tools-mcp\\dist\\index.js"'
-        );
-    });
-
-    it('falls back to npx when the global install failed but npx is present', () => {
-        const result = buildLaunchCommand(
-            { ok: false, reason: 'npm install failed' },
-            { hasNpx: () => true },
-        );
-
-        expect(result.command).toBe('npx');
-        expect(result.args).toEqual(['-y', 'google-tools-mcp']);
-        expect(result.shellDisplay).toBe('npx -y google-tools-mcp');
-        expect(result.source).toBe('npx');
-    });
-
-    it('falls back to npx when no fast-launch result is given', () => {
-        const result = buildLaunchCommand(undefined, { hasNpx: () => true });
-        expect(result.shellDisplay).toBe('npx -y google-tools-mcp');
-    });
-
-    // The npm-missing case is the one that used to produce a broken config: on a
-    // standard Node install npm and npx ship together, so no npm almost always
-    // means no npx, and writing `npx -y google-tools-mcp` would have handed the
-    // user a launch command that cannot run.
-    it('does NOT write an npx command when npx is absent', () => {
-        const result = buildLaunchCommand(
-            { ok: false, npmMissing: true, reason: 'npm was not found on PATH' },
+    it.each([
+        ['builds a direct node launch command when fast-launch succeeded',
+            { ok: true, indexPath: globalIndex }, { execPath: '/usr/bin/node' },
+            { command: '/usr/bin/node', args: [globalIndex], shellDisplay: `"/usr/bin/node" "${globalIndex}"`, source: 'global' }],
+        ['quotes paths so a space in the node or install path is still valid shell syntax',
+            { ok: true, indexPath: 'C:\\Users\\2supe\\google-tools-mcp\\dist\\index.js' }, { execPath: 'C:\\Program Files\\nodejs\\node.exe' },
             {
-                hasNpx: () => false,
-                runningIndexPath: '/opt/pkg/dist/index.js',
-                execPath: '/usr/bin/node',
-            },
-        );
-
-        expect(result.command).toBe('/usr/bin/node');
-        expect(result.args).toEqual(['/opt/pkg/dist/index.js']);
-        expect(result.source).toBe('running-copy');
-    });
-
-    it('returns null when there is no global install, no npx, and no running copy', () => {
-        const result = buildLaunchCommand(
-            { ok: false, npmMissing: true, reason: 'npm was not found on PATH' },
-            { hasNpx: () => false, runningIndexPath: null },
-        );
-
-        expect(result).toBeNull();
-    });
-
-    it('prefers the global install over both fallbacks', () => {
-        const result = buildLaunchCommand(
+                command: 'C:\\Program Files\\nodejs\\node.exe', args: ['C:\\Users\\2supe\\google-tools-mcp\\dist\\index.js'],
+                shellDisplay: '"C:\\Program Files\\nodejs\\node.exe" "C:\\Users\\2supe\\google-tools-mcp\\dist\\index.js"', source: 'global',
+            }],
+        ['falls back to npx when the global install failed but npx is present',
+            { ok: false, reason: 'npm install failed' }, { hasNpx: () => true }, npxLaunch],
+        ['falls back to npx when no fast-launch result is given', undefined, { hasNpx: () => true }, npxLaunch],
+        // The npm-missing case is the one that used to produce a broken config: on a
+        // standard Node install npm and npx ship together, so no npm almost always
+        // means no npx, and writing `npx -y google-tools-mcp` would have handed the
+        // user a launch command that cannot run.
+        ['does NOT write an npx command when npx is absent',
+            npmMissing, { hasNpx: () => false, runningIndexPath: '/opt/pkg/dist/index.js', execPath: '/usr/bin/node' },
+            { command: '/usr/bin/node', args: ['/opt/pkg/dist/index.js'], shellDisplay: '"/usr/bin/node" "/opt/pkg/dist/index.js"', source: 'running-copy' }],
+        ['returns null when there is no global install, no npx, and no running copy',
+            npmMissing, { hasNpx: () => false, runningIndexPath: null }, null],
+        ['prefers the global install over both fallbacks',
             { ok: true, indexPath: '/global/dist/index.js' },
             { hasNpx: () => true, runningIndexPath: '/opt/pkg/dist/index.js', execPath: '/usr/bin/node' },
-        );
-
-        expect(result.args).toEqual(['/global/dist/index.js']);
-        expect(result.source).toBe('global');
-    });
-
-    it('prefers npx over the running copy when both are available', () => {
-        const result = buildLaunchCommand(
-            { ok: false, reason: 'install failed' },
-            { hasNpx: () => true, runningIndexPath: '/opt/pkg/dist/index.js' },
-        );
-
-        expect(result.source).toBe('npx');
+            { command: '/usr/bin/node', args: ['/global/dist/index.js'], shellDisplay: '"/usr/bin/node" "/global/dist/index.js"', source: 'global' }],
+        ['prefers npx over the running copy when both are available',
+            { ok: false, reason: 'install failed' }, { hasNpx: () => true, runningIndexPath: '/opt/pkg/dist/index.js' }, npxLaunch],
+    ])('%s', (_label, fastLaunch, options, expected) => {
+        expect(buildLaunchCommand(fastLaunch, options)).toEqual(expected);
     });
 });
 
