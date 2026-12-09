@@ -8,7 +8,7 @@
 // Drives the real tool handler with a mocked Google Docs/Drive client (clients.js
 // is the only external dependency; everything else — readTracker, insertMarkdown —
 // runs for real).
-import { describe, it, expect, jest, beforeEach } from '@jest/globals';
+import { describe, it, expect, jest } from '@jest/globals';
 
 // Mock the auth clients before importing anything that pulls them in.
 let fakeDocs;
@@ -24,20 +24,13 @@ jest.unstable_mockModule('../dist/clients.js', () => ({
 const { trackRead } = await import('../dist/readTracker.js');
 const { register } = await import('../dist/tools/utils/replaceDocumentWithMarkdown.js');
 
-function createMockServer() {
-    const tools = new Map();
-    return {
-        addTool(def) { tools.set(def.name, def); },
-        getTool(name) { return tools.get(name); },
-    };
-}
-
 const noopLog = { info() {}, error() {}, warn() {}, debug() {} };
 
 describe('replaceDocumentWithMarkdown — guard survives non-conflict cleanup failure', () => {
     let batchCalls;
 
-    beforeEach(() => {
+    /** The delete succeeds, the bullet cleanup batch throws `cleanupError`, inserts succeed. */
+    function setUpDocs(cleanupError) {
         batchCalls = [];
         // documents.get is called for: replace structure read, post-delete survivor
         // read, and insertMarkdown's namedStyles fetch. Differentiate by fields.
@@ -56,10 +49,7 @@ describe('replaceDocumentWithMarkdown — guard survives non-conflict cleanup fa
             batchCalls.push({ requests, writeControl: requestBody.writeControl });
             const isDelete = requests.some((r) => 'deleteContentRange' in r);
             const isCleanup = requests.some((r) => 'deleteParagraphBullets' in r);
-            if (isCleanup && !isDelete) {
-                // Cleanup batch fails for a NON-conflict reason (e.g. transient 500).
-                throw Object.assign(new Error('transient backend error'), { code: 500 });
-            }
+            if (isCleanup && !isDelete) throw cleanupError;
             if (isDelete) {
                 return { data: { writeControl: { requiredRevisionId: 'rev-after-delete' } } };
             }
@@ -69,21 +59,20 @@ describe('replaceDocumentWithMarkdown — guard survives non-conflict cleanup fa
 
         fakeDocs = { documents: { get: documentsGet, batchUpdate } };
         fakeDrive = { files: { get: async () => ({ data: { modifiedTime: null } }) } };
-    });
+    }
+
+    /** Replace a document whose read captured a revision, so the operation is guarded. */
+    function replaceReadDocument(documentId) {
+        trackRead(documentId, null, '# old content', 'rev-read');
+        let tool;
+        register({ addTool(def) { tool = def; } });
+        return tool.execute({ documentId, markdown: '# New heading\n\nSome new body text.' }, { log: noopLog });
+    }
 
     it('insert still carries the post-delete revision after cleanup fails', async () => {
-        const documentId = `replace-guard-${Date.now()}`;
-        // Read captures a revision so the operation is guarded.
-        trackRead(documentId, null, '# old content', 'rev-read');
-
-        const server = createMockServer();
-        register(server);
-        const tool = server.getTool('replaceDocumentWithMarkdown');
-
-        await tool.execute(
-            { documentId, markdown: '# New heading\n\nSome new body text.' },
-            { log: noopLog }
-        );
+        // Cleanup batch fails for a NON-conflict reason (e.g. transient 500).
+        setUpDocs(Object.assign(new Error('transient backend error'), { code: 500 }));
+        await replaceReadDocument(`replace-guard-${Date.now()}`);
 
         const deleteCall = batchCalls.find((c) => c.requests.some((r) => 'deleteContentRange' in r));
         const cleanupCall = batchCalls.find(
@@ -109,35 +98,13 @@ describe('replaceDocumentWithMarkdown — guard survives non-conflict cleanup fa
     it('a revision conflict during cleanup is surfaced, not swallowed', async () => {
         // If the cleanup fails specifically because the document changed, that is a
         // genuine concurrent edit and must abort the whole operation.
-        const documentId = `replace-conflict-${Date.now()}`;
-        trackRead(documentId, null, '# old content', 'rev-read');
+        setUpDocs(Object.assign(new Error('The document has been updated since the revision specified.'), {
+            code: 400,
+            response: { data: { error: { status: 'FAILED_PRECONDITION', message: 'revision mismatch' } } },
+        }));
 
-        // Override batchUpdate so the cleanup batch fails with a revision conflict.
-        fakeDocs.documents.batchUpdate = jest.fn(async ({ requestBody }) => {
-            const requests = requestBody.requests;
-            const isDelete = requests.some((r) => 'deleteContentRange' in r);
-            const isCleanup = requests.some((r) => 'deleteParagraphBullets' in r);
-            if (isDelete) {
-                return { data: { writeControl: { requiredRevisionId: 'rev-after-delete' } } };
-            }
-            if (isCleanup) {
-                throw Object.assign(new Error('The document has been updated since the revision specified.'), {
-                    code: 400,
-                    response: { data: { error: { status: 'FAILED_PRECONDITION', message: 'revision mismatch' } } },
-                });
-            }
-            return { data: {} };
-        });
-
-        const server = createMockServer();
-        register(server);
-        const tool = server.getTool('replaceDocumentWithMarkdown');
-
-        await expect(
-            tool.execute(
-                { documentId, markdown: '# New heading\n\nSome new body text.' },
-                { log: noopLog }
-            )
-        ).rejects.toThrow(/changed since you last read/i);
+        await expect(replaceReadDocument(`replace-conflict-${Date.now()}`)).rejects.toThrow(/changed since you last read/i);
+        // Aborted after the delete and the failed cleanup: no insert batch went out.
+        expect(batchCalls.map((c) => Object.keys(c.requests[0])[0])).toEqual(['deleteContentRange', 'deleteParagraphBullets']);
     });
 });
