@@ -117,7 +117,9 @@ npm run test:ci       # same, with --ci --coverage
 
 `--experimental-vm-modules` is required; a bare `npx jest` fails on `import` syntax. Config is `jest.config.js` (`testTimeout` is 30s because four suites dynamically import all 12 tool categories).
 
-The `broker` Jest project runs the agent-test integration, runtime and offline backend suites serially, in a separate runner from the parallel suites. These tests launch real processes whose startup, discovery and cancellation deadlines can expire when Jest saturates a Windows host. Include new suites that exercise those deadlines in `brokerSuites` in `jest.config.js`.
+The `broker` Jest project runs the agent-test integration, runtime and offline backend suites one file at a time, in a separate runner phase from the parallel suites (Jest runs the two runners one after the other). These tests launch real processes whose startup, discovery and cancellation deadlines can expire when Jest saturates a Windows host. Include new suites that exercise those deadlines in `brokerSuites` in `jest.config.js`.
+
+Tests that launch real processes spend most of their time waiting on them. When such cases are independent, mark them `test.concurrent` and give each its own temp directory, profile, port and cleanup (see `tests/remoteAuth.test.js` and `tests/agentTestRuntime.test.js`); hooks such as `afterEach` do not wrap concurrent bodies, so a shared cleanup belongs in `afterAll`. A child process that does not need the host's tools gets `PATH: ''`, so setup and doctor code paths do not launch the installed `npm`, `claude` or `codex`.
 
 **Read the `Test Suites:` line, not `Tests:`.** A suite that fails to link, most often `SyntaxError: The requested module './x.js' does not provide an export named 'y'` after a `jest.unstable_mockModule` factory stopped exporting a name the module under test now imports, counts as a failed suite while registering zero failed tests. `Tests:` alone can read fully green for a broken run. Both lines go in a PR description, verbatim. A fully green run looks like:
 

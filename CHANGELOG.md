@@ -18,6 +18,13 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
+## [4.0.1] - 2026-12-09
+
+PR [#230](https://github.com/karthikcsq/google-tools-mcp/pull/230) by [@ElliotDrel](https://github.com/ElliotDrel), with Claude Code implementation.
+
+- The test suite runs in about 40 s instead of about 95 s locally. Independent tests that launch real processes now run concurrently, each with its own profile, directories and cleanup. Setup and doctor tests no longer start the host's `npm`, `claude` or `codex` CLIs. Every spawn and assertion is kept, and coverage is unchanged.
+- In CI, the packed-consumer check runs as its own job beside the tests, and npm downloads are cached. Windows tests on Node 20 and 24, Ubuntu on Node 20, 22 and 24.
+
 ## [4.0.0] - 2026-12-02
 
 PR [#224](https://github.com/karthikcsq/google-tools-mcp/pull/224) by [@ElliotDrel](https://github.com/ElliotDrel), with Codex implementation.
