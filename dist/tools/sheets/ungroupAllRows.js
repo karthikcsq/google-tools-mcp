@@ -1,9 +1,9 @@
 import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
-import { beginSheetsStructureMutation, resolveStructureSheet, ResourceReadHandleParameter } from '../../resourceHandles.js';
-import { guardMutation } from '../../readTracker.js';
-import { getDriveClient, getSheetsClient } from '../../clients.js';
+import { resolveStructureSheet, ResourceReadHandleParameter } from '../../resourceHandles.js';
+import { beginStructureWrite } from './structureMutation.js';
+import { getSheetsClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'ungroupAllRows',
@@ -30,10 +30,7 @@ export function register(server) {
             log.info("Removing all row groups from spreadsheet", args.spreadsheetId);
             let lease;
             try {
-                lease = await beginSheetsStructureMutation({
-                    spreadsheetId: args.spreadsheetId, readHandle: args.readHandle,
-                    sheets, drive: await getDriveClient(), legacyGuard: () => guardMutation(args.spreadsheetId),
-                });
+                lease = await beginStructureWrite(args, sheets);
                 const sheet = resolveStructureSheet(lease.structure, args);
                 const totalRows = args.totalRows ?? sheet.rowCount;
                 const requests = [...sheet.rowGroups].sort((a, b) => b.depth - a.depth)

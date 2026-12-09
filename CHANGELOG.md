@@ -18,6 +18,13 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
+## [4.0.3] - 2026-12-09
+
+PR [#226](https://github.com/karthikcsq/google-tools-mcp/pull/226) by [@ElliotDrel](https://github.com/ElliotDrel), with Codex implementation.
+
+- Removed unused runtime helpers and completed implementation plans.
+- Shared the lease setup for six guarded Sheets structure operations.
+
 ## [4.0.0] - 2026-12-02
 
 PR [#224](https://github.com/karthikcsq/google-tools-mcp/pull/224) by [@ElliotDrel](https://github.com/ElliotDrel), with Codex implementation.

@@ -1,9 +1,9 @@
 import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
-import { beginSheetsStructureMutation, resolveStructureSheet, ResourceReadHandleParameter } from '../../resourceHandles.js';
-import { guardMutation } from '../../readTracker.js';
-import { getDriveClient, getSheetsClient } from '../../clients.js';
+import { resolveStructureSheet, ResourceReadHandleParameter } from '../../resourceHandles.js';
+import { beginStructureWrite } from './structureMutation.js';
+import { getSheetsClient } from '../../clients.js';
 import * as SheetsHelpers from '../../googleSheetsApiHelpers.js';
 export function register(server) {
     server.addTool({
@@ -41,10 +41,7 @@ export function register(server) {
             log.info("Freezing rows=", `${args.frozenRows ?? 'unchanged'}, cols=${args.frozenColumns ?? 'unchanged'} in spreadsheet ${args.spreadsheetId}`);
             let lease;
             try {
-                lease = await beginSheetsStructureMutation({
-                    spreadsheetId: args.spreadsheetId, readHandle: args.readHandle,
-                    sheets, drive: await getDriveClient(), legacyGuard: () => guardMutation(args.spreadsheetId),
-                });
+                lease = await beginStructureWrite(args, sheets);
                 const { sheetId } = resolveStructureSheet(lease.structure, args);
                 await lease.write(() => SheetsHelpers.freezeRowsAndColumns(sheets, args.spreadsheetId, args.sheetName, args.frozenRows, args.frozenColumns, sheetId));
                 const parts = [];

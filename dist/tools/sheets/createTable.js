@@ -1,9 +1,9 @@
 import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
-import { guardMutation } from '../../readTracker.js';
-import { beginSheetsStructureMutation, ResourceReadHandleParameter, tableCreationRange } from '../../resourceHandles.js';
-import { getDriveClient, getSheetsClient } from '../../clients.js';
+import { beginStructureWrite } from './structureMutation.js';
+import { ResourceReadHandleParameter, tableCreationRange } from '../../resourceHandles.js';
+import { getSheetsClient } from '../../clients.js';
 import * as SheetsHelpers from '../../googleSheetsApiHelpers.js';
 // Column type enum matching Google Sheets API
 const ColumnTypeSchema = z.enum([
@@ -75,10 +75,7 @@ export function register(server) {
             log.info("Creating table \"", `${args.name}" in spreadsheet: ${args.spreadsheetId}`);
             let lease;
             try {
-                lease = await beginSheetsStructureMutation({
-                    spreadsheetId: args.spreadsheetId, readHandle: args.readHandle,
-                    sheets, drive: await getDriveClient(), legacyGuard: () => guardMutation(args.spreadsheetId),
-                });
+                lease = await beginStructureWrite(args, sheets);
                 const gridRange = tableCreationRange(args.range, lease.structure);
                 // Build column properties if provided
                 let columnProperties;
