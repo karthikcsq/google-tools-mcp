@@ -6,6 +6,7 @@
 // facade (dist/mcpServer.js) the same way tests/readHandleIntegration.test.js
 // does, with only dist/clients.js mocked.
 import { describe, expect, it, jest, beforeAll, afterAll, afterEach } from '@jest/globals';
+import { docsClientMocks, docsToolFixture, textOf } from './fixtures/docsToolFixture.js';
 import * as fs from 'node:fs/promises';
 import fsSync from 'node:fs';
 import { PassThrough } from 'node:stream';
@@ -22,21 +23,10 @@ let fakeDocs;
 let fakeDrive;
 let fakeScript;
 
-const unusedClient = async () => { throw new Error('client not used in this suite'); };
-jest.unstable_mockModule('../dist/clients.js', () => ({
+jest.unstable_mockModule('../dist/clients.js', () => docsClientMocks({
     getDocsClient: async () => fakeDocs,
     getDriveClient: async () => fakeDrive,
-    getSheetsClient: unusedClient,
-    getAuthClient: unusedClient,
-    getAuthClientIfReady: () => null,
-    getCalendarClient: unusedClient,
-    getFormsClient: unusedClient,
-    getGmailClient: unusedClient,
     getScriptClient: async () => fakeScript,
-    getSlidesClient: unusedClient,
-    getTasksClient: unusedClient,
-    resetClients: () => {},
-    withAuthRetry: (fn) => fn(),
 }));
 
 const { createV2HttpHandler, startV2Stdio, prepareMcpServerFactory, MCP_PROTOCOL_VERSION } = await import('../dist/mcpServer.js');
@@ -90,47 +80,10 @@ function setUpGoogleMocks({ failUploadTimes = 0 } = {}) {
     return { uploadCreate, batchUpdate };
 }
 
-async function buildFactory() {
-    return prepareMcpServerFactory({
-        logger: { info() {}, warn() {}, error() {}, debug() {} },
-        registerTools: async (server) => {
-            registerReadDocument(server);
-            registerInsertImage(server);
-        },
-    });
-}
-
-function modernCall(name, args, token = TOKEN) {
-    return new Request('http://localhost/mcp', {
-        method: 'POST',
-        headers: {
-            authorization: `Bearer ${token}`,
-            'content-type': 'application/json',
-            'mcp-protocol-version': MCP_PROTOCOL_VERSION,
-            'mcp-method': 'tools/call',
-            'mcp-name': name,
-        },
-        body: JSON.stringify({
-            jsonrpc: '2.0',
-            id: 1,
-            method: 'tools/call',
-            params: {
-                name,
-                arguments: args,
-                _meta: {
-                    'io.modelcontextprotocol/protocolVersion': MCP_PROTOCOL_VERSION,
-                    'io.modelcontextprotocol/clientCapabilities': {},
-                },
-            },
-        }),
-    });
-}
-
-async function call(handler, name, args, token = TOKEN) {
-    const response = await handler.fetch(modernCall(name, args, token));
-    const body = await response.json();
-    return body.result;
-}
+const { buildFactory, call, request: modernCall } = docsToolFixture(prepareMcpServerFactory, MCP_PROTOCOL_VERSION, TOKEN, [
+    registerReadDocument,
+    registerInsertImage,
+]);
 
 function stdioClient(factory) {
     const input = new PassThrough();
@@ -147,10 +100,6 @@ function stdioClient(factory) {
         },
         close: () => runtime.close(),
     };
-}
-
-function textOf(result) {
-    return result.content.map((entry) => entry.text ?? '').join('');
 }
 
 const tmpImagePath = path.join(os.tmpdir(), `insert-image-guard-${process.pid}.png`);

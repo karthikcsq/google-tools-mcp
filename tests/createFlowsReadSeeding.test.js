@@ -9,14 +9,9 @@
 //
 // Drives the real SDK v2 facade (dist/mcpServer.js) the same way
 // tests/readHandleIntegration.test.js does, with only dist/clients.js mocked.
-import { describe, expect, it, jest, afterEach, afterAll } from '@jest/globals';
-import * as fs from 'node:fs/promises';
-import * as os from 'node:os';
-import * as path from 'node:path';
+import { describe, expect, it, jest, afterEach } from '@jest/globals';
+import { docsClientMocks, docsToolFixture, textOf } from './fixtures/docsToolFixture.js';
 import { PassThrough } from 'node:stream';
-
-const WORKSPACE_ROOT = path.join(os.tmpdir(), `gt-mcp-create-seed-${process.pid}-${Date.now()}`);
-process.env.GOOGLE_MCP_WORKSPACE_DIR = WORKSPACE_ROOT;
 
 const TOKEN = 'create-flows-seed-token-aaaaaaaaaaaaaaaa';
 
@@ -29,24 +24,12 @@ let fakeDrive;
 let docsClientShouldFail = false;
 let docsClientFailure = new Error('simulated Docs client failure');
 
-const unusedClient = async () => { throw new Error('client not used in this suite'); };
-jest.unstable_mockModule('../dist/clients.js', () => ({
+jest.unstable_mockModule('../dist/clients.js', () => docsClientMocks({
     getDocsClient: async () => {
         if (docsClientShouldFail) throw docsClientFailure;
         return fakeDocs;
     },
     getDriveClient: async () => fakeDrive,
-    getSheetsClient: unusedClient,
-    getAuthClient: unusedClient,
-    getAuthClientIfReady: () => null,
-    getCalendarClient: unusedClient,
-    getFormsClient: unusedClient,
-    getGmailClient: unusedClient,
-    getScriptClient: unusedClient,
-    getSlidesClient: unusedClient,
-    getTasksClient: unusedClient,
-    resetClients: () => {},
-    withAuthRetry: (fn) => fn(),
 }));
 
 const {
@@ -108,53 +91,12 @@ function setUpGoogleMocks(docId, { text = 'seeded content\n', revisionId = REVIS
     return { documentsGet, batchUpdate, filesCreate, filesCopy };
 }
 
-async function buildFactory() {
-    return prepareMcpServerFactory({
-        logger: { info() {}, warn() {}, error() {}, debug() {} },
-        registerTools: async (server) => {
-            registerCreateDocument(server);
-            registerCreateFromTemplate(server);
-            registerCopyFile(server);
-            registerAppendText(server);
-        },
-    });
-}
-
-function modernCall(name, args, token = TOKEN) {
-    return new Request('http://localhost/mcp', {
-        method: 'POST',
-        headers: {
-            authorization: `Bearer ${token}`,
-            'content-type': 'application/json',
-            'mcp-protocol-version': MCP_PROTOCOL_VERSION,
-            'mcp-method': 'tools/call',
-            'mcp-name': name,
-        },
-        body: JSON.stringify({
-            jsonrpc: '2.0',
-            id: 1,
-            method: 'tools/call',
-            params: {
-                name,
-                arguments: args,
-                _meta: {
-                    'io.modelcontextprotocol/protocolVersion': MCP_PROTOCOL_VERSION,
-                    'io.modelcontextprotocol/clientCapabilities': {},
-                },
-            },
-        }),
-    });
-}
-
-async function call(handler, name, args, token = TOKEN) {
-    const response = await handler.fetch(modernCall(name, args, token));
-    const body = await response.json();
-    return body.result;
-}
-
-function textOf(result) {
-    return result.content.map((entry) => entry.text ?? '').join('');
-}
+const { buildFactory, call } = docsToolFixture(prepareMcpServerFactory, MCP_PROTOCOL_VERSION, TOKEN, [
+    registerCreateDocument,
+    registerCreateFromTemplate,
+    registerCopyFile,
+    registerAppendText,
+]);
 
 function stdioMessages(output) {
     let buffer = '';
@@ -199,10 +141,6 @@ afterEach(() => {
     resetHandleRuntimeState();
     docsClientShouldFail = false;
     docsClientFailure = new Error('simulated Docs client failure');
-});
-
-afterAll(async () => {
-    await fs.rm(WORKSPACE_ROOT, { recursive: true, force: true }).catch(() => {});
 });
 
 describe('createDocument seeds post-create read state (#87 gap 2)', () => {

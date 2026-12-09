@@ -8,13 +8,8 @@
 // caller input, a success mints the successor capability, and the calls that
 // write nothing (a dryRun, an overlap rejection, a missed text search) leave
 // the handle usable instead of burning it.
-import { describe, expect, it, jest, beforeEach, afterEach, afterAll } from '@jest/globals';
-import * as fs from 'node:fs/promises';
-import * as os from 'node:os';
-import * as path from 'node:path';
-
-const WORKSPACE_ROOT = path.join(os.tmpdir(), `gt-mcp-batch-${process.pid}-${Date.now()}`);
-process.env.GOOGLE_MCP_WORKSPACE_DIR = WORKSPACE_ROOT;
+import { describe, expect, it, jest, beforeEach, afterEach } from '@jest/globals';
+import { docsClientMocks, docsToolFixture, textOf } from './fixtures/docsToolFixture.js';
 
 const TOKEN = 'batch-modify-handle-token-bbbbbbbbbbbb';
 const DOC_ID = 'batch-handle-doc';
@@ -22,21 +17,9 @@ const REVISION = 'rev-batch-1';
 
 let fakeDocs;
 let fakeDrive;
-const unusedClient = async () => { throw new Error('client not used in this suite'); };
-jest.unstable_mockModule('../dist/clients.js', () => ({
+jest.unstable_mockModule('../dist/clients.js', () => docsClientMocks({
     getDocsClient: async () => fakeDocs,
     getDriveClient: async () => fakeDrive,
-    getSheetsClient: unusedClient,
-    getAuthClient: unusedClient,
-    getAuthClientIfReady: () => null,
-    getCalendarClient: unusedClient,
-    getFormsClient: unusedClient,
-    getGmailClient: unusedClient,
-    getScriptClient: unusedClient,
-    getSlidesClient: unusedClient,
-    getTasksClient: unusedClient,
-    resetClients: () => {},
-    withAuthRetry: (fn) => fn(),
 }));
 
 const { createV2HttpHandler, prepareMcpServerFactory, MCP_PROTOCOL_VERSION } = await import('../dist/mcpServer.js');
@@ -79,48 +62,11 @@ function setUpGoogleMocks() {
     fakeDrive = { files: { get: async () => ({ data: { modifiedTime: null } }) } };
 }
 
-async function buildFactory() {
-    return prepareMcpServerFactory({
-        logger: { info() {}, warn() {}, error() {}, debug() {} },
-        registerTools: async (server) => {
-            registerReadDocument(server);
-            registerBatchModifyText(server);
-        },
-    });
-}
+const { buildFactory, call } = docsToolFixture(prepareMcpServerFactory, MCP_PROTOCOL_VERSION, TOKEN, [
+    registerReadDocument,
+    registerBatchModifyText,
+]);
 
-function modernCall(name, args) {
-    return new Request('http://localhost/mcp', {
-        method: 'POST',
-        headers: {
-            authorization: `Bearer ${TOKEN}`,
-            'content-type': 'application/json',
-            'mcp-protocol-version': MCP_PROTOCOL_VERSION,
-            'mcp-method': 'tools/call',
-            'mcp-name': name,
-        },
-        body: JSON.stringify({
-            jsonrpc: '2.0',
-            id: 1,
-            method: 'tools/call',
-            params: {
-                name,
-                arguments: args,
-                _meta: {
-                    'io.modelcontextprotocol/protocolVersion': MCP_PROTOCOL_VERSION,
-                    'io.modelcontextprotocol/clientCapabilities': {},
-                },
-            },
-        }),
-    });
-}
-
-async function call(handler, name, args) {
-    const response = await handler.fetch(modernCall(name, args));
-    return (await response.json()).result;
-}
-
-const textOf = (result) => result.content.map((entry) => entry.text ?? '').join('');
 const batchArgs = (extra = {}) => ({
     documentId: DOC_ID,
     operations: [
@@ -132,8 +78,6 @@ const batchArgs = (extra = {}) => ({
 
 beforeEach(() => { setUpGoogleMocks(); });
 afterEach(() => { resetHandleRuntimeState(); });
-afterAll(async () => { await fs.rm(WORKSPACE_ROOT, { recursive: true, force: true }).catch(() => {}); });
-
 describe('batchModifyText under the read-handle guard', () => {
     it('refuses a batch with no readHandle before any Google write', async () => {
         const handler = createV2HttpHandler(await buildFactory(), { auth: { token: TOKEN } });
