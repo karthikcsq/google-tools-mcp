@@ -5,6 +5,7 @@
 // search string was for a different document or was one character off. These
 // pin the structured failure and the fact that the callers render it.
 import { describe, expect, it, jest, beforeEach } from '@jest/globals';
+import { paragraphContent } from './fixtures/docsGuardFixture.js';
 
 jest.unstable_mockModule('../dist/clients.js', () => ({
     getDocsClient: async () => fakeDocs,
@@ -18,22 +19,7 @@ const { trackRead, resetTracker } = await import('../dist/readTracker.js');
 
 const DOC_TEXT = 'The quick brown fox jumps over the lazy dog\nA second line of text\n';
 
-function docWithText(text) {
-    return {
-        data: {
-            revisionId: 'rev-find-1',
-            body: {
-                content: [{
-                    startIndex: 1,
-                    endIndex: text.length + 1,
-                    paragraph: {
-                        elements: [{ startIndex: 1, endIndex: text.length + 1, textRun: { content: text } }],
-                    },
-                }],
-            },
-        },
-    };
-}
+const docWithText = (text) => ({ data: { revisionId: 'rev-find-1', body: { content: paragraphContent([text]) } } });
 
 let fakeDocs;
 const batchUpdate = jest.fn(async () => ({ data: {} }));
@@ -46,21 +32,21 @@ beforeEach(() => {
 
 const log = { info() {}, error() {}, warn() {}, debug() {} };
 
+async function findText(args) {
+    let tool;
+    registerFindText({ addTool(definition) { tool = definition; } });
+    return JSON.parse(await tool.execute(args, { log }));
+}
+
 describe('findTextRange structured failure', () => {
     it('lists bounded mapped matches through the registered read-only tool', async () => {
-        const tools = new Map();
-        registerFindText({ addTool: (tool) => tools.set(tool.name, tool) });
-        const result = JSON.parse(await tools.get('findText').execute(
-            { documentId: 'doc-1', textToFind: 'quick', maxMatches: 2 }, { log },
-        ));
+        const result = await findText({ documentId: 'doc-1', textToFind: 'quick', maxMatches: 2 });
         expect(result.matches).toEqual([expect.objectContaining({ startIndex: 5, endIndex: 10, match: 'quick' })]);
         expect(result.matches[0].contextAfter).toContain('brown');
     });
     it.each([[1, true], [2, false], [3, false]])('reports whether limit %i omitted a match', async (maxMatches, truncated) => {
         fakeDocs.documents.get = async () => docWithText('aa');
-        const tools = new Map();
-        registerFindText({addTool: t => tools.set(t.name, t)});
-        const result = JSON.parse(await tools.get('findText').execute({documentId: 'doc', textToFind: 'a', maxMatches}, {log}));
+        const result = await findText({ documentId: 'doc', textToFind: 'a', maxMatches });
         expect(result.matches).toHaveLength(Math.min(maxMatches, 2));
         expect(result.truncated).toBe(truncated);
     });
@@ -69,10 +55,8 @@ describe('findTextRange structured failure', () => {
         const body = docWithText('nested').data.body;
         fakeDocs.documents.get = async ({ fields }) => ({data: {tabs: [{tabProperties: {tabId: 'root'},
             ...(fields.split(',').includes('tabs') && {childTabs: [{tabProperties: {tabId: 'child'}, documentTab: {body}}]})}]}});
-        const tools = new Map();
-        registerFindText({addTool: t => tools.set(t.name, t)});
-        const result = await tools.get('findText').execute({documentId: 'doc', tabId: 'child', textToFind: 'nested'}, {log});
-        expect(JSON.parse(result).matches).toMatchObject([{startIndex: 1, endIndex: 7}]);
+        const result = await findText({ documentId: 'doc', tabId: 'child', textToFind: 'nested' });
+        expect(result.matches).toMatchObject([{ startIndex: 1, endIndex: 7 }]);
     });
 
     it('maps UTF-16 matches at a structural gap and excludes text crossing the gap', () => {
@@ -124,25 +108,15 @@ describe('findTextRange structured failure', () => {
         expect(result.message).toMatch(/no readable text content/);
     });
 
-    it('still succeeds through every fallback strategy', async () => {
-        // Exact.
-        await expect(GDocsHelpers.findTextRange(fakeDocs, 'doc-1', 'brown fox', undefined, undefined))
-            .resolves.toMatchObject({ startIndex: 11, endIndex: 20 });
-
-        // Markdown list marker stripped.
-        fakeDocs = { documents: { get: async () => docWithText('Follow up on the table\n') } };
-        await expect(GDocsHelpers.findTextRange(fakeDocs, 'doc-1', '- Follow up on the table', undefined, undefined))
-            .resolves.toMatchObject({ startIndex: 1 });
-
-        // Unicode-normalized (smart quotes / non-breaking space).
-        fakeDocs = { documents: { get: async () => docWithText('It’s a plan\n') } };
-        await expect(GDocsHelpers.findTextRange(fakeDocs, 'doc-1', "It's a plan", undefined, undefined))
-            .resolves.toMatchObject({ startIndex: 1 });
-
-        // Both combined.
-        fakeDocs = { documents: { get: async () => docWithText('It’s a plan\n') } };
-        await expect(GDocsHelpers.findTextRange(fakeDocs, 'doc-1', "1. It's a plan", undefined, undefined))
-            .resolves.toMatchObject({ startIndex: 1 });
+    it.each([
+        ['exact', DOC_TEXT, 'brown fox', { startIndex: 11, endIndex: 20 }],
+        ['markdown list marker stripped', 'Follow up on the table\n', '- Follow up on the table', { startIndex: 1 }],
+        ['unicode-normalized (smart quotes / non-breaking space)', 'It’s a plan\n', "It's a plan", { startIndex: 1 }],
+        ['list marker and unicode combined', 'It’s a plan\n', "1. It's a plan", { startIndex: 1 }],
+    ])('still succeeds through the %s fallback strategy', async (_name, text, search, range) => {
+        fakeDocs = { documents: { get: async () => docWithText(text) } };
+        await expect(GDocsHelpers.findTextRange(fakeDocs, 'doc-1', search, undefined, undefined))
+            .resolves.toMatchObject(range);
     });
 });
 
