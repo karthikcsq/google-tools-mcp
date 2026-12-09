@@ -63,7 +63,7 @@ describe('Tool Registration', () => {
         ['utils/index.js', 'registerUtilsTools', 2, ['replaceDocumentWithMarkdown', 'appendMarkdown']],
         ['calendar/index.js', 'registerCalendarTools', 5, []],
         ['forms/index.js', 'registerFormsTools', 4, []],
-    ])('%s registers at least %i well-formed tools including the expected names', async (path, exportName, minimum, expectedNames) => {
+    ])('%s %s registers at least %i well-formed tools including the expected names', async (path, exportName, minimum, expectedNames) => {
         const tools = await registerModule(createMockServer(), path, exportName);
         expect(tools.size).toBeGreaterThanOrEqual(minimum);
         expect([...tools.keys()]).toEqual(expect.arrayContaining(expectedNames));
@@ -106,9 +106,9 @@ describe('Total tool count', () => {
     // row is the issue #31/#33 regression guard: aliases are opt-in, and
     // registerLegacyAliases is a no-op without the env var.
     it.each([
-        ['unset', undefined, 0, 133],
-        ['true', 'true', 72, 205],
-    ])('with GOOGLE_MCP_ENABLE_LEGACY_ALIASES %s, the exact 133-tool base surface gains exactly %i aliases (%i total)', async (_label, env, expectedAdded, total) => {
+        { label: 'unset', env: undefined, expectedAdded: 0, total: 133 },
+        { label: 'true', env: 'true', expectedAdded: 72, total: 205 },
+    ])('with GOOGLE_MCP_ENABLE_LEGACY_ALIASES $label, the exact 133-tool base surface gains exactly $expectedAdded aliases ($total total)', async ({ env, expectedAdded, total }) => {
         if (env) process.env.GOOGLE_MCP_ENABLE_LEGACY_ALIASES = env;
         const server = createMockServer();
         for (const [path, exportName] of BASE_REGISTRARS) await registerModule(server, path, exportName);
