@@ -5,13 +5,13 @@ export function register(server) {
     server.addTool({
         name: 'createFolder',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description: 'Creates a new folder in Google Drive. Optionally places it inside an existing parent folder.',
+        description: 'Create a Drive folder, optionally inside a parent.',
         parameters: z.object({
-            name: z.string().min(1).describe('Name for the new folder.'),
+            name: z.string().min(1),
             parentFolderId: z
                 .string()
                 .optional()
-                .describe('Parent folder ID. If not provided, creates folder in Drive root.'),
+                .describe('Default Drive root.'),
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();

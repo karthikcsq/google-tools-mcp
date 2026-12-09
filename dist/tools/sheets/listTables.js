@@ -6,15 +6,14 @@ export function register(server) {
     server.addTool({
         name: 'listTables',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: 'Lists all tables in a spreadsheet or specific sheet. Use this to discover table names and IDs before performing table operations.',
+        description: 'List tables in a spreadsheet or one sheet, with names and IDs.',
         parameters: z.object({
             spreadsheetId: z
                 .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
+                .describe('Google Sheets spreadsheet ID (from its URL).'),
             sheetName: z
                 .string()
-                .optional()
-                .describe('Optional: filter tables to only those on this specific sheet.'),
+                .optional(),
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();

@@ -24,22 +24,21 @@ export function register(server) {
     server.addTool({
         name: 'copyFormatting',
         annotations: sheetWriteAnnotations('copyFormatting', true),
-        description: 'Copies formatting (not values) from a source range to a destination range within the same spreadsheet. Copies bold, colors, borders, number formats, etc. CopyPaste expands a smaller destination to the source size, so on modern runtimes readCellFormat must cover that complete effective destination range.',
+        description: 'Copy formatting (not values) between ranges in one spreadsheet. A smaller destination expands to the source size; the readCellFormat handle must cover that full destination.',
         parameters: z.object({
             spreadsheetId: z
                 .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
-            sourceSheetName: z.string().min(1).describe('Source sheet/tab name (e.g., "Sheet1").'),
+                .describe('Google Sheets spreadsheet ID (from its URL).'),
+            sourceSheetName: z.string().min(1),
             sourceRange: z
                 .string()
-                .describe('A1 notation for the source range (e.g., "A1:D10"). Do not include the sheet name — use sourceSheetName instead.'),
+                .describe('A1 range without the sheet name.'),
             destinationSheetName: z
                 .string()
-                .min(1)
-                .describe('Destination sheet/tab name (e.g., "Sheet2").'),
+                .min(1),
             destinationRange: z
                 .string()
-                .describe('A1 notation for the destination range (e.g., "A1:D10"). Do not include the sheet name — use destinationSheetName instead.'),
+                .describe('A1 range without the sheet name.'),
             readHandle: ResourceReadHandleParameter,
         }),
         execute: async (args, { log }) => {

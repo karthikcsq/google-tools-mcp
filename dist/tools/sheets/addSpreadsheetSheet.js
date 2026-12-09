@@ -7,12 +7,12 @@ export function register(server) {
     server.addTool({
         name: 'addSheet',
         annotations: sheetWriteAnnotations('addSheet'),
-        description: "Adds a new sheet (tab) to an existing spreadsheet. Returns the new sheet's title and ID.",
+        description: 'Add a sheet (tab) to a spreadsheet. Returns its title and ID.',
         parameters: z.object({
             spreadsheetId: z
                 .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
-            sheetTitle: z.string().min(1).describe('Title for the new sheet/tab.'),
+                .describe('Google Sheets spreadsheet ID (from its URL).'),
+            sheetTitle: z.string().min(1),
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();

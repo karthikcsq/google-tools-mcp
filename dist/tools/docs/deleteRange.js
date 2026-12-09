@@ -10,23 +10,22 @@ export function register(server) {
     server.addTool({
         name: 'deleteRange',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description: "Deletes content within a character range [startIndex, endIndex) from a document. Use readDocument with format='index' to determine index positions — it returns a compact structural map with the exact start/end of every element. " +
-            'If the document changed after you read it, this call is refused unless the change landed strictly after the end of the range: explicit indices carry no anchor to re-resolve, so an edit before them silently moves the content they addressed. The refusal names what changed and where.',
+        description: "Delete the range [startIndex, endIndex) from a Google Doc. Find indices with readDocument format='index'. If the document changed since your read, the call is refused unless the change was after the range.",
         parameters: DocumentIdParameter.extend({
             startIndex: z
                 .number()
                 .int()
                 .min(1)
-                .describe('1-based character index within the document body. The start of the range to delete (inclusive).'),
+                .describe('Inclusive, 1-based.'),
             endIndex: z
                 .number()
                 .int()
                 .min(1)
-                .describe('1-based character index within the document body. The end of the range to delete (exclusive).'),
+                .describe('Exclusive.'),
             tabId: z
                 .string()
                 .optional()
-                .describe('The ID of the specific tab to delete from. If not specified, deletes from the first tab (or legacy document.body for documents without tabs).'),
+                .describe('Tab ID; default first tab.'),
             readHandle: ReadHandleParameter,
         }).refine((data) => data.endIndex > data.startIndex, {
             message: 'endIndex must be greater than startIndex',

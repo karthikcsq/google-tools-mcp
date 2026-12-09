@@ -47,22 +47,21 @@ export function register(server) {
             "Use getFileInfo for metadata or downloadFile to save a copy.",
         parameters: z.object({
             fileId: z
-                .string()
-                .describe('The Google Drive file ID (the long string between /d/ and /edit in a Drive URL).'),
+                .string(),
             format: z
                 .enum(['text', 'json', 'markdown'])
                 .optional()
                 .default('markdown')
-                .describe("Output format for Google Docs: 'markdown' (default, preserves rich text/paragraph formatting with a small HTML allowlist), 'text' (plain text), 'json' (raw structure). Ignored for non-Doc files."),
+                .describe('Google Docs only.'),
             plainMarkdown: z
                 .boolean()
                 .optional()
                 .default(false)
-                .describe('For Google Docs markdown output only. If true, suppresses rich HTML-style formatting extensions and returns cleaner portable markdown.'),
+                .describe('Docs markdown without rich HTML extensions.'),
             range: z
                 .string()
                 .optional()
-                .describe("A1 notation range for Google Sheets (e.g., 'Sheet1!A1:C10'). Required for spreadsheets."),
+                .describe('Required for Sheets.'),
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();

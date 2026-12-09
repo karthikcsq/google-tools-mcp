@@ -96,31 +96,16 @@ export function register(server) {
     server.addTool({
         name: 'downloadFile',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description:
-            "Save a Drive file or Workspace export to disk. " +
-            "Use readDriveFile to return its content inline. " +
-            "For Google Workspace files (Docs, Sheets, Slides, Drawings), specify an export format (e.g. pdf, docx, md, xlsx, csv, pptx). " +
-            "For regular files (images, PDFs, etc.), downloads the original file directly.",
+        description: 'Save a Drive file to disk; Workspace files need exportFormat. Use readDriveFile to return content inline.',
         parameters: z.object({
-            fileId: z.string().describe('The ID of the file to download.'),
+            fileId: z.string(),
             localPath: z
                 .string()
-                .describe(
-                    'The local file path to save the downloaded file to. ' +
-                    'Can be an absolute path or relative to the current working directory. ' +
-                    'If a directory is provided, the file will be saved with its Drive name.'
-                ),
+                .describe('File or directory path; a directory keeps the Drive name.'),
             exportFormat: z
                 .enum(ALL_FORMAT_KEYS)
                 .optional()
-                .describe(
-                    'Export format for Google Workspace files. ' +
-                    'Docs: pdf, docx, md, txt, html, rtf, odt, epub. ' +
-                    'Sheets: pdf, xlsx, csv, tsv, ods. ' +
-                    'Slides: pdf, pptx, odp, txt. ' +
-                    'Drawings: pdf, png, jpg, svg. ' +
-                    'Ignored for non-Google files (they download as-is).'
-                ),
+                .describe('Docs: pdf, docx, md, txt, html, rtf, odt, epub. Sheets: pdf, xlsx, csv, tsv, ods. Slides: pdf, pptx, odp, txt. Drawings: pdf, png, jpg, svg.'),
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();

@@ -20,9 +20,7 @@ import {
 } from './handleRuntime.js';
 import { trackMutation } from './readTracker.js';
 
-export const ResourceReadHandleParameter = z.string().optional().describe(
-    'Capability returned by the corresponding read tool. Required on the modern MCP runtime, including modern stdio.',
-);
+export const ResourceReadHandleParameter = z.string().optional().describe('readHandle from the read named in the tool description. Required on modern runtimes.');
 
 const SHEETS_VALUES_KIND = 'sheets-values-v1';
 const SHEETS_CELL_STATE_KIND = 'sheets-cell-state-v1';

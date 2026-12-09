@@ -7,25 +7,23 @@ export function register(server) {
     server.addTool({
         name: 'appendTableRows',
         annotations: sheetWriteAnnotations('appendTableRows'),
-        description: "Append rows to a Sheets table. " +
-            "Use appendRows for a sheet range. " +
-            "This method respects footers and automatically inserts rows before the footer if one exists.",
+        description: 'Append rows to a table, before its footer if any. Use appendRows for a plain range.',
         parameters: z.object({
             spreadsheetId: z
                 .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
+                .describe('Google Sheets spreadsheet ID (from its URL).'),
             tableIdentifier: z
                 .string()
-                .describe('The table name or table ID to append rows to. Use listTables to see available tables.'),
+                .describe('Table name or ID from listTables.'),
             values: z
                 .array(z.array(z.any()))
                 .min(1)
-                .describe('2D array of values to append. Each inner array represents a row.'),
+                .describe('Rows of values.'),
             valueInputOption: z
                 .enum(['RAW', 'USER_ENTERED'])
                 .optional()
                 .default('USER_ENTERED')
-                .describe('How input data should be interpreted. RAW: values are stored as-is. USER_ENTERED (default): values are parsed as if typed by a user.'),
+                .describe('RAW stores as-is; USER_ENTERED parses like typing.'),
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();

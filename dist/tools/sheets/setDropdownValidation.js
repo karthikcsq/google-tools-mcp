@@ -9,27 +9,25 @@ export function register(server) {
     server.addTool({
         name: 'setDropdownValidation',
         annotations: sheetWriteAnnotations('setDropdownValidation', true),
-        description: 'Adds or removes a dropdown list on a range of cells. Provide values to create a dropdown restricting input to those options. Omit values to remove dropdown validation from the range. On modern runtimes, first call readCellFormat for the exact bounded range.',
+        description: 'Add a dropdown to a range, or remove it by omitting values. Needs a readCellFormat readHandle for the exact range.',
         parameters: z.object({
             spreadsheetId: z
                 .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
+                .describe('Google Sheets spreadsheet ID (from its URL).'),
             range: z
-                .string()
-                .describe('A1 notation range to apply the dropdown to (e.g., "Sheet1!B2:B100" or "C2:C50").'),
+                .string(),
             values: z
                 .array(z.string())
                 .optional()
-                .describe('The allowed dropdown options (e.g., ["Open", "In Progress", "Done"]). Omit to remove existing dropdown validation from the range.'),
+                .describe('Allowed options; omit to remove the dropdown.'),
             strict: z
                 .boolean()
                 .optional()
                 .default(true)
-                .describe('If true, reject input that does not match one of the dropdown values.'),
+                .describe('Reject other input.'),
             inputMessage: z
                 .string()
-                .optional()
-                .describe('Help text shown when a cell with the dropdown is selected.'),
+                .optional(),
             readHandle: ResourceReadHandleParameter,
         }),
         execute: async (args, { log }) => {

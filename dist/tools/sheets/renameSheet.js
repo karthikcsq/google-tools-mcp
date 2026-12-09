@@ -8,17 +8,17 @@ export function register(server) {
     server.addTool({
         name: 'renameSheet',
         annotations: sheetWriteAnnotations('renameSheet', true),
-        description: 'Renames a sheet (tab) in a spreadsheet. Use getSpreadsheetInfo to find the numeric sheet ID.',
+        description: 'Rename a sheet (tab). Needs a getSpreadsheetInfo readHandle.',
         parameters: z.object({
             readHandle: ResourceReadHandleParameter,
             spreadsheetId: z
                 .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
+                .describe('Google Sheets spreadsheet ID (from its URL).'),
             sheetId: z
                 .number()
                 .int()
-                .describe('The numeric sheet ID to rename. Use getSpreadsheetInfo to find sheet IDs.'),
-            newName: z.string().min(1).describe('The new name for the sheet.'),
+                .describe('Numeric sheet ID from getSpreadsheetInfo.'),
+            newName: z.string().min(1),
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();

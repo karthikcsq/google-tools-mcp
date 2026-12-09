@@ -20,7 +20,7 @@ into one release.
 
 ## [4.1.0] - 2026-12-09
 
-PR [#PENDING](https://github.com/karthikcsq/google-tools-mcp/pulls) by [@ElliotDrel](https://github.com/ElliotDrel), with Claude Code implementation. Part of [#225](https://github.com/karthikcsq/google-tools-mcp/issues/225).
+PR [#228](https://github.com/karthikcsq/google-tools-mcp/pull/228) by [@ElliotDrel](https://github.com/ElliotDrel), with Claude Code implementation. Part of [#225](https://github.com/karthikcsq/google-tools-mcp/issues/225).
 
 ### Added
 

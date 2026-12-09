@@ -19,41 +19,38 @@ export function register(server) {
     server.addTool({
         name: 'createTable',
         annotations: sheetWriteAnnotations('createTable'),
-        description: 'Creates a new named table with specific column types. Tables provide structured data with typed columns, automatic formatting, and special features like dropdown validation.',
+        description: 'Create a named table with typed columns. Needs a getSpreadsheetInfo readHandle.',
         parameters: z
             .object({
             readHandle: ResourceReadHandleParameter,
             spreadsheetId: z
                 .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
+                .describe('Google Sheets spreadsheet ID (from its URL).'),
             name: z
                 .string()
-                .min(1)
-                .describe('Unique name for the table within this spreadsheet. Table names must be unique.'),
+                .min(1),
             range: z
                 .string()
-                .describe('A1 notation range for the table (e.g., "Sheet1!A1:E10"). Must be within existing sheet boundaries.'),
+                .describe('Within the sheet bounds.'),
             columns: z
                 .array(z.object({
-                columnName: z.string().min(1).describe('Display name for the column header.'),
-                columnType: ColumnTypeSchema.optional().describe('Data type for the column (default: TEXT).'),
+                columnName: z.string().min(1),
+                columnType: ColumnTypeSchema.optional(),
                 dropdownValues: z
                     .array(z.string())
                     .optional()
-                    .describe('Required for DROPDOWN type: list of dropdown options.'),
+                    .describe('Required for DROPDOWN.'),
             }))
                 .optional()
-                .describe('Column definitions. If not specified, columns are auto-detected from first row.'),
+                .describe('Default: detected from the first row.'),
             hasHeaderRow: z
                 .boolean()
                 .optional()
-                .default(true)
-                .describe('Whether the table has a header row (default: true).'),
+                .default(true),
             hasFooterRow: z
                 .boolean()
                 .optional()
-                .default(false)
-                .describe('Whether the table should have a footer row (default: false).'),
+                .default(false),
         })
             .refine((data) => {
             // Validate dropdown columns have values

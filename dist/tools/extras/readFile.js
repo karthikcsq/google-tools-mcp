@@ -46,7 +46,7 @@ export function register(server) {
             "Extract text from a known Word or PDF file in Drive. " +
             "Use readDriveFile when the file type is unknown.",
         parameters: z.object({
-            fileId: z.string().describe('The Google Drive file ID'),
+            fileId: z.string(),
         }),
         execute: async ({ fileId }, { log }) => {
             const drive = await getDriveClient();

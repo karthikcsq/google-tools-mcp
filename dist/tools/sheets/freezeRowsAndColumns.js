@@ -9,29 +9,27 @@ export function register(server) {
     server.addTool({
         name: 'freezeRowsAndColumns',
         annotations: sheetWriteAnnotations('freezeRowsAndColumns', true),
-        description: 'Pins rows and/or columns so they stay visible when scrolling. Use frozenRows=1 to freeze a header row. Set a value to 0 to unfreeze.',
+        description: 'Freeze top rows and/or left columns; 0 unfreezes. Needs a getSpreadsheetInfo readHandle.',
         parameters: z
             .object({
             readHandle: ResourceReadHandleParameter,
             spreadsheetId: z
                 .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
+                .describe('Google Sheets spreadsheet ID (from its URL).'),
             sheetName: z
                 .string()
                 .optional()
-                .describe('Name of the sheet/tab. Defaults to the first sheet if not provided.'),
+                .describe('Default first sheet.'),
             frozenRows: z
                 .number()
                 .int()
                 .min(0)
-                .optional()
-                .describe('Number of rows to freeze from the top (e.g., 1 for a header row). Set to 0 to unfreeze rows.'),
+                .optional(),
             frozenColumns: z
                 .number()
                 .int()
                 .min(0)
-                .optional()
-                .describe('Number of columns to freeze from the left. Set to 0 to unfreeze columns.'),
+                .optional(),
         })
             .refine((data) => data.frozenRows !== undefined || data.frozenColumns !== undefined, {
             message: 'At least one of frozenRows or frozenColumns must be provided.',

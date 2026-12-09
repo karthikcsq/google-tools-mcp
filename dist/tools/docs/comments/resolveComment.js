@@ -7,10 +7,10 @@ export function register(server) {
     server.addTool({
         name: 'resolveComment',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description: 'Marks a comment as resolved by posting a reply with the resolve action (the only Drive API mechanism that actually flips resolved status — `comments.update` cannot write it). Verifies the result and throws if the comment is still unresolved afterward.',
+        description: 'Resolve a comment by posting a resolving reply, then verify it resolved.',
         parameters: DocumentIdParameter.extend({
-            commentId: z.string().describe('The ID of the comment to resolve'),
-            note: z.string().optional().describe('Optional text for the resolution reply (e.g. explaining how the comment was addressed).'),
+            commentId: z.string(),
+            note: z.string().optional(),
         }),
         execute: async (args, { log }) => {
             log.info("Resolving comment", `${args.commentId} in doc ${args.documentId}`);

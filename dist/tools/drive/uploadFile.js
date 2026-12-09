@@ -38,24 +38,21 @@ export function register(server) {
     server.addTool({
         name: 'uploadFile',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description:
-            'Uploads a local file from the filesystem to Google Drive. ' +
-            'Auto-detects MIME type from file extension. ' +
-            'Returns the uploaded file\'s Drive ID and URL.',
+        description: 'Upload a local file to Drive. Returns its ID and URL.',
         parameters: z.object({
-            localPath: z.string().describe('Absolute path to the local file to upload.'),
+            localPath: z.string(),
             name: z
                 .string()
                 .optional()
-                .describe('Custom name for the file in Drive. If not provided, uses the local filename.'),
+                .describe('Default local filename.'),
             parentFolderId: z
                 .string()
                 .optional()
-                .describe('ID of the Drive folder to upload into. If not provided, uploads to the root of My Drive.'),
+                .describe('Default My Drive root.'),
             mimeType: z
                 .string()
                 .optional()
-                .describe('MIME type override. If not provided, auto-detected from file extension.'),
+                .describe('Default from the extension.'),
         }),
         execute: async (args, { log }) => {
             await guardLocalInputPath(args.localPath);

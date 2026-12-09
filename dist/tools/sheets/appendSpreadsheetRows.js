@@ -7,24 +7,22 @@ export function register(server) {
     server.addTool({
         name: 'appendRows',
         annotations: sheetWriteAnnotations('appendRows'),
-        description: "Append rows to a sheet by range. " +
-            "Use appendTableRows for a named or identified table. " +
-            "Data is added after the last row with content in the specified range.",
+        description: 'Append rows after the last row with content in a sheet range. Use appendTableRows for a table.',
         parameters: z.object({
             spreadsheetId: z
                 .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
+                .describe('Google Sheets spreadsheet ID (from its URL).'),
             range: z
                 .string()
-                .describe('A1 notation range indicating where to append (e.g., "A1" or "Sheet1!A1"). Data will be appended starting from this range.'),
+                .describe('Where to append, e.g. Sheet1!A1.'),
             values: z
                 .array(z.array(z.any()))
-                .describe('2D array of values to append. Each inner array represents a row.'),
+                .describe('Rows of values.'),
             valueInputOption: z
                 .enum(['RAW', 'USER_ENTERED'])
                 .optional()
                 .default('USER_ENTERED')
-                .describe('How input data should be interpreted. RAW: values are stored as-is. USER_ENTERED: values are parsed as if typed by a user.'),
+                .describe('RAW stores as-is; USER_ENTERED parses like typing.'),
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();

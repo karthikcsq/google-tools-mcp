@@ -8,25 +8,24 @@ export function register(server) {
     server.addTool({
         name: 'setColumnWidths',
         annotations: sheetWriteAnnotations('setColumnWidths', true),
-        description: 'Sets the width (in pixels) of one or more columns in a spreadsheet. First read the pixel widths of every target column with readCellFormat and pass its readHandle. Accepts multiple column specs in a single call, each targeting a single column or a contiguous range (e.g., "A", "B:D").',
+        description: 'Set column widths in pixels (0 hides). Needs a readCellFormat readHandle covering every target column.',
         parameters: z.object({
             readHandle: ResourceReadHandleParameter,
             spreadsheetId: z
                 .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
+                .describe('Google Sheets spreadsheet ID (from its URL).'),
             sheetName: z
                 .string()
                 .optional()
-                .describe('Name of the sheet/tab. Defaults to the first sheet if not provided.'),
+                .describe('Default first sheet.'),
             columnWidths: z
                 .array(z.object({
                 column: z
                     .string()
-                    .describe('Column or column range in A1 notation (e.g., "A", "B:D").'),
-                width: z.number().int().min(0).describe('Width in pixels. Use 0 to hide the column.'),
+                    .describe('e.g. A or B:D.'),
+                width: z.number().int().min(0),
             }))
-                .min(1)
-                .describe('List of column width specifications to apply.'),
+                .min(1),
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();

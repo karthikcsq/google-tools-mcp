@@ -5,9 +5,9 @@ export function register(server) {
     server.addTool({
         name: 'getFolderInfo',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: 'Gets metadata about a Drive folder including its name, owner, sharing status, and parent folder. Use listFolderContents for the items inside or getFileInfo for general file metadata.',
+        description: "Get a Drive folder's name, owner, sharing and parent. Use listFolderContents for its items, getFileInfo for general metadata.",
         parameters: z.object({
-            folderId: z.string().describe('ID of the folder to get information about.'),
+            folderId: z.string(),
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();

@@ -7,11 +7,11 @@ export function register(server) {
     server.addTool({
         name: 'getSpreadsheetInfo',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: 'Gets metadata about a spreadsheet including its title, URL, and a list of all sheets with their dimensions. Use readSpreadsheet for cell values.',
+        description: 'Get spreadsheet title, URL, sheets with IDs and sizes, charts and tables. Its readHandle authorizes structure changes. Use readSpreadsheet for values.',
         parameters: z.object({
             spreadsheetId: z
                 .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
+                .describe('Google Sheets spreadsheet ID (from its URL).'),
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();

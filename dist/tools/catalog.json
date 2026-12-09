@@ -12,7 +12,6 @@
         "properties": {
           "fileType": {
             "default": "all",
-            "description": "Filter by file type. Defaults to all types.",
             "type": "string",
             "enum": [
               "document",
@@ -25,18 +24,16 @@
           },
           "maxResults": {
             "default": 20,
-            "description": "Maximum number of files to return (1-100).",
             "type": "integer",
             "minimum": 1,
             "maximum": 100
           },
           "query": {
-            "description": "Search query to filter files by name or content.",
+            "description": "Name or content search text.",
             "type": "string"
           },
           "orderBy": {
             "default": "modifiedTime",
-            "description": "Sort order for results.",
             "type": "string",
             "enum": [
               "name",
@@ -45,7 +42,7 @@
             ]
           },
           "modifiedAfter": {
-            "description": "Only return files modified after this date (ISO 8601 format, e.g., \"2024-01-01\").",
+            "description": "ISO 8601 date.",
             "type": "string"
           }
         }
@@ -63,12 +60,10 @@
         "properties": {
           "query": {
             "type": "string",
-            "minLength": 1,
-            "description": "Search term to find in document names or content."
+            "minLength": 1
           },
           "searchIn": {
             "default": "both",
-            "description": "Where to search: document names, content, or both.",
             "type": "string",
             "enum": [
               "name",
@@ -78,7 +73,6 @@
           },
           "fileType": {
             "default": "all",
-            "description": "Filter by file type: all document types, Google Docs only, Word (.docx) only, or PDF only.",
             "type": "string",
             "enum": [
               "all",
@@ -95,7 +89,7 @@
             "maximum": 50
           },
           "modifiedAfter": {
-            "description": "Only return documents modified after this date (ISO 8601 format, e.g., \"2024-01-01\").",
+            "description": "ISO 8601 date.",
             "type": "string"
           }
         },
@@ -106,7 +100,7 @@
     },
     {
       "name": "getFileInfo",
-      "description": "Inspect Drive file metadata and sharing details. Use readDriveFile for content or getFilePath for its folder path.",
+      "description": "Get Drive file metadata and sharing details; its readHandle authorizes deleteFile. Use readDriveFile for content, getFilePath for the folder path.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -115,8 +109,7 @@
         "type": "object",
         "properties": {
           "fileId": {
-            "type": "string",
-            "description": "The ID of the file to get information about."
+            "type": "string"
           }
         },
         "required": [
@@ -126,7 +119,7 @@
     },
     {
       "name": "createFolder",
-      "description": "Creates a new folder in Google Drive. Optionally places it inside an existing parent folder.",
+      "description": "Create a Drive folder, optionally inside a parent.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -138,11 +131,10 @@
         "properties": {
           "name": {
             "type": "string",
-            "minLength": 1,
-            "description": "Name for the new folder."
+            "minLength": 1
           },
           "parentFolderId": {
-            "description": "Parent folder ID. If not provided, creates folder in Drive root.",
+            "description": "Default Drive root.",
             "type": "string"
           }
         },
@@ -153,7 +145,7 @@
     },
     {
       "name": "listFolderContents",
-      "description": "Browse the children of one Drive folder. Use listDriveFiles to search across folders. Use folderId='root' to browse the top-level of the Drive. With depth omitted or 1, returns a single {folders, files, truncated, truncationReason?} page capped by maxResults; truncated reports when Drive has more pages. With depth 2 through 10 or 'all', returns a flat breadth-first {entries, count, truncated, truncationReason?, unreadable, apiCalls} tree; each entry has path and parentIds. A node is listed once, using its first-discovered BFS path, while parentIds preserves multiple discovered parent edges. Shortcuts include shortcutDetails.targetId but are never expanded. Recursive calls cap output with maxItems (default 500, maximum 5000), report every truncation, and use maxResults only for the single depth-1 page. Use getFilePath for the inverse, upward path lookup.",
+      "description": "List one Drive folder's children (folderId 'root' for My Drive). Use listDriveFiles to search across folders, getFilePath for the upward path. depth 1 (default) returns one {folders, files, truncated} page capped by maxResults; depth 2-10 or 'all' returns a flat breadth-first {entries} list with path and parentIds, capped by maxItems (default 500, max 5000). Shortcuts are not expanded.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -162,29 +154,25 @@
         "type": "object",
         "properties": {
           "folderId": {
-            "type": "string",
-            "description": "ID of the folder to list contents of. Use \"root\" for the root Drive folder."
+            "type": "string"
           },
           "includeSubfolders": {
             "default": true,
-            "description": "Whether to include subfolders in results.",
             "type": "boolean"
           },
           "includeFiles": {
             "default": true,
-            "description": "Whether to include files in results.",
             "type": "boolean"
           },
           "maxResults": {
             "default": 50,
-            "description": "Maximum number of items to return at depth 1. Ignored for recursive traversal.",
+            "description": "Depth 1 only.",
             "type": "integer",
             "minimum": 1,
             "maximum": 100
           },
           "depth": {
             "default": 1,
-            "description": "How many levels to list: 1 (default) through 10, or 'all'.",
             "anyOf": [
               {
                 "type": "integer",
@@ -198,7 +186,7 @@
             ]
           },
           "maxItems": {
-            "description": "Hard cap across a recursive traversal. Defaults to 500; only valid when depth is greater than 1.",
+            "description": "Depth > 1 only.",
             "type": "integer",
             "minimum": 1,
             "maximum": 5000
@@ -211,7 +199,7 @@
     },
     {
       "name": "getFolderInfo",
-      "description": "Gets metadata about a Drive folder including its name, owner, sharing status, and parent folder. Use listFolderContents for the items inside or getFileInfo for general file metadata.",
+      "description": "Get a Drive folder's name, owner, sharing and parent. Use listFolderContents for its items, getFileInfo for general metadata.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -220,8 +208,7 @@
         "type": "object",
         "properties": {
           "folderId": {
-            "type": "string",
-            "description": "ID of the folder to get information about."
+            "type": "string"
           }
         },
         "required": [
@@ -231,7 +218,7 @@
     },
     {
       "name": "moveFile",
-      "description": "Moves a file or folder to a different Drive folder. By default adds the new parent while keeping existing parents; set removeFromAllParents=true for a true move.",
+      "description": "Move a Drive file or folder. By default adds the new parent and keeps the old ones; removeFromAllParents=true makes it a true move.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -242,16 +229,14 @@
         "type": "object",
         "properties": {
           "fileId": {
-            "type": "string",
-            "description": "The file or folder ID from a Google Drive URL or a previous tool result."
+            "type": "string"
           },
           "newParentId": {
             "type": "string",
-            "description": "ID of the destination folder. Use \"root\" for Drive root."
+            "description": "\"root\" for My Drive."
           },
           "removeFromAllParents": {
             "default": false,
-            "description": "If true, removes from all current parents. If false, adds to new parent while keeping existing parents.",
             "type": "boolean"
           }
         },
@@ -263,7 +248,7 @@
     },
     {
       "name": "copyFile",
-      "description": "Creates a copy of a file or document in Google Drive. Returns the new copy's ID and URL.",
+      "description": "Copy a Drive file. Returns the copy's ID and URL; Docs and Sheets copies are seeded as read.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -274,19 +259,18 @@
         "type": "object",
         "properties": {
           "fileId": {
-            "type": "string",
-            "description": "The file or folder ID from a Google Drive URL or a previous tool result."
+            "type": "string"
           },
           "name": {
-            "description": "Name for the copied file (matches the Drive API's own \"name\" field). If not provided, will use \"Copy of [original name]\".",
+            "description": "Default \"Copy of <name>\".",
             "type": "string"
           },
           "newName": {
-            "description": "Deprecated alias for \"name\", kept for backward compatibility. If both are given, \"name\" wins.",
+            "description": "Deprecated alias for name.",
             "type": "string"
           },
           "parentFolderId": {
-            "description": "ID of folder where copy should be placed. If not provided, places in same location as original.",
+            "description": "Default the original's folder.",
             "type": "string"
           }
         },
@@ -298,7 +282,7 @@
     },
     {
       "name": "renameFile",
-      "description": "Renames a file or folder in Google Drive. Returns the updated file info.",
+      "description": "Rename a Drive file or folder.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -309,13 +293,11 @@
         "type": "object",
         "properties": {
           "fileId": {
-            "type": "string",
-            "description": "The file or folder ID from a Google Drive URL or a previous tool result."
+            "type": "string"
           },
           "newName": {
             "type": "string",
-            "minLength": 1,
-            "description": "New name for the file or folder."
+            "minLength": 1
           }
         },
         "required": [
@@ -326,7 +308,7 @@
     },
     {
       "name": "deleteFile",
-      "description": "Moves a file or folder to the trash, or permanently deletes it. Set permanent=true for irreversible deletion.",
+      "description": "Trash a Drive file or folder, or delete it permanently (irreversible) with permanent=true. Needs a getFileInfo readHandle.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -337,16 +319,14 @@
         "type": "object",
         "properties": {
           "fileId": {
-            "type": "string",
-            "description": "The file or folder ID from a Google Drive URL or a previous tool result."
+            "type": "string"
           },
           "permanent": {
             "default": false,
-            "description": "If true, permanently deletes the file instead of moving it to trash.",
             "type": "boolean"
           },
           "readHandle": {
-            "description": "Capability returned by the corresponding read tool. Required on the modern MCP runtime, including modern stdio.",
+            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
             "type": "string"
           }
         },
@@ -357,7 +337,7 @@
     },
     {
       "name": "createDocument",
-      "description": "Creates a new empty Google Document. Optionally places it in a specific folder and adds initial text content.",
+      "description": "Create a Google Doc, optionally in a folder with initial content (markdown converted by default). The new document is seeded as read.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -369,20 +349,18 @@
         "properties": {
           "title": {
             "type": "string",
-            "minLength": 1,
-            "description": "Title for the new document."
+            "minLength": 1
           },
           "parentFolderId": {
-            "description": "ID of folder where document should be created. If not provided, creates in Drive root.",
+            "description": "Default Drive root.",
             "type": "string"
           },
           "initialContent": {
-            "description": "Initial content to add to the document. By default, markdown syntax is converted to formatted Google Docs content (headings, bold, italic, links, tables, lists, and rich markdown HTML extensions).",
             "type": "string"
           },
           "contentFormat": {
             "default": "markdown",
-            "description": "How to interpret initialContent. 'markdown' (default) converts markdown to formatted Google Docs content. 'raw' inserts the text as-is without any conversion.",
+            "description": "'raw' inserts text without markdown conversion.",
             "type": "string",
             "enum": [
               "markdown",
@@ -397,7 +375,7 @@
     },
     {
       "name": "createDocumentFromTemplate",
-      "description": "Creates a new document by copying an existing template and optionally replacing placeholder text. Provide key-value pairs in the replacements parameter to substitute template variables.",
+      "description": "Create a Google Doc by copying a template and replacing placeholder text.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -408,20 +386,18 @@
         "type": "object",
         "properties": {
           "templateId": {
-            "type": "string",
-            "description": "ID of the template document to copy from."
+            "type": "string"
           },
           "newTitle": {
             "type": "string",
-            "minLength": 1,
-            "description": "Title for the new document."
+            "minLength": 1
           },
           "parentFolderId": {
-            "description": "ID of folder where document should be created. If not provided, creates in Drive root.",
+            "description": "Default Drive root.",
             "type": "string"
           },
           "replacements": {
-            "description": "Key-value pairs for text replacements in the template (e.g., {\"{{NAME}}\": \"John Doe\", \"{{DATE}}\": \"2024-01-01\"}).",
+            "description": "e.g. {\"{{NAME}}\": \"Ada\"}.",
             "type": "object",
             "propertyNames": {
               "type": "string"
@@ -439,7 +415,7 @@
     },
     {
       "name": "listSharedDrives",
-      "description": "Lists all Shared Drives (Team Drives) the user has access to. Use listSharedWithMe for individually shared items. Use the returned drive ID with listFolderContents to browse its contents.",
+      "description": "List shared drives; browse one with listFolderContents. Use listSharedWithMe for individually shared items.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -449,13 +425,11 @@
         "properties": {
           "maxResults": {
             "default": 50,
-            "description": "Maximum number of shared drives to return.",
             "type": "integer",
             "minimum": 1,
             "maximum": 100
           },
           "pageToken": {
-            "description": "Token for fetching the next page of results.",
             "type": "string"
           }
         }
@@ -463,7 +437,7 @@
     },
     {
       "name": "listSharedWithMe",
-      "description": "Lists files and folders that have been shared with the user (\"Shared with me\"). Use listSharedDrives for shared drives themselves. Returns items shared by others that are not in the user's own Drive. Use folder IDs with listFolderContents to navigate into shared folders.",
+      "description": "List items others shared with you that are not in your Drive. Use listSharedDrives for shared drives.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -472,27 +446,24 @@
         "type": "object",
         "properties": {
           "mimeType": {
-            "description": "Filter by MIME type. Use \"application/vnd.google-apps.folder\" for folders only, \"application/vnd.google-apps.document\" for Docs, \"application/vnd.google-apps.spreadsheet\" for Sheets, etc.",
+            "description": "e.g. application/vnd.google-apps.folder.",
             "type": "string"
           },
           "query": {
-            "description": "Search query to filter shared items by name (uses \"contains\" matching).",
+            "description": "Name contains.",
             "type": "string"
           },
           "maxResults": {
             "default": 50,
-            "description": "Maximum number of items to return.",
             "type": "integer",
             "minimum": 1,
             "maximum": 100
           },
           "pageToken": {
-            "description": "Token for fetching the next page of results.",
             "type": "string"
           },
           "orderBy": {
             "default": "sharedWithMeTime",
-            "description": "How to sort results. Defaults to most recently shared first.",
             "type": "string",
             "enum": [
               "name",
@@ -505,7 +476,7 @@
     },
     {
       "name": "downloadFile",
-      "description": "Save a Drive file or Workspace export to disk. Use readDriveFile to return its content inline. For Google Workspace files (Docs, Sheets, Slides, Drawings), specify an export format (e.g. pdf, docx, md, xlsx, csv, pptx). For regular files (images, PDFs, etc.), downloads the original file directly.",
+      "description": "Save a Drive file to disk; Workspace files need exportFormat. Use readDriveFile to return content inline.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -516,15 +487,14 @@
         "type": "object",
         "properties": {
           "fileId": {
-            "type": "string",
-            "description": "The ID of the file to download."
+            "type": "string"
           },
           "localPath": {
             "type": "string",
-            "description": "The local file path to save the downloaded file to. Can be an absolute path or relative to the current working directory. If a directory is provided, the file will be saved with its Drive name."
+            "description": "File or directory path; a directory keeps the Drive name."
           },
           "exportFormat": {
-            "description": "Export format for Google Workspace files. Docs: pdf, docx, md, txt, html, rtf, odt, epub. Sheets: pdf, xlsx, csv, tsv, ods. Slides: pdf, pptx, odp, txt. Drawings: pdf, png, jpg, svg. Ignored for non-Google files (they download as-is).",
+            "description": "Docs: pdf, docx, md, txt, html, rtf, odt, epub. Sheets: pdf, xlsx, csv, tsv, ods. Slides: pdf, pptx, odp, txt. Drawings: pdf, png, jpg, svg.",
             "type": "string",
             "enum": [
               "pdf",
@@ -564,8 +534,7 @@
         "type": "object",
         "properties": {
           "fileId": {
-            "type": "string",
-            "description": "The ID of the file or folder to get the path for."
+            "type": "string"
           }
         },
         "required": [
@@ -575,7 +544,7 @@
     },
     {
       "name": "uploadFile",
-      "description": "Uploads a local file from the filesystem to Google Drive. Auto-detects MIME type from file extension. Returns the uploaded file's Drive ID and URL.",
+      "description": "Upload a local file to Drive. Returns its ID and URL.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -586,19 +555,18 @@
         "type": "object",
         "properties": {
           "localPath": {
-            "type": "string",
-            "description": "Absolute path to the local file to upload."
+            "type": "string"
           },
           "name": {
-            "description": "Custom name for the file in Drive. If not provided, uses the local filename.",
+            "description": "Default local filename.",
             "type": "string"
           },
           "parentFolderId": {
-            "description": "ID of the Drive folder to upload into. If not provided, uploads to the root of My Drive.",
+            "description": "Default My Drive root.",
             "type": "string"
           },
           "mimeType": {
-            "description": "MIME type override. If not provided, auto-detected from file extension.",
+            "description": "Default from the extension.",
             "type": "string"
           }
         },
@@ -609,7 +577,7 @@
     },
     {
       "name": "listPermissions",
-      "description": "Lists all sharing permissions on a Drive file or folder. Shows who the file is shared with (users, groups, domains, anyone) along with their roles (reader, commenter, writer, owner, etc.). Use addPermission/updatePermission/removePermission to change sharing.",
+      "description": "List who a Drive file or folder is shared with and their roles.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -618,8 +586,7 @@
         "type": "object",
         "properties": {
           "fileId": {
-            "type": "string",
-            "description": "The ID of the file or folder whose permissions to list."
+            "type": "string"
           }
         },
         "required": [
@@ -629,7 +596,7 @@
     },
     {
       "name": "addPermission",
-      "description": "Shares a Drive file or folder by adding a new sharing permission. Supports sharing with a user, group, entire domain, or anyone with the link. Use listPermissions to see existing shares, updatePermission to change a role, or removePermission to revoke access.",
+      "description": "Share a Drive file or folder with a user, group, domain or anyone with the link. Use updatePermission to change a role, removePermission to revoke.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -640,8 +607,7 @@
         "type": "object",
         "properties": {
           "fileId": {
-            "type": "string",
-            "description": "The ID of the file or folder to share."
+            "type": "string"
           },
           "type": {
             "type": "string",
@@ -651,7 +617,7 @@
               "domain",
               "anyone"
             ],
-            "description": "Grantee type. 'user' and 'group' require emailAddress; 'domain' requires domain; 'anyone' is link sharing."
+            "description": "user/group need emailAddress; domain needs domain; anyone = link sharing."
           },
           "role": {
             "type": "string",
@@ -663,31 +629,27 @@
               "organizer",
               "owner"
             ],
-            "description": "Access level granted. Use owner only with transferOwnership=true."
+            "description": "owner requires transferOwnership."
           },
           "emailAddress": {
-            "description": "Email address of the user or group (required when type is 'user' or 'group').",
             "type": "string"
           },
           "domain": {
-            "description": "Domain to share with (required when type is 'domain').",
             "type": "string"
           },
           "sendNotificationEmail": {
-            "description": "Whether Google should send a notification email (default: true for user/group, false for domain/anyone).",
+            "description": "Default true for user/group.",
             "type": "boolean"
           },
           "emailMessage": {
-            "description": "Custom message to include in the notification email (only applies when sendNotificationEmail is true).",
             "type": "string"
           },
           "transferOwnership": {
             "default": false,
-            "description": "Set to true when transferring ownership (role must be 'owner').",
             "type": "boolean"
           },
           "allowFileDiscovery": {
-            "description": "For type 'domain' or 'anyone': whether the file can be discovered via search. Defaults to false (link-only).",
+            "description": "domain/anyone: searchable (default link-only).",
             "type": "boolean"
           }
         },
@@ -700,7 +662,7 @@
     },
     {
       "name": "removePermission",
-      "description": "Revokes a specific sharing permission from a Drive file or folder. Use listPermissions first to get the permissionId you want to remove.",
+      "description": "Revoke a sharing permission (permissionId from listPermissions).",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -711,12 +673,10 @@
         "type": "object",
         "properties": {
           "fileId": {
-            "type": "string",
-            "description": "The ID of the file or folder."
+            "type": "string"
           },
           "permissionId": {
-            "type": "string",
-            "description": "The ID of the permission to remove (from listPermissions)."
+            "type": "string"
           }
         },
         "required": [
@@ -727,7 +687,7 @@
     },
     {
       "name": "updatePermission",
-      "description": "Changes the role (access level) of an existing sharing permission. Use listPermissions first to get the permissionId.",
+      "description": "Change the role of a sharing permission (permissionId from listPermissions).",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -738,12 +698,10 @@
         "type": "object",
         "properties": {
           "fileId": {
-            "type": "string",
-            "description": "The ID of the file or folder."
+            "type": "string"
           },
           "permissionId": {
-            "type": "string",
-            "description": "The ID of the permission to update (from listPermissions)."
+            "type": "string"
           },
           "role": {
             "type": "string",
@@ -755,11 +713,10 @@
               "organizer",
               "owner"
             ],
-            "description": "New access level. Use owner only with transferOwnership=true."
+            "description": "owner requires transferOwnership."
           },
           "transferOwnership": {
             "default": false,
-            "description": "Set to true when transferring ownership (role must be 'owner').",
             "type": "boolean"
           }
         },
@@ -772,7 +729,7 @@
     },
     {
       "name": "listRevisions",
-      "description": "Lists all saved versions (revision history) of a Drive file such as a Google Doc, Sheet, or Slide. Returns each revision's ID, modifier, timestamp, and whether it is kept forever.",
+      "description": "List a Drive file's revisions with ID, modifier, time and keep-forever flag.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -781,8 +738,7 @@
         "type": "object",
         "properties": {
           "fileId": {
-            "type": "string",
-            "description": "The ID of the Drive file to list revisions for."
+            "type": "string"
           }
         },
         "required": [
@@ -792,7 +748,7 @@
     },
     {
       "name": "getRevision",
-      "description": "Gets details about a specific revision of a Drive file, including who made it, when, and an optional temporary download link to retrieve the content at that point in time.",
+      "description": "Get one revision's author and time, optionally with a short-lived download link.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -801,16 +757,13 @@
         "type": "object",
         "properties": {
           "fileId": {
-            "type": "string",
-            "description": "The ID of the Drive file."
+            "type": "string"
           },
           "revisionId": {
-            "type": "string",
-            "description": "The revision ID (from listRevisions)."
+            "type": "string"
           },
           "includeDownloadLink": {
             "default": false,
-            "description": "If true, includes a short-lived download URL for the revision content.",
             "type": "boolean"
           }
         },
@@ -822,7 +775,7 @@
     },
     {
       "name": "updateRevision",
-      "description": "Updates metadata for a specific revision of a Drive file. Use this to pin a revision so it is kept forever (never auto-deleted by Drive), or to control publishing settings for Google Docs/Slides.",
+      "description": "Pin a revision to keep forever (binary files) or set Docs/Slides publishing.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -833,23 +786,21 @@
         "type": "object",
         "properties": {
           "fileId": {
-            "type": "string",
-            "description": "The ID of the Drive file."
+            "type": "string"
           },
           "revisionId": {
-            "type": "string",
-            "description": "The revision ID to update (from listRevisions)."
+            "type": "string"
           },
           "keepForever": {
-            "description": "If true, this revision is kept indefinitely and will not be automatically deleted. Only applies to files with a binary content type; Google Docs revisions are always kept.",
+            "description": "Binary files only.",
             "type": "boolean"
           },
           "published": {
-            "description": "Whether this revision is published. Only applies to Google Docs and Slides.",
+            "description": "Docs and Slides only.",
             "type": "boolean"
           },
           "publishAuto": {
-            "description": "Whether subsequent revisions are automatically republished. Only applies to Google Docs and Slides.",
+            "description": "Docs and Slides only.",
             "type": "boolean"
           }
         },
@@ -870,8 +821,7 @@
         "type": "object",
         "properties": {
           "fileId": {
-            "type": "string",
-            "description": "The Google Drive file ID"
+            "type": "string"
           }
         },
         "required": [
@@ -890,16 +840,14 @@
         "type": "object",
         "properties": {
           "query": {
-            "type": "string",
-            "description": "Text to search for"
+            "type": "string"
           },
           "maxResults": {
             "default": 5,
-            "description": "Max number of files to search (default 5)",
+            "description": "Files to search.",
             "type": "number"
           },
           "folderId": {
-            "description": "Restrict search to a specific folder ID",
             "type": "string"
           }
         },
@@ -919,12 +867,11 @@
         "type": "object",
         "properties": {
           "fileId": {
-            "type": "string",
-            "description": "The Google Drive file ID (the long string between /d/ and /edit in a Drive URL)."
+            "type": "string"
           },
           "format": {
             "default": "markdown",
-            "description": "Output format for Google Docs: 'markdown' (default, preserves rich text/paragraph formatting with a small HTML allowlist), 'text' (plain text), 'json' (raw structure). Ignored for non-Doc files.",
+            "description": "Google Docs only.",
             "type": "string",
             "enum": [
               "text",
@@ -934,11 +881,11 @@
           },
           "plainMarkdown": {
             "default": false,
-            "description": "For Google Docs markdown output only. If true, suppresses rich HTML-style formatting extensions and returns cleaner portable markdown.",
+            "description": "Docs markdown without rich HTML extensions.",
             "type": "boolean"
           },
           "range": {
-            "description": "A1 notation range for Google Sheets (e.g., 'Sheet1!A1:C10'). Required for spreadsheets.",
+            "description": "Required for Sheets.",
             "type": "string"
           }
         },
@@ -951,7 +898,7 @@
   "documents": [
     {
       "name": "readDocument",
-      "description": "Read a Google Doc as content or a structural index. Use findText for exact matches or listHeadings for the outline. Returns markdown by default (formatted content suitable for editing and re-uploading with replaceDocumentWithMarkdown) and saves it to a local working-copy file (path included in the response). PREFERRED EDITING WORKFLOW for large edits: (1) readDocument to get the local file path, (2) edit that file locally, (3) call replaceDocumentWithMarkdown with filePath pointing to it. This avoids inline content truncation and gives you a reviewable working copy before pushing changes. If the document contains content markdown cannot represent (images, footnotes), a warning is appended listing what replaceDocumentWithMarkdown would permanently remove — prefer modifyText or appendMarkdown for those documents. Use format='text' for plain text, or format='index' to get a compact structural map (headings, list items and nesting, tables with per-cell indices) with the exact startIndex/endIndex every index-addressed tool needs. format='index' is the cheap way to find indices: it fetches a narrow field mask instead of the whole document, so it stays affordable even for tabbed documents. format='json' returns the raw, unpruned API structure and is only for callers that genuinely need suggestions or style provenance. Set diffFromLastRead=true (markdown only) to get a unified diff from your previous read in this session instead of the full content.",
+      "description": "Read a Google Doc. Returns a readHandle that authorizes later edits. Formats: 'markdown' (default; also saved to a local working-copy file whose path is returned), 'text', format='index' (compact structural map with the exact startIndex/endIndex every index-addressed tool needs; the cheap way to find indices), 'json' (raw API structure, large). For large edits: read, edit the working copy, then replaceDocumentWithMarkdown with filePath. A warning lists content markdown cannot represent (images, footnotes) that a full rewrite would remove. Use findText for exact matches, listHeadings for the outline.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -961,11 +908,10 @@
         "properties": {
           "documentId": {
             "type": "string",
-            "description": "The document ID — the long string between /d/ and /edit in a Google Docs URL."
+            "description": "Google Docs document ID (from its URL)."
           },
           "format": {
             "default": "markdown",
-            "description": "Output format: 'markdown' (formatted content), 'text' (plain text), 'index' (compact structural map with character indices — use this to find indices for modifyText/deleteRange/insertTable), 'json' (raw API structure, large and unpruned).",
             "type": "string",
             "enum": [
               "text",
@@ -975,43 +921,43 @@
             ]
           },
           "maxLength": {
-            "description": "Maximum character limit for the returned content. Applies to text, markdown, and json output (not to index, which uses maxResponseChars and truncates at element boundaries). Must be a positive integer; omit it for the full document.",
+            "description": "Character cap for text, markdown and json output.",
             "type": "integer",
             "exclusiveMinimum": 0
           },
           "fromIndex": {
             "default": 0,
-            "description": "format='index' only. Resume point: elements ending at or before this document index are dropped. Pass the nextFromIndex from a truncated index response to get the next page. The Docs API has no start-index cursor, so each page costs another (narrow) fetch.",
+            "description": "format='index' only: pass nextFromIndex from a truncated response to page.",
             "type": "integer",
             "minimum": 0
           },
           "maxResponseChars": {
-            "description": "format='index' only. Character budget for the serialized index. Truncation lands on element boundaries so the JSON is always valid. 0 disables the budget. Defaults to 100000.",
+            "description": "format='index' only: character budget, truncated at element boundaries; 0 = unlimited.",
             "type": "integer",
             "minimum": 0
           },
           "stripInheritedStyles": {
             "default": false,
-            "description": "format='json' only. If true, drops inherited textStyle/documentStyle/namedStyles and every suggested* map from the raw document. Every startIndex/endIndex is preserved. Off by default: format='json' means a faithful raw document.",
+            "description": "format='json' only: drop inherited styles and suggestions.",
             "type": "boolean"
           },
           "tabId": {
-            "description": "The ID of the specific tab to read. If not specified, reads the first tab (or legacy document.body for documents without tabs).",
+            "description": "Tab ID; default first tab.",
             "type": "string"
           },
           "diffFromLastRead": {
             "default": false,
-            "description": "If true and this document has already been read in this session (with format=markdown), returns a unified diff from the previous read to the current document instead of the full content. Ignored on first read or when format is not markdown.",
+            "description": "Markdown only: return a unified diff from your previous read instead of the full content.",
             "type": "boolean"
           },
           "plainMarkdown": {
             "default": false,
-            "description": "For Google Docs markdown output only. If true, suppresses rich HTML-style formatting extensions and returns cleaner portable markdown. The local working-copy file and diff/conflict tracking always keep the rich version — for lossless editing, edit the working-copy file, not this plain text. Ignored (with a note) when diffFromLastRead is true.",
+            "description": "Return portable markdown without the rich HTML extensions. The working-copy file stays rich.",
             "type": "boolean"
           },
           "writeLocalFile": {
             "default": true,
-            "description": "Applies only to Google Docs reads with format='markdown', including diffs. If false, skip the editable file and local editing instructions. Read handles remain available on SDK v2. By default, SDK v2 creates a separate editable file for each read. The legacy runtime refreshes the shared document/tab file and backs up newer local edits to '<path>.bak' before overwriting it.",
+            "description": "Markdown only: false skips writing the local working-copy file.",
             "type": "boolean"
           }
         },
@@ -1022,7 +968,7 @@
     },
     {
       "name": "listTabs",
-      "description": "Lists all tabs in a document with their IDs and hierarchy. Use the returned tab IDs with other tools' tabId parameter to target a specific tab.",
+      "description": "List a document's tabs with IDs and hierarchy, for any tool's tabId.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -1032,11 +978,11 @@
         "properties": {
           "documentId": {
             "type": "string",
-            "description": "The document ID — the long string between /d/ and /edit in a Google Docs URL."
+            "description": "Google Docs document ID (from its URL)."
           },
           "includeContent": {
             "default": false,
-            "description": "Whether to include a content summary for each tab (character count).",
+            "description": "Include each tab's character count.",
             "type": "boolean"
           }
         },
@@ -1047,7 +993,7 @@
     },
     {
       "name": "renameTab",
-      "description": "Renames a tab in a Google Docs document. Use listDocumentTabs to get tab IDs first.",
+      "description": "Rename a tab in a Google Doc.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -1059,19 +1005,18 @@
         "properties": {
           "documentId": {
             "type": "string",
-            "description": "The document ID — the long string between /d/ and /edit in a Google Docs URL."
+            "description": "Google Docs document ID (from its URL)."
           },
           "tabId": {
             "type": "string",
-            "description": "The ID of the tab to rename. Use listDocumentTabs to get tab IDs."
+            "description": "Tab ID from listTabs."
           },
           "newTitle": {
             "type": "string",
-            "minLength": 1,
-            "description": "The new title for the tab."
+            "minLength": 1
           },
           "readHandle": {
-            "description": "Capability returned by a previous readDocument call for this document (and tab). Required over HTTP on the 2026-07-28 runtime: it authorizes the write and pins it to the revision that read saw. Omit it on stdio to use that connection's most recent read.",
+            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
             "type": "string"
           }
         },
@@ -1084,7 +1029,7 @@
     },
     {
       "name": "addTab",
-      "description": "Adds a new tab to a Google Docs document. Optionally set the tab title, position, parent tab (for nesting), and icon emoji. Returns the new tab's ID and properties.",
+      "description": "Add a tab to a Google Doc, optionally nested, positioned, or with an emoji icon. Returns the new tab ID.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -1096,27 +1041,25 @@
         "properties": {
           "documentId": {
             "type": "string",
-            "description": "The document ID — the long string between /d/ and /edit in a Google Docs URL."
+            "description": "Google Docs document ID (from its URL)."
           },
           "title": {
-            "description": "The title for the new tab. If not specified, Google Docs assigns a default name.",
             "type": "string"
           },
           "parentTabId": {
-            "description": "The ID of an existing tab to nest this new tab under as a child. Use listDocumentTabs to get tab IDs. If not specified, the tab is created at the root level.",
+            "description": "Nest under this tab ID; default root.",
             "type": "string"
           },
           "index": {
-            "description": "The zero-based position among sibling tabs (within the same parent). If not specified, the tab is added at the end.",
+            "description": "Zero-based position among siblings; default last.",
             "type": "integer",
             "minimum": 0
           },
           "iconEmoji": {
-            "description": "An emoji to display as the tab icon (e.g., \"📋\").",
             "type": "string"
           },
           "readHandle": {
-            "description": "Capability returned by a previous readDocument call for this document (and tab). Required over HTTP on the 2026-07-28 runtime: it authorizes the write and pins it to the revision that read saw. Omit it on stdio to use that connection's most recent read.",
+            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
             "type": "string"
           }
         },
@@ -1127,7 +1070,7 @@
     },
     {
       "name": "appendText",
-      "description": "Append plain text to the end of a Google Doc. Use appendMarkdown for formatted content. To edit existing content, use modifyText for one location or replaceDocumentWithMarkdown for the whole body. Appended text carries the document's default text color explicitly, when the document defines one.",
+      "description": "Append plain text to the end of a Google Doc. Use appendMarkdown for formatting; modifyText or replaceDocumentWithMarkdown to change existing content.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -1139,27 +1082,26 @@
         "properties": {
           "documentId": {
             "type": "string",
-            "description": "The document ID — the long string between /d/ and /edit in a Google Docs URL."
+            "description": "Google Docs document ID (from its URL)."
           },
           "text": {
-            "description": "The plain text to append to the end of the document. For content longer than ~2000 characters, prefer writing to a local file first and passing filePath instead.",
+            "description": "Text to append. Over ~2000 characters, pass filePath instead.",
             "type": "string"
           },
           "filePath": {
-            "description": "Path to a local text file to use as content. Takes precedence over the text parameter.",
+            "description": "Local text file to append; overrides text.",
             "type": "string"
           },
           "addNewlineIfNeeded": {
             "default": true,
-            "description": "Automatically add a newline before the appended text if the doc doesn't end with one.",
             "type": "boolean"
           },
           "tabId": {
-            "description": "The ID of the specific tab to append to. If not specified, appends to the first tab (or legacy document.body for documents without tabs).",
+            "description": "Tab ID; default first tab.",
             "type": "string"
           },
           "readHandle": {
-            "description": "Capability returned by a previous readDocument call for this document (and tab). Required over HTTP on the 2026-07-28 runtime: it authorizes the write and pins it to the revision that read saw. Omit it on stdio to use that connection's most recent read.",
+            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
             "type": "string"
           }
         },
@@ -1170,7 +1112,7 @@
     },
     {
       "name": "deleteRange",
-      "description": "Deletes content within a character range [startIndex, endIndex) from a document. Use readDocument with format='index' to determine index positions — it returns a compact structural map with the exact start/end of every element. If the document changed after you read it, this call is refused unless the change landed strictly after the end of the range: explicit indices carry no anchor to re-resolve, so an edit before them silently moves the content they addressed. The refusal names what changed and where.",
+      "description": "Delete the range [startIndex, endIndex) from a Google Doc. Find indices with readDocument format='index'. If the document changed since your read, the call is refused unless the change was after the range.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -1182,24 +1124,24 @@
         "properties": {
           "documentId": {
             "type": "string",
-            "description": "The document ID — the long string between /d/ and /edit in a Google Docs URL."
+            "description": "Google Docs document ID (from its URL)."
           },
           "startIndex": {
             "type": "integer",
             "minimum": 1,
-            "description": "1-based character index within the document body. The start of the range to delete (inclusive)."
+            "description": "Inclusive, 1-based."
           },
           "endIndex": {
             "type": "integer",
             "minimum": 1,
-            "description": "1-based character index within the document body. The end of the range to delete (exclusive)."
+            "description": "Exclusive."
           },
           "tabId": {
-            "description": "The ID of the specific tab to delete from. If not specified, deletes from the first tab (or legacy document.body for documents without tabs).",
+            "description": "Tab ID; default first tab.",
             "type": "string"
           },
           "readHandle": {
-            "description": "Capability returned by a previous readDocument call for this document (and tab). Required over HTTP on the 2026-07-28 runtime: it authorizes the write and pins it to the revision that read saw. Omit it on stdio to use that connection's most recent read.",
+            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
             "type": "string"
           }
         },
@@ -1212,7 +1154,7 @@
     },
     {
       "name": "modifyText",
-      "description": "Edit or style text at one location in a Google Doc. Use batchModifyText for scattered edits. Can insert text at a position, replace a range or found text, delete text (replace with empty string \"\"), apply text styling (bold, italic, etc.), apply paragraph styling (alignment, headings, spacing, list bullets via paragraphStyle.bulletPreset, etc.), or any combination. Use readDocument with format='index' to determine indices — it returns a compact structural map (headings, list items, tables with per-cell indices) instead of the full raw document. Supports \\n for line breaks and \\t for tabs in replacement text. When using textToFind, if multiple matches exist the tool returns all instances with context so you can specify matchInstance. textToFind tolerates markdown list markers copied from readDocument(format='markdown'), because Google Docs stores bullets outside text runs. For MULTIPLE edits in the same document, use batchModifyText instead: it applies them in one atomic batchUpdate against a single snapshot, so you do not have to recompute indices between edits and a collaborator cannot land halfway through. This tool is TEXT-ONLY: a multi-line replacement is inserted as one blob with a single paragraph style, so markdown syntax (e.g. a literal \"- \" or \"1. \" prefix) stays literal and is never parsed into a real list. paragraphStyle.bulletPreset is the one structural exception: it applies a REAL top-level bullet/number (createParagraphBullets) to every paragraph the target range covers — useful for a single inserted line that must match a bulleted/numbered section elsewhere in the document — but it is still one flat preset over the whole range, with no per-line nesting control; for that, or for richer multi-line structure, use replaceRangeWithMarkdown. For multi-line, list, or section-level content at a range, use replaceRangeWithMarkdown; to rewrite a whole document, use replaceDocumentWithMarkdown. To add content to the end of a doc, use appendMarkdown or appendText. Newly inserted text carries the document's default text color explicitly, when the document defines one. Google Docs also gives inserted text the CHARACTER formatting of the run around it, so replacing an italic placeholder with a long section makes that whole section italic: pass clearStyle:true to insert as plain body text instead. When you do not, the result names any non-default formatting the new text inherited. If the document changed after you read it, a textToFind target is re-resolved against the current document and proceeds when the change did not touch it; an explicit startIndex/endIndex or insertionIndex is refused unless the change landed strictly after the range, because explicit indices have no anchor to re-resolve and an edit before them moves the content they addressed. Prefer textToFind when a document has other editors.",
+      "description": "Make one targeted edit at a single location in a Google Doc: insert, replace, delete (text \"\"), and/or style text or paragraphs. For MULTIPLE edits use batchModifyText. TEXT-ONLY: markdown stays literal; for lists, headings or multi-line structure use replaceRangeWithMarkdown, for a whole-document rewrite replaceDocumentWithMarkdown, to add at the end appendMarkdown or appendText. Find indices with readDocument format='index'. Inserted text inherits the replaced run's formatting unless clearStyle is true. If the document changed since your read, a textToFind target is re-resolved, while explicit indices are refused unless the change was after the range, so prefer textToFind when others edit.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -1224,7 +1166,7 @@
         "properties": {
           "documentId": {
             "type": "string",
-            "description": "The document ID — the long string between /d/ and /edit in a Google Docs URL."
+            "description": "Google Docs document ID (from its URL)."
           },
           "target": {
             "anyOf": [
@@ -1234,12 +1176,12 @@
                   "startIndex": {
                     "type": "integer",
                     "minimum": 1,
-                    "description": "Start of range (inclusive, 1-based)."
+                    "description": "Inclusive, 1-based."
                   },
                   "endIndex": {
                     "type": "integer",
                     "minimum": 1,
-                    "description": "End of range (exclusive)."
+                    "description": "Exclusive."
                   }
                 },
                 "required": [
@@ -1253,10 +1195,10 @@
                   "textToFind": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "The exact text string to locate."
+                    "description": "Exact text to find."
                   },
                   "matchInstance": {
-                    "description": "Which instance of the text to target (1st, 2nd, etc.). Required when multiple matches exist — omit to auto-select if only one match.",
+                    "description": "Which match (1-based); required when there are several.",
                     "type": "integer",
                     "minimum": 1
                   }
@@ -1270,8 +1212,7 @@
                 "properties": {
                   "insertionIndex": {
                     "type": "integer",
-                    "minimum": 1,
-                    "description": "Index to insert at (1-based)."
+                    "minimum": 1
                   }
                 },
                 "required": [
@@ -1279,66 +1220,59 @@
                 ]
               }
             ],
-            "description": "Target by range indices, text search, or insertion index. Nested object, one of: {\"startIndex\":N,\"endIndex\":M}, {\"textToFind\":\"...\"}, or {\"insertionIndex\":N}."
+            "description": "Nested object (not top-level fields): a range, textToFind, or insertionIndex."
           },
           "text": {
-            "description": "New text to insert or replace with.",
+            "description": "Replacement text; \"\" deletes the target.",
             "type": "string"
           },
           "style": {
-            "description": "Text formatting to apply (bold, italic, font size, etc.).",
             "type": "object",
             "properties": {
               "bold": {
-                "description": "Apply bold formatting.",
                 "type": "boolean"
               },
               "italic": {
-                "description": "Apply italic formatting.",
                 "type": "boolean"
               },
               "underline": {
-                "description": "Apply underline formatting.",
                 "type": "boolean"
               },
               "strikethrough": {
-                "description": "Apply strikethrough formatting.",
                 "type": "boolean"
               },
               "fontSize": {
-                "description": "Set font size (in points, e.g., 12).",
+                "description": "Points.",
                 "type": "number",
                 "minimum": 1
               },
               "fontFamily": {
-                "description": "Set font family (e.g., \"Arial\", \"Times New Roman\").",
                 "type": "string"
               },
               "foregroundColor": {
-                "description": "Set text color using hex format (e.g., \"#FF0000\").",
+                "description": "Hex, e.g. #FF0000.",
                 "type": "string"
               },
               "backgroundColor": {
-                "description": "Set text background color using hex format (e.g., \"#FFFF00\").",
+                "description": "Hex highlight color.",
                 "type": "string"
               },
               "linkUrl": {
-                "description": "Make the text a hyperlink pointing to this URL.",
+                "description": "Hyperlink target.",
                 "type": "string",
                 "format": "uri"
               }
             }
           },
           "clearStyle": {
-            "description": "If true, inserted text lands as plain body text instead of inheriting the character formatting of the run it replaced. Google Docs gives inserted text the formatting of the surrounding run, so replacing a one-line italic placeholder with a long section silently makes the whole section italic. Set this whenever the replacement is new content rather than an in-place edit of an existing phrase. Any `style` you also pass is applied after the clear, so it still wins. Ignored when the call inserts no text. When you do not set it, the result reports any non-default formatting the new text inherited.",
+            "description": "Insert as plain body text instead of inheriting the replaced run's formatting. Use for new content; style still applies.",
             "type": "boolean"
           },
           "paragraphStyle": {
-            "description": "Paragraph formatting to apply (alignment, indentation, headings, spacing, list bullets, etc.).",
             "type": "object",
             "properties": {
               "alignment": {
-                "description": "Paragraph alignment. START=left for LTR languages, END=right for LTR languages.",
+                "description": "START=left, END=right in left-to-right text.",
                 "type": "string",
                 "enum": [
                   "START",
@@ -1348,27 +1282,26 @@
                 ]
               },
               "indentStart": {
-                "description": "Left indentation in points.",
+                "description": "Points.",
                 "type": "number",
                 "minimum": 0
               },
               "indentEnd": {
-                "description": "Right indentation in points.",
+                "description": "Points.",
                 "type": "number",
                 "minimum": 0
               },
               "spaceAbove": {
-                "description": "Space before the paragraph in points.",
+                "description": "Points.",
                 "type": "number",
                 "minimum": 0
               },
               "spaceBelow": {
-                "description": "Space after the paragraph in points.",
+                "description": "Points.",
                 "type": "number",
                 "minimum": 0
               },
               "namedStyleType": {
-                "description": "Apply a built-in named paragraph style (e.g., HEADING_1).",
                 "type": "string",
                 "enum": [
                   "NORMAL_TEXT",
@@ -1383,11 +1316,10 @@
                 ]
               },
               "keepWithNext": {
-                "description": "Keep this paragraph together with the next one on the same page.",
                 "type": "boolean"
               },
               "bulletPreset": {
-                "description": "Turn the target paragraph(s) into a list item using this Docs API bullet glyph preset (e.g. \"BULLET_DISC_CIRCLE_SQUARE\" for a bulleted list, \"NUMBERED_DECIMAL_ALPHA_ROMAN\" for a numbered list), or pass null to remove an existing list item's bullet. Maps directly onto createParagraphBullets / deleteParagraphBullets over the same range the text/style edit touches, so a mid-document insert can become a real list item in the same call instead of landing as a bare paragraph that visibly does not match a parallel bulleted/numbered section elsewhere in the document. Applies to whichever paragraph(s) the target range covers; to change the nesting DEPTH of an existing list item, use applyParagraphStyle's bulletNestingLevel instead.",
+                "description": "Make the covered paragraphs top-level list items with this preset; null removes bullets. Nesting: applyParagraphStyle.",
                 "anyOf": [
                   {
                     "type": "string",
@@ -1417,11 +1349,11 @@
             }
           },
           "tabId": {
-            "description": "The ID of the specific tab to operate on. If not specified, operates on the first tab.",
+            "description": "Tab ID; default first tab.",
             "type": "string"
           },
           "readHandle": {
-            "description": "Capability returned by a previous readDocument call for this document (and tab). Required over HTTP on the 2026-07-28 runtime: it authorizes the write and pins it to the revision that read saw. Omit it on stdio to use that connection's most recent read.",
+            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
             "type": "string"
           }
         },
@@ -1433,7 +1365,7 @@
     },
     {
       "name": "batchModifyText",
-      "description": "Apply multiple targeted text edits to one Google Doc. Use modifyText for one location or modifyMessage for Gmail labels. Applies up to 200 operations (replace a range or found text, insert at an index, delete, apply text or paragraph styling) in ONE atomic batchUpdate. Every target is resolved against one document snapshot and applied highest-index-first, so the indices you read stay valid for all of them and you do not have to recompute offsets between edits. All-or-nothing: if one operation is invalid, none are applied, and the whole batch is guarded by a single revision check, so a concurrent edit is reported as a conflict rather than written against shifted indices. If the document changed after you read it, every operation is classified against that change: textToFind operations are re-resolved against the current document and proceed when the change did not touch them, while explicit index operations are refused unless the change landed strictly after their range. Any operation that is refused refuses the whole batch, naming what changed and where. Operations whose resolved ranges overlap are rejected up front, naming both. Pass dryRun to get the proposed-vs-current unified diff, an explicit deletion summary, and a per-operation breakdown without writing; a real call returns the same diff for what it applied. This tool is TEXT-ONLY, like modifyText: a multi-line replacement is inserted as one blob with a single paragraph style, so markdown syntax stays literal and list nesting is flattened. For structured content (lists, headings, tables) at a range use replaceRangeWithMarkdown; to rewrite a whole document use replaceDocumentWithMarkdown — but prefer this tool over that one for local edits, because a full-body rewrite orphans comment anchors and regenerates every headingId. Use readDocument with format='index' for indices, or listHeadings for the outline. Newly inserted text carries the document's default text color explicitly, when the document defines one.",
+      "description": "Apply up to 200 targeted text edits (replace, insert, delete, style) to one Google Doc in ONE atomic batch. Targets resolve against one snapshot, so the indices you read stay valid; if any operation is invalid or overlaps another, nothing is written. After a concurrent change, textToFind targets are re-resolved and explicit indices are refused unless the change was after them. dryRun returns the diff without writing. TEXT-ONLY like modifyText (use modifyText for one edit): for lists, headings or tables use replaceRangeWithMarkdown. Prefer this over replaceDocumentWithMarkdown for local edits, which orphans comment anchors and regenerates heading IDs.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -1445,7 +1377,7 @@
         "properties": {
           "documentId": {
             "type": "string",
-            "description": "The document ID — the long string between /d/ and /edit in a Google Docs URL."
+            "description": "Google Docs document ID (from its URL)."
           },
           "operations": {
             "minItems": 1,
@@ -1462,12 +1394,12 @@
                         "startIndex": {
                           "type": "integer",
                           "minimum": 1,
-                          "description": "Start of range (inclusive, 1-based)."
+                          "description": "Inclusive, 1-based."
                         },
                         "endIndex": {
                           "type": "integer",
                           "minimum": 1,
-                          "description": "End of range (exclusive)."
+                          "description": "Exclusive."
                         }
                       },
                       "required": [
@@ -1481,10 +1413,10 @@
                         "textToFind": {
                           "type": "string",
                           "minLength": 1,
-                          "description": "The exact text string to locate."
+                          "description": "Exact text to find."
                         },
                         "matchInstance": {
-                          "description": "Which instance of the text to target (1st, 2nd, etc.). Required when multiple matches exist — omit to auto-select if only one match.",
+                          "description": "Which match (1-based); required when there are several.",
                           "type": "integer",
                           "minimum": 1
                         }
@@ -1498,8 +1430,7 @@
                       "properties": {
                         "insertionIndex": {
                           "type": "integer",
-                          "minimum": 1,
-                          "description": "Index to insert at (1-based)."
+                          "minimum": 1
                         }
                       },
                       "required": [
@@ -1507,62 +1438,55 @@
                       ]
                     }
                   ],
-                  "description": "Target by range indices, text search, or insertion index. Every target in the batch is resolved against ONE document snapshot."
+                  "description": "A range, textToFind, or insertionIndex."
                 },
                 "text": {
-                  "description": "New text to insert or replace with. Pass \"\" to delete the target range. Supports \\n and \\t escapes, exactly like modifyText.",
+                  "description": "Replacement text; \"\" deletes.",
                   "type": "string"
                 },
                 "style": {
-                  "description": "Text formatting to apply (bold, italic, font size, etc.).",
                   "type": "object",
                   "properties": {
                     "bold": {
-                      "description": "Apply bold formatting.",
                       "type": "boolean"
                     },
                     "italic": {
-                      "description": "Apply italic formatting.",
                       "type": "boolean"
                     },
                     "underline": {
-                      "description": "Apply underline formatting.",
                       "type": "boolean"
                     },
                     "strikethrough": {
-                      "description": "Apply strikethrough formatting.",
                       "type": "boolean"
                     },
                     "fontSize": {
-                      "description": "Set font size (in points, e.g., 12).",
+                      "description": "Points.",
                       "type": "number",
                       "minimum": 1
                     },
                     "fontFamily": {
-                      "description": "Set font family (e.g., \"Arial\", \"Times New Roman\").",
                       "type": "string"
                     },
                     "foregroundColor": {
-                      "description": "Set text color using hex format (e.g., \"#FF0000\").",
+                      "description": "Hex, e.g. #FF0000.",
                       "type": "string"
                     },
                     "backgroundColor": {
-                      "description": "Set text background color using hex format (e.g., \"#FFFF00\").",
+                      "description": "Hex highlight color.",
                       "type": "string"
                     },
                     "linkUrl": {
-                      "description": "Make the text a hyperlink pointing to this URL.",
+                      "description": "Hyperlink target.",
                       "type": "string",
                       "format": "uri"
                     }
                   }
                 },
                 "paragraphStyle": {
-                  "description": "Paragraph formatting to apply (alignment, indentation, headings, spacing, etc.).",
                   "type": "object",
                   "properties": {
                     "alignment": {
-                      "description": "Paragraph alignment. START=left for LTR languages, END=right for LTR languages.",
+                      "description": "START=left, END=right in left-to-right text.",
                       "type": "string",
                       "enum": [
                         "START",
@@ -1572,27 +1496,26 @@
                       ]
                     },
                     "indentStart": {
-                      "description": "Left indentation in points.",
+                      "description": "Points.",
                       "type": "number",
                       "minimum": 0
                     },
                     "indentEnd": {
-                      "description": "Right indentation in points.",
+                      "description": "Points.",
                       "type": "number",
                       "minimum": 0
                     },
                     "spaceAbove": {
-                      "description": "Space before the paragraph in points.",
+                      "description": "Points.",
                       "type": "number",
                       "minimum": 0
                     },
                     "spaceBelow": {
-                      "description": "Space after the paragraph in points.",
+                      "description": "Points.",
                       "type": "number",
                       "minimum": 0
                     },
                     "namedStyleType": {
-                      "description": "Apply a built-in named paragraph style (e.g., HEADING_1).",
                       "type": "string",
                       "enum": [
                         "NORMAL_TEXT",
@@ -1607,13 +1530,12 @@
                       ]
                     },
                     "keepWithNext": {
-                      "description": "Keep this paragraph together with the next one on the same page.",
                       "type": "boolean"
                     }
                   }
                 },
                 "label": {
-                  "description": "Optional caller-supplied name for this operation, echoed in previews and error messages.",
+                  "description": "Name echoed in previews and errors.",
                   "type": "string"
                 }
               },
@@ -1621,23 +1543,23 @@
                 "target"
               ]
             },
-            "description": "The edits to apply, 1-200. Order does not matter: targets are resolved against one snapshot and applied highest-index-first, so the indices you read stay valid for every operation."
+            "description": "Edits, in any order."
           },
           "tabId": {
-            "description": "The ID of the specific tab to operate on. Applies to every operation in the batch. If not specified, operates on the first tab.",
+            "description": "Tab ID for every operation; default first tab.",
             "type": "string"
           },
           "dryRun": {
             "default": false,
-            "description": "Resolve and validate every operation, return the unified diff and the per-operation summary, and make no writes at all.",
+            "description": "Validate and return the diff without writing.",
             "type": "boolean"
           },
           "expectedRevisionId": {
-            "description": "Optional compare-and-write assertion: the write is refused unless the read handle was issued for this revision. It is an assertion only, never authorization.",
+            "description": "Refuse unless the readHandle was issued for this revision (assertion, not authorization).",
             "type": "string"
           },
           "readHandle": {
-            "description": "Capability returned by a previous readDocument call for this document (and tab). Required over HTTP on the 2026-07-28 runtime: it authorizes the write and pins it to the revision that read saw. Omit it on stdio to use that connection's most recent read.",
+            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
             "type": "string"
           }
         },
@@ -1649,7 +1571,7 @@
     },
     {
       "name": "findAndReplace",
-      "description": "Replace matching text throughout a Google Doc or tab. Use modifyText to target one occurrence. Returns the number of replacements made. Use an empty replaceText to delete all matches. This only changes VISIBLE text — it cannot change a hyperlink target. Renaming a mismatched link (e.g. readDocument flagged a LINK MISMATCH) with findAndReplace reports success but leaves the wrong URL/mailto in place; use modifyText with style.linkUrl on that range instead.",
+      "description": "Replace every match throughout a Google Doc or tab; empty replaceText deletes. Use modifyText for one occurrence. Changes visible text only: to fix a link target use modifyText with style.linkUrl.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -1661,27 +1583,24 @@
         "properties": {
           "documentId": {
             "type": "string",
-            "description": "The document ID — the long string between /d/ and /edit in a Google Docs URL."
+            "description": "Google Docs document ID (from its URL)."
           },
           "findText": {
             "type": "string",
-            "minLength": 1,
-            "description": "The text to search for in the document."
+            "minLength": 1
           },
           "replaceText": {
-            "type": "string",
-            "description": "The replacement text. Use an empty string to delete all occurrences."
+            "type": "string"
           },
           "matchCase": {
-            "description": "Whether the search should be case-sensitive. Defaults to false.",
             "type": "boolean"
           },
           "tabId": {
-            "description": "Scope replacement to a specific tab. If omitted, replaces across all tabs.",
+            "description": "Limit to one tab; default all tabs.",
             "type": "string"
           },
           "readHandle": {
-            "description": "Capability returned by a previous readDocument call for this document (and tab). Required over HTTP on the 2026-07-28 runtime: it authorizes the write and pins it to the revision that read saw. Omit it on stdio to use that connection's most recent read.",
+            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
             "type": "string"
           }
         },
@@ -1694,7 +1613,7 @@
     },
     {
       "name": "replaceRangeWithMarkdown",
-      "description": "Rewrite one selected range or section from Markdown. Use replaceDocumentWithMarkdown for the entire body. Replaces a caller-chosen range with content parsed from markdown, building true headings, nested bullet/numbered lists, tables, links, and the rich markdown HTML extensions — everything replaceDocumentWithMarkdown builds, scoped to a range. Address the range three ways: explicit {startIndex,endIndex} from readDocument with format='index'; {afterHeading} (or {headingId}) to replace everything under a heading, up to the next heading of the same or shallower level; or {textToFind}. Set startIndex == endIndex to INSERT markdown at an index without deleting anything. Use this instead of modifyText whenever the replacement is multi-line or contains lists — modifyText is text-only and flattens list nesting. Use replaceDocumentWithMarkdown when you are rewriting the whole body, and appendMarkdown to add to the end. Content outside the range is left untouched, including images, horizontal rules, and other sections; only content inside the range is checked for markdown fidelity, and by default a range holding an image or footnote is refused rather than silently flattened (onFidelityLoss). Pass dryRun to see the resolved range and what would be lost without writing. The write is guarded by the revision the read saw. If the document changed since you read it, an afterHeading/headingId or textToFind target is re-resolved against the current document and proceeds when the change did not touch the section; an explicit startIndex/endIndex is refused unless the change landed strictly after the range, since explicit indices have no anchor to re-resolve. Refusals name what changed and where.",
+      "description": "Replace one range or section with content built from Markdown (headings, nested lists, tables, links, rich extensions). Use it instead of modifyText for multi-line or list content; replaceDocumentWithMarkdown rewrites the whole body, appendMarkdown adds at the end. Target {startIndex,endIndex} from readDocument format='index' (equal indices insert), {afterHeading|headingId} for a section, or {textToFind}. Content outside the range is untouched. A range holding images or footnotes is refused by default (onFidelityLoss). dryRun previews. After a concurrent change, heading and text targets are re-resolved; explicit indices are refused unless the change was after the range.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -1706,7 +1625,7 @@
         "properties": {
           "documentId": {
             "type": "string",
-            "description": "The document ID — the long string between /d/ and /edit in a Google Docs URL."
+            "description": "Google Docs document ID (from its URL)."
           },
           "target": {
             "anyOf": [
@@ -1716,12 +1635,12 @@
                   "startIndex": {
                     "type": "integer",
                     "minimum": 1,
-                    "description": "Start of the range to replace (inclusive, 1-based)."
+                    "description": "Inclusive, 1-based."
                   },
                   "endIndex": {
                     "type": "integer",
                     "minimum": 1,
-                    "description": "End of the range to replace (exclusive). Equal to startIndex means \"insert here without deleting anything\"."
+                    "description": "Exclusive; equal to startIndex inserts."
                   }
                 },
                 "required": [
@@ -1733,17 +1652,16 @@
                 "type": "object",
                 "properties": {
                   "afterHeading": {
-                    "description": "Full text of the heading whose section is being replaced. Matched on the WHOLE heading (whitespace-normalized, case-insensitive), not a preview.",
+                    "description": "Whole heading text (case-insensitive).",
                     "type": "string",
                     "minLength": 1
                   },
                   "headingId": {
-                    "description": "Exact Docs headingId, as an unambiguous alternative to afterHeading.",
                     "type": "string",
                     "minLength": 1
                   },
                   "untilNextHeadingOfLevel": {
-                    "description": "The section ends at the next heading of this level or shallower. Defaults to the matched heading's own level, so deeper sub-headings are part of the section.",
+                    "description": "Section ends at the next heading this level or shallower; default the heading's own level.",
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 6
@@ -1756,10 +1674,9 @@
                   "textToFind": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Exact text marking the content to replace. Must cover whole paragraphs — use startIndex/endIndex for a mid-paragraph range."
+                    "description": "Exact text covering whole paragraphs."
                   },
                   "matchInstance": {
-                    "description": "Which occurrence to target when the text appears more than once.",
                     "type": "integer",
                     "minimum": 1
                   }
@@ -1768,25 +1685,24 @@
                   "textToFind"
                 ]
               }
-            ],
-            "description": "The range to replace: explicit {startIndex,endIndex} (from readDocument format='index'), {afterHeading|headingId} for a whole section, or {textToFind} for content located by text."
+            ]
           },
           "markdown": {
-            "description": "Inline markdown to put in the range. Prefer filePath for content longer than ~2000 characters.",
+            "description": "Over ~2000 characters, use filePath.",
             "type": "string"
           },
           "filePath": {
-            "description": "Path to a local markdown file to use as the replacement content. Takes precedence over markdown.",
+            "description": "Local markdown file; overrides markdown.",
             "type": "string"
           },
           "preserveHeading": {
             "default": true,
-            "description": "Heading targets only. True (default) replaces the content BELOW the heading and keeps the heading itself; false moves the range start to the heading paragraph so the heading is replaced too.",
+            "description": "Heading targets: false also replaces the heading itself.",
             "type": "boolean"
           },
           "lineBreakMode": {
             "default": "commonmark",
-            "description": "How literal Markdown newlines are imported: 'preserve' writes Docs soft returns; 'commonmark' (default) folds them to spaces. Explicit Markdown hard breaks always remain soft returns.",
+            "description": "'preserve' keeps single newlines as soft returns; 'commonmark' folds them to spaces.",
             "type": "string",
             "enum": [
               "preserve",
@@ -1795,7 +1711,7 @@
           },
           "onFidelityLoss": {
             "default": "block",
-            "description": "What to do when the range contains content markdown cannot represent (images, footnotes, a generated table of contents). 'block' (default) refuses and names what would be lost; 'warn' proceeds and reports it. Content OUTSIDE the range is never inspected and never at risk.",
+            "description": "When the range holds images, footnotes or a table of contents: 'block' refuses, 'warn' proceeds.",
             "type": "string",
             "enum": [
               "block",
@@ -1804,19 +1720,18 @@
           },
           "dryRun": {
             "default": false,
-            "description": "Resolve and validate the range, report what would change, and make no writes.",
             "type": "boolean"
           },
           "tabId": {
-            "description": "The ID of the specific tab to edit. If not specified, edits the first tab.",
+            "description": "Tab ID; default first tab.",
             "type": "string"
           },
           "expectedRevisionId": {
-            "description": "Optional compare-and-write assertion: the write is refused unless the read handle was issued for this revision. It is an assertion only, never authorization.",
+            "description": "Refuse unless the readHandle was issued for this revision (assertion, not authorization).",
             "type": "string"
           },
           "readHandle": {
-            "description": "Capability returned by a previous readDocument call for this document (and tab). Required over HTTP on the 2026-07-28 runtime: it authorizes the write and pins it to the revision that read saw. Omit it on stdio to use that connection's most recent read.",
+            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
             "type": "string"
           }
         },
@@ -1828,7 +1743,7 @@
     },
     {
       "name": "listHeadings",
-      "description": "Get just the heading text, IDs, levels, and edit indices. Use readDocument for a broader structural map. TITLE counts as level 1 and SUBTITLE as level 2, matching the markdown export. headingId is null when Google Docs has not assigned one yet — it only assigns an id once a heading has been used as a link target — and this tool never invents one, because a made-up id would not resolve. Headings inside table cells are excluded: they are not part of the document outline. For full element-level addressing (list items, tables, per-cell indices) use readDocument with format='index'; for the document text use format='markdown'. This is a structure read only: it does not return document content and does not authorize a subsequent edit — call readDocument for that.",
+      "description": "List headings with text, level, headingId and indices; cheaper than readDocument format='index' when you only need the outline. headingId is null until Docs assigns one. Excludes headings in tables. Returns no body text and no readHandle.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -1838,15 +1753,14 @@
         "properties": {
           "documentId": {
             "type": "string",
-            "description": "The document ID — the long string between /d/ and /edit in a Google Docs URL."
+            "description": "Google Docs document ID (from its URL)."
           },
           "tabId": {
-            "description": "The ID of the specific tab to list headings for. If not specified, lists the document body (the first tab on a tabbed document).",
+            "description": "Tab ID; default first tab.",
             "type": "string"
           },
           "maxResults": {
             "default": 500,
-            "description": "Maximum number of headings to return (default 500). Exceeding it truncates in document order and says so.",
             "type": "integer",
             "minimum": 1,
             "maximum": 2000
@@ -1859,7 +1773,7 @@
     },
     {
       "name": "findText",
-      "description": "Locate exact text and its edit indices in a Google Doc. Use readDocument with format=index for surrounding structure.",
+      "description": "Locate exact text and its indices in a Google Doc. Use readDocument format='index' for structure.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -1869,7 +1783,7 @@
         "properties": {
           "documentId": {
             "type": "string",
-            "description": "The document ID — the long string between /d/ and /edit in a Google Docs URL."
+            "description": "Google Docs document ID (from its URL)."
           },
           "textToFind": {
             "type": "string",
@@ -1894,7 +1808,7 @@
     },
     {
       "name": "insertTable",
-      "description": "Insert an empty table into a Google Doc. Use insertTableWithData to populate it during insertion.",
+      "description": "Insert an empty table into a Google Doc. Use insertTableWithData to fill it.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -1906,29 +1820,27 @@
         "properties": {
           "documentId": {
             "type": "string",
-            "description": "The document ID — the long string between /d/ and /edit in a Google Docs URL."
+            "description": "Google Docs document ID (from its URL)."
           },
           "rows": {
             "type": "integer",
-            "minimum": 1,
-            "description": "Number of rows for the new table."
+            "minimum": 1
           },
           "columns": {
             "type": "integer",
-            "minimum": 1,
-            "description": "Number of columns for the new table."
+            "minimum": 1
           },
           "index": {
             "type": "integer",
             "minimum": 1,
-            "description": "1-based character index within the document body. Use readDocument with format='index' to inspect indices."
+            "description": "1-based index; find with readDocument format='index'."
           },
           "tabId": {
-            "description": "The ID of the specific tab to insert into. Use listDocumentTabs to get tab IDs. If not specified, inserts into the first tab.",
+            "description": "Tab ID from listTabs; default first tab.",
             "type": "string"
           },
           "readHandle": {
-            "description": "Capability returned by a previous readDocument call for this document (and tab). Required over HTTP on the 2026-07-28 runtime: it authorizes the write and pins it to the revision that read saw. Omit it on stdio to use that connection's most recent read.",
+            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
             "type": "string"
           }
         },
@@ -1942,7 +1854,7 @@
     },
     {
       "name": "insertTableWithData",
-      "description": "Insert a Google Docs table populated with cell values. Use insertTable for an empty table. All cell content is inserted in a single operation. Optionally bolds the first row as a header. Ragged rows are padded with empty cells to match the widest row.",
+      "description": "Insert a filled table into a Google Doc in one operation; ragged rows are padded. Use insertTable for an empty one.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -1954,7 +1866,7 @@
         "properties": {
           "documentId": {
             "type": "string",
-            "description": "The document ID — the long string between /d/ and /edit in a Google Docs URL."
+            "description": "Google Docs document ID (from its URL)."
           },
           "data": {
             "minItems": 1,
@@ -1965,16 +1877,16 @@
                 "type": "string"
               }
             },
-            "description": "A 2D array of strings representing the table contents. Each inner array is one row. Example: [[\"Name\", \"Age\"], [\"Alice\", \"30\"], [\"Bob\", \"25\"]]"
+            "description": "Rows of cell strings."
           },
           "index": {
             "type": "integer",
             "minimum": 1,
-            "description": "1-based character index within the document body where the table should be inserted. Use readDocument with format='index' to inspect indices."
+            "description": "1-based index; find with readDocument format='index'."
           },
           "hasHeaderRow": {
             "default": false,
-            "description": "If true, the first row is treated as a header and its text will be bolded.",
+            "description": "Bold the first row.",
             "type": "boolean"
           },
           "tabId": {
@@ -1982,7 +1894,7 @@
             "type": "string"
           },
           "readHandle": {
-            "description": "Capability returned by a previous readDocument call for this document (and tab). Required over HTTP on the 2026-07-28 runtime: it authorizes the write and pins it to the revision that read saw. Omit it on stdio to use that connection's most recent read.",
+            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
             "type": "string"
           }
         },
@@ -1995,7 +1907,7 @@
     },
     {
       "name": "insertPageBreak",
-      "description": "Inserts a page break at a character index in the document.",
+      "description": "Insert a page break at an index in a Google Doc.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -2007,19 +1919,19 @@
         "properties": {
           "documentId": {
             "type": "string",
-            "description": "The document ID — the long string between /d/ and /edit in a Google Docs URL."
+            "description": "Google Docs document ID (from its URL)."
           },
           "index": {
             "type": "integer",
             "minimum": 1,
-            "description": "1-based character index within the document body. Use readDocument with format='index' to inspect indices."
+            "description": "1-based index; find with readDocument format='index'."
           },
           "tabId": {
-            "description": "The ID of the specific tab to insert into. Use listDocumentTabs to get tab IDs. If not specified, inserts into the first tab.",
+            "description": "Tab ID from listTabs; default first tab.",
             "type": "string"
           },
           "readHandle": {
-            "description": "Capability returned by a previous readDocument call for this document (and tab). Required over HTTP on the 2026-07-28 runtime: it authorizes the write and pins it to the revision that read saw. Omit it on stdio to use that connection's most recent read.",
+            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
             "type": "string"
           }
         },
@@ -2031,7 +1943,7 @@
     },
     {
       "name": "insertImage",
-      "description": "Inserts an inline image into a Google Document. Provide either a publicly accessible URL or a local file path. Local files are automatically uploaded to Google Drive before insertion.",
+      "description": "Insert an inline image into a Google Doc from a public URL or a local file (uploaded to Drive first).",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -2043,38 +1955,38 @@
         "properties": {
           "documentId": {
             "type": "string",
-            "description": "The document ID — the long string between /d/ and /edit in a Google Docs URL."
+            "description": "Google Docs document ID (from its URL)."
           },
           "imageUrl": {
-            "description": "Publicly accessible URL to the image (http:// or https://).",
+            "description": "Public http(s) image URL.",
             "type": "string",
             "format": "uri"
           },
           "localImagePath": {
-            "description": "Absolute path to a local image file (supports .jpg, .jpeg, .png, .gif, .bmp, .webp, .svg). The file will be uploaded to Google Drive.",
+            "description": "Absolute local image path (jpg, png, gif, bmp, webp, svg).",
             "type": "string"
           },
           "index": {
             "type": "integer",
             "minimum": 1,
-            "description": "1-based character index in the document body where the image should be inserted. Use readDocument with format='json' to inspect indices."
+            "description": "1-based index; find with readDocument format='index'."
           },
           "width": {
-            "description": "Width of the image in points.",
+            "description": "Points.",
             "type": "number",
             "minimum": 1
           },
           "height": {
-            "description": "Height of the image in points.",
+            "description": "Points.",
             "type": "number",
             "minimum": 1
           },
           "tabId": {
-            "description": "The ID of the specific tab to insert into. Use listDocumentTabs to get tab IDs. If not specified, inserts into the first tab.",
+            "description": "Tab ID from listTabs; default first tab.",
             "type": "string"
           },
           "readHandle": {
-            "description": "Capability returned by a previous readDocument call for this document (and tab). Required over HTTP on the 2026-07-28 runtime: it authorizes the write and pins it to the revision that read saw. Omit it on stdio to use that connection's most recent read.",
+            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
             "type": "string"
           }
         },
@@ -2086,7 +1998,7 @@
     },
     {
       "name": "applyParagraphStyle",
-      "description": "Applies paragraph-level formatting (alignment, spacing, heading styles) to paragraphs identified by a character range or by searching for text. Use namedStyleType to set heading levels (HEADING_1 through HEADING_6). Pass bulletNestingLevel (0-8) to set a paragraph's list depth explicitly — the target must resolve to whole paragraphs; the bullet style is inferred from the existing list, or set it with bulletPreset for paragraphs that are not yet list items.",
+      "description": "Apply paragraph formatting (alignment, spacing, indentation, heading via namedStyleType) to the paragraphs a range or text covers. bulletNestingLevel (0-8) sets list depth on whole paragraphs.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -2098,7 +2010,7 @@
         "properties": {
           "documentId": {
             "type": "string",
-            "description": "The document ID — the long string between /d/ and /edit in a Google Docs URL."
+            "description": "Google Docs document ID (from its URL)."
           },
           "target": {
             "anyOf": [
@@ -2108,12 +2020,12 @@
                   "startIndex": {
                     "type": "integer",
                     "minimum": 1,
-                    "description": "The starting index of the text range (inclusive, starts from 1)."
+                    "description": "Inclusive, 1-based."
                   },
                   "endIndex": {
                     "type": "integer",
                     "minimum": 1,
-                    "description": "The ending index of the text range (exclusive)."
+                    "description": "Exclusive."
                   }
                 },
                 "required": [
@@ -2127,10 +2039,10 @@
                   "textToFind": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "The exact text string to locate."
+                    "description": "Exact text to find."
                   },
                   "matchInstance": {
-                    "description": "Which instance of the text to target (1st, 2nd, etc.). Required when multiple matches exist — omit to auto-select if only one match.",
+                    "description": "Which match (1-based); required when there are several.",
                     "type": "integer",
                     "minimum": 1
                   }
@@ -2144,8 +2056,7 @@
                 "properties": {
                   "indexWithinParagraph": {
                     "type": "integer",
-                    "minimum": 1,
-                    "description": "An index located anywhere within the target paragraph."
+                    "minimum": 1
                   }
                 },
                 "required": [
@@ -2153,14 +2064,14 @@
                 ]
               }
             ],
-            "description": "Specify the target paragraph either by start/end indices, by finding text within it, or by providing an index within it."
+            "description": "A range, text inside the paragraph, or any index inside it."
           },
           "style": {
-            "description": "The paragraph styling to apply. Optional when bulletNestingLevel is provided.",
+            "description": "Optional with bulletNestingLevel.",
             "type": "object",
             "properties": {
               "alignment": {
-                "description": "Paragraph alignment. START=left for LTR languages, END=right for LTR languages.",
+                "description": "START=left, END=right in left-to-right text.",
                 "type": "string",
                 "enum": [
                   "START",
@@ -2170,27 +2081,26 @@
                 ]
               },
               "indentStart": {
-                "description": "Left indentation in points.",
+                "description": "Points.",
                 "type": "number",
                 "minimum": 0
               },
               "indentEnd": {
-                "description": "Right indentation in points.",
+                "description": "Points.",
                 "type": "number",
                 "minimum": 0
               },
               "spaceAbove": {
-                "description": "Space before the paragraph in points.",
+                "description": "Points.",
                 "type": "number",
                 "minimum": 0
               },
               "spaceBelow": {
-                "description": "Space after the paragraph in points.",
+                "description": "Points.",
                 "type": "number",
                 "minimum": 0
               },
               "namedStyleType": {
-                "description": "Apply a built-in named paragraph style (e.g., HEADING_1).",
                 "type": "string",
                 "enum": [
                   "NORMAL_TEXT",
@@ -2205,27 +2115,26 @@
                 ]
               },
               "keepWithNext": {
-                "description": "Keep this paragraph together with the next one on the same page.",
                 "type": "boolean"
               }
             }
           },
           "tabId": {
-            "description": "The ID of the specific tab to apply formatting in. Use listDocumentTabs to get tab IDs. If not specified, operates on the first tab.",
+            "description": "Tab ID; default first tab.",
             "type": "string"
           },
           "readHandle": {
-            "description": "Capability returned by a previous readDocument call for this document (and tab). Required over HTTP on the 2026-07-28 runtime: it authorizes the write and pins it to the revision that read saw. Omit it on stdio to use that connection's most recent read.",
+            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
             "type": "string"
           },
           "bulletNestingLevel": {
-            "description": "Sets the target paragraph(s) list nesting depth explicitly (0 = top level). The target must resolve to whole paragraphs and, if it spans more than one, they must all belong to the same list (or none). Emits deleteParagraphBullets, leading-tab adjustment, and createParagraphBullets in one batchUpdate. For a paragraph that is not already a list item, any leading tab characters in its text are treated as its current nesting level (they are what createParagraphBullets itself would consume into nesting), so the tab count changed here is relative to that existing count, not zero.",
+            "description": "List depth (0 = top). Target whole paragraphs in one list (or none); leading tabs count as current depth.",
             "type": "integer",
             "minimum": 0,
             "maximum": 8
           },
           "bulletPreset": {
-            "description": "Bullet glyph preset to use when setting bulletNestingLevel on paragraphs that are not already list items (e.g. \"BULLET_DISC_CIRCLE_SQUARE\", \"NUMBERED_DECIMAL_ALPHA_ROMAN\"). Ignored without bulletNestingLevel. When the paragraphs already belong to a list, the existing list's style is reused unless this is set.",
+            "description": "Preset for paragraphs not yet in a list; default reuses the existing list style.",
             "type": "string",
             "enum": [
               "BULLET_DISC_CIRCLE_SQUARE",
@@ -2254,7 +2163,7 @@
     },
     {
       "name": "getFormatting",
-      "description": "Returns the text styling (bold, italic, font, colors, etc.) and paragraph styling (alignment, headings, spacing, indentation) for a specific range or found text in a Google Doc. Returns per-run text styles and per-paragraph styles, so mixed formatting (e.g. bold + italic spans) is fully represented.",
+      "description": "Get per-run text styles and per-paragraph styles for a range or found text in a Google Doc.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -2264,7 +2173,7 @@
         "properties": {
           "documentId": {
             "type": "string",
-            "description": "The document ID — the long string between /d/ and /edit in a Google Docs URL."
+            "description": "Google Docs document ID (from its URL)."
           },
           "target": {
             "anyOf": [
@@ -2274,12 +2183,12 @@
                   "startIndex": {
                     "type": "integer",
                     "minimum": 1,
-                    "description": "Start of range (inclusive, 1-based)."
+                    "description": "Inclusive, 1-based."
                   },
                   "endIndex": {
                     "type": "integer",
                     "minimum": 1,
-                    "description": "End of range (exclusive)."
+                    "description": "Exclusive."
                   }
                 },
                 "required": [
@@ -2293,10 +2202,10 @@
                   "textToFind": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "The exact text string to locate."
+                    "description": "Exact text to find."
                   },
                   "matchInstance": {
-                    "description": "Which instance of the text to target (1st, 2nd, etc.). Required when multiple matches exist — omit to auto-select if only one match.",
+                    "description": "Which match (1-based); required when there are several.",
                     "type": "integer",
                     "minimum": 1
                   }
@@ -2305,11 +2214,10 @@
                   "textToFind"
                 ]
               }
-            ],
-            "description": "Target by range indices or text search."
+            ]
           },
           "tabId": {
-            "description": "The ID of the specific tab to read from. If not specified, reads from the first tab.",
+            "description": "Tab ID; default first tab.",
             "type": "string"
           }
         },
@@ -2321,7 +2229,7 @@
     },
     {
       "name": "listComments",
-      "description": "Lists comments in a document with accurate reply metadata, resolved status, and quoted text. Supports incremental polling (updatedAfter), pagination (maxResults/pageToken), and an unansweredOnly filter. Returns data needed to call getComment, replyToComment, resolveComment, updateComment, or deleteComment. Comment/reply/quoted text over 2,000 characters is truncated with a \"…[truncated]\" marker.",
+      "description": "List a document's comments with replies, resolved status and quoted text (over 2,000 characters truncated). Supports paging, updatedAfter polling and unansweredOnly.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -2331,38 +2239,35 @@
         "properties": {
           "documentId": {
             "type": "string",
-            "description": "The document ID — the long string between /d/ and /edit in a Google Docs URL."
+            "description": "Google Docs document ID (from its URL)."
           },
           "maxResults": {
             "default": 100,
-            "description": "Maximum number of comments to return in this page (1-100, default 100).",
             "type": "integer",
             "minimum": 1,
             "maximum": 100
           },
           "pageToken": {
-            "description": "Token from a previous listComments response to fetch the next page.",
             "type": "string"
           },
           "updatedAfter": {
-            "description": "ISO 8601 datetime. Only return comments/replies modified after this time (maps to the Drive API startModifiedTime filter). Use for incremental polling.",
+            "description": "ISO 8601; only comments or replies modified after it.",
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
           },
           "includeDeleted": {
             "default": false,
-            "description": "Whether to include deleted comments (their content will be empty).",
             "type": "boolean"
           },
           "includeQuotedText": {
             "default": true,
-            "description": "Whether to include the quoted document text each comment is anchored to. Set false to save tokens.",
+            "description": "false saves tokens.",
             "type": "boolean"
           },
           "unansweredOnly": {
             "default": false,
-            "description": "If true, only return unresolved comments whose latest reply (if any) was not written by the authenticated user. Heuristic: a comment with no replies counts as unanswered; a comment last replied to by the authenticated user counts as answered even if that reply did not resolve it. Filtering happens AFTER fetching this page: count and comments reflect the post-filter page, while nextPageToken is computed from the pre-filter page, so a page that filters down to zero comments can still carry a nextPageToken — follow it rather than reading an empty page as \"no more results\".",
+            "description": "Only unresolved comments whose latest reply is not yours. Filters after paging: an empty page can still have nextPageToken.",
             "type": "boolean"
           }
         },
@@ -2373,7 +2278,7 @@
     },
     {
       "name": "getComment",
-      "description": "Gets a specific comment and its full reply thread. Use listComments first to find the comment ID.",
+      "description": "Get one comment and its reply thread.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -2383,11 +2288,10 @@
         "properties": {
           "documentId": {
             "type": "string",
-            "description": "The document ID — the long string between /d/ and /edit in a Google Docs URL."
+            "description": "Google Docs document ID (from its URL)."
           },
           "commentId": {
-            "type": "string",
-            "description": "The ID of the comment to retrieve"
+            "type": "string"
           }
         },
         "required": [
@@ -2398,7 +2302,7 @@
     },
     {
       "name": "addComment",
-      "description": "Adds a comment to the document at the specified text range. Use listComments to retrieve the comment ID after creation. Note: programmatically created comments appear in the comments panel but may not show as anchored highlights in the document UI.",
+      "description": "Add a comment on a text range of a Google Doc. It may not show as an anchored highlight in the Docs UI.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -2410,7 +2314,7 @@
         "properties": {
           "documentId": {
             "type": "string",
-            "description": "The document ID — the long string between /d/ and /edit in a Google Docs URL."
+            "description": "Google Docs document ID (from its URL)."
           },
           "startIndex": {
             "type": "integer",
@@ -2424,8 +2328,7 @@
           },
           "content": {
             "type": "string",
-            "minLength": 1,
-            "description": "The text content of the comment."
+            "minLength": 1
           }
         },
         "required": [
@@ -2438,7 +2341,7 @@
     },
     {
       "name": "replyToComment",
-      "description": "Adds a reply to an existing comment thread. Use listComments or getComment to find the comment ID.",
+      "description": "Reply to a comment thread.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -2450,16 +2353,14 @@
         "properties": {
           "documentId": {
             "type": "string",
-            "description": "The document ID — the long string between /d/ and /edit in a Google Docs URL."
+            "description": "Google Docs document ID (from its URL)."
           },
           "commentId": {
-            "type": "string",
-            "description": "The ID of the comment to reply to"
+            "type": "string"
           },
           "content": {
             "type": "string",
-            "minLength": 1,
-            "description": "The text content of the reply."
+            "minLength": 1
           }
         },
         "required": [
@@ -2471,7 +2372,7 @@
     },
     {
       "name": "resolveComment",
-      "description": "Marks a comment as resolved by posting a reply with the resolve action (the only Drive API mechanism that actually flips resolved status — `comments.update` cannot write it). Verifies the result and throws if the comment is still unresolved afterward.",
+      "description": "Resolve a comment by posting a resolving reply, then verify it resolved.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -2483,14 +2384,12 @@
         "properties": {
           "documentId": {
             "type": "string",
-            "description": "The document ID — the long string between /d/ and /edit in a Google Docs URL."
+            "description": "Google Docs document ID (from its URL)."
           },
           "commentId": {
-            "type": "string",
-            "description": "The ID of the comment to resolve"
+            "type": "string"
           },
           "note": {
-            "description": "Optional text for the resolution reply (e.g. explaining how the comment was addressed).",
             "type": "string"
           }
         },
@@ -2502,7 +2401,7 @@
     },
     {
       "name": "deleteComment",
-      "description": "Permanently deletes a comment and all its replies from the document.",
+      "description": "Permanently delete a comment and its replies.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -2514,11 +2413,10 @@
         "properties": {
           "documentId": {
             "type": "string",
-            "description": "The document ID — the long string between /d/ and /edit in a Google Docs URL."
+            "description": "Google Docs document ID (from its URL)."
           },
           "commentId": {
-            "type": "string",
-            "description": "The ID of the comment to delete"
+            "type": "string"
           }
         },
         "required": [
@@ -2529,7 +2427,7 @@
     },
     {
       "name": "updateComment",
-      "description": "Edits a top-level comment's text in place, preserving its ID and creation time (unlike delete + recreate). Note: comment.resolved is a read-only field and cannot be changed here — use resolveComment.",
+      "description": "Edit a top-level comment's text in place, keeping its ID. Use resolveComment to resolve.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -2541,16 +2439,14 @@
         "properties": {
           "documentId": {
             "type": "string",
-            "description": "The document ID — the long string between /d/ and /edit in a Google Docs URL."
+            "description": "Google Docs document ID (from its URL)."
           },
           "commentId": {
-            "type": "string",
-            "description": "The ID of the comment to update"
+            "type": "string"
           },
           "content": {
             "type": "string",
-            "minLength": 1,
-            "description": "The new text content of the comment."
+            "minLength": 1
           }
         },
         "required": [
@@ -2562,7 +2458,7 @@
     },
     {
       "name": "replaceDocumentWithMarkdown",
-      "description": "Rewrite the entire document body from Markdown. Use replaceRangeWithMarkdown for one section or appendMarkdown to extend the document. Supports headings, bold, italic, strikethrough, links, tables, bullet/numbered lists, and rich markdown HTML extensions for underline, color, highlight, font, alignment, and blockquotes. Does not support markdown images or raw HTML outside those listed extensions; unsupported content is omitted and reported as warnings in the result. Use insertImage for images. Use readDocument with format='markdown' first to get the current content, edit it, then call this tool to apply changes. PREFERRED WORKFLOW for large edits: readDocument saves the content to a local working-copy file and returns its path — edit that file, then pass it here as filePath instead of inline markdown, to avoid truncation and get a reviewable diff before pushing. DESTRUCTIVE METADATA WARNING: this rebuilds the whole body, which Google Docs treats as new content, so unresolved comments anchored in the replaced text lose their anchors and every headingId is regenerated, breaking in-document links that pointed at headings. Both are enumerated before the delete and reported (onCollateral='block' refuses instead of warning), and the response carries the post-write heading map so links can be repointed. Pass dryRun to see the proposed-vs-current unified diff and the full collateral list without writing anything. For several small scattered edits, use batchModifyText — it edits in place in one atomic batch and costs no comment anchors or heading ids. To rewrite ONE section instead of the whole body — keeping images, rules, and every other section untouched — use replaceRangeWithMarkdown, which builds the same structure inside a caller-chosen range. For small single-location edits (one line or paragraph), use modifyText instead. To add content without rewriting, use appendMarkdown. Inserted text carries the document's default text color explicitly, when the document defines one.",
+      "description": "Rewrite the entire document body from Markdown (headings, lists, tables, links, and HTML extensions for underline, color, highlight, font, alignment, blockquotes; images unsupported, use insertImage). Workflow: readDocument, edit its working-copy file, pass filePath. DESTRUCTIVE: unresolved comments in replaced text lose their anchors and every headingId is regenerated; these are reported (onCollateral='block' refuses) and dryRun previews the diff and collateral. Prefer batchModifyText for scattered edits, modifyText for one, replaceRangeWithMarkdown for one section, appendMarkdown to add at the end.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -2574,33 +2470,33 @@
         "properties": {
           "documentId": {
             "type": "string",
-            "description": "The document ID — the long string between /d/ and /edit in a Google Docs URL."
+            "description": "Google Docs document ID (from its URL)."
           },
           "markdown": {
-            "description": "Inline markdown content. Prefer filePath instead for content longer than ~2000 characters — use the working-copy path returned by readDocument, edit that file, then pass it here.",
+            "description": "Over ~2000 characters, use filePath.",
             "type": "string"
           },
           "filePath": {
-            "description": "Path to a local markdown file to use as content. Takes precedence over the markdown parameter. Use this for large documents to avoid truncation.",
+            "description": "Local markdown file, e.g. the readDocument working copy; overrides markdown.",
             "type": "string"
           },
           "preserveTitle": {
             "default": false,
-            "description": "If true, preserves the first heading/title and replaces content after it.",
+            "description": "Keep the first heading/title; replace what follows.",
             "type": "boolean"
           },
           "tabId": {
-            "description": "The ID of the specific tab to replace content in. If not specified, replaces content in the first tab.",
+            "description": "Tab ID; default first tab.",
             "type": "string"
           },
           "firstHeadingAsTitle": {
             "default": true,
-            "description": "If true (default), the first H1 heading (# ...) in the markdown is styled as a Google Docs TITLE instead of Heading 1. Useful when the markdown represents a full document whose first line is the document title. Set to false if the first H1 should remain a Heading 1.",
+            "description": "Style the first H1 as TITLE.",
             "type": "boolean"
           },
           "lineBreakMode": {
             "default": "commonmark",
-            "description": "How literal Markdown newlines are imported: 'preserve' writes Docs soft returns; 'commonmark' (default) folds them to spaces. Explicit Markdown hard breaks always remain soft returns.",
+            "description": "'preserve' keeps single newlines as soft returns; 'commonmark' folds them to spaces.",
             "type": "string",
             "enum": [
               "preserve",
@@ -2609,12 +2505,12 @@
           },
           "dryRun": {
             "default": false,
-            "description": "Preview only: returns the proposed-vs-current unified diff, the deletion summary, and the full comment/heading-link collateral list, and performs NO delete, no cleanup, no insert, and no workspace write.",
+            "description": "Return the diff and collateral without writing.",
             "type": "boolean"
           },
           "onCollateral": {
             "default": "warn",
-            "description": "What to do when the replace would orphan unresolved comment anchors or break in-document heading links. 'warn' (default) proceeds and reports them; 'block' refuses and lists them. Under 'block', a collateral check that could not run (for example comments could not be listed) is also a refusal, since a check that did not run cannot clear anything.",
+            "description": "'block' refuses when comment anchors or heading links would break, or when that check cannot run.",
             "type": "string",
             "enum": [
               "warn",
@@ -2622,11 +2518,11 @@
             ]
           },
           "expectedRevisionId": {
-            "description": "Optional compare-and-write assertion: the write is refused unless the read handle was issued for this revision. It is an assertion only, never authorization.",
+            "description": "Refuse unless the readHandle was issued for this revision (assertion, not authorization).",
             "type": "string"
           },
           "readHandle": {
-            "description": "Capability returned by a previous readDocument call for this document (and tab). Required over HTTP on the 2026-07-28 runtime: it authorizes the write and pins it to the revision that read saw. Omit it on stdio to use that connection's most recent read.",
+            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
             "type": "string"
           }
         },
@@ -2637,7 +2533,7 @@
     },
     {
       "name": "appendMarkdown",
-      "description": "Append formatted Markdown to the end of a Google Doc. Use replaceRangeWithMarkdown to rewrite an existing section. Supports headings, bold, italic, strikethrough, links, tables, bullet/numbered lists, and rich markdown HTML extensions for underline, color, highlight, font, alignment, and blockquotes. Does not support markdown images or raw HTML outside those listed extensions; unsupported content is omitted and reported as warnings in the result. Use insertImage for images. Use this instead of appendText when you need formatting. To edit existing content, use modifyText for one location or replaceDocumentWithMarkdown for the whole body. Inserted text carries the document's default text color explicitly, when the document defines one.",
+      "description": "Append formatted Markdown to the end of a Google Doc (same syntax as replaceDocumentWithMarkdown; use appendText for plain text). To change existing content use modifyText, replaceRangeWithMarkdown or replaceDocumentWithMarkdown.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -2649,33 +2545,32 @@
         "properties": {
           "documentId": {
             "type": "string",
-            "description": "The document ID — the long string between /d/ and /edit in a Google Docs URL."
+            "description": "Google Docs document ID (from its URL)."
           },
           "markdown": {
-            "description": "The markdown content to append. For content longer than ~2000 characters, prefer writing to a local file first and passing filePath instead.",
+            "description": "Over ~2000 characters, use filePath.",
             "type": "string"
           },
           "filePath": {
-            "description": "Path to a local markdown file to use as content. Takes precedence over the markdown parameter.",
+            "description": "Local markdown file; overrides markdown.",
             "type": "string"
           },
           "addNewlineIfNeeded": {
             "default": true,
-            "description": "Add spacing before appended content if needed.",
             "type": "boolean"
           },
           "tabId": {
-            "description": "The ID of the specific tab to append to. If not specified, appends to the first tab.",
+            "description": "Tab ID; default first tab.",
             "type": "string"
           },
           "firstHeadingAsTitle": {
             "default": false,
-            "description": "If true, the first H1 heading (# ...) in the markdown is styled as a Google Docs TITLE instead of Heading 1. Useful when the markdown represents a full document whose first line is the document title.",
+            "description": "Style the first H1 as TITLE.",
             "type": "boolean"
           },
           "lineBreakMode": {
             "default": "commonmark",
-            "description": "How literal Markdown newlines are imported: 'preserve' writes Docs soft returns; 'commonmark' (default) folds them to spaces. Explicit Markdown hard breaks always remain soft returns.",
+            "description": "'preserve' keeps single newlines as soft returns; 'commonmark' folds them to spaces.",
             "type": "string",
             "enum": [
               "preserve",
@@ -2683,7 +2578,7 @@
             ]
           },
           "readHandle": {
-            "description": "Capability returned by a previous readDocument call for this document (and tab). Required over HTTP on the 2026-07-28 runtime: it authorizes the write and pins it to the revision that read saw. Omit it on stdio to use that connection's most recent read.",
+            "description": "readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.",
             "type": "string"
           }
         },
@@ -2696,7 +2591,7 @@
   "spreadsheets": [
     {
       "name": "readSpreadsheet",
-      "description": "Reads data from a range in a spreadsheet. Use getSpreadsheetInfo for tab names and dimensions or readCellFormat for styles. Returns rows as arrays. Use A1 notation for the range (e.g., \"Sheet1!A1:C10\").",
+      "description": "Read cell values from bounded A1 ranges; the readHandle authorizes later value writes inside them. Use getSpreadsheetInfo for tabs and sizes, readCellFormat for styles.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -2706,14 +2601,14 @@
         "properties": {
           "spreadsheetId": {
             "type": "string",
-            "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
+            "description": "Google Sheets spreadsheet ID (from its URL)."
           },
           "range": {
-            "description": "One bounded A1 range to read (e.g., \"A1:B10\" or \"Sheet1!A1:B10\").",
+            "description": "Bounded A1 range, e.g. Sheet1!A1:B10.",
             "type": "string"
           },
           "ranges": {
-            "description": "Several bounded A1 ranges to read into one handle, for a later batchWrite.",
+            "description": "Several bounded ranges in one handle, for batchWrite.",
             "minItems": 1,
             "type": "array",
             "items": {
@@ -2722,7 +2617,6 @@
           },
           "valueRenderOption": {
             "default": "FORMATTED_VALUE",
-            "description": "How values should be rendered in the output.",
             "type": "string",
             "enum": [
               "FORMATTED_VALUE",
@@ -2738,7 +2632,7 @@
     },
     {
       "name": "writeSpreadsheet",
-      "description": "Write values to one spreadsheet range. All destination cells must be covered by a read handle whose captured values and formulas still match. Use batchWrite for several ranges. Use appendRows to add data without overwriting.",
+      "description": "Write values to one range. Every target cell must be inside a readSpreadsheet handle whose values still match. Use batchWrite for several ranges, appendRows to add rows.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -2750,11 +2644,10 @@
         "properties": {
           "spreadsheetId": {
             "type": "string",
-            "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
+            "description": "Google Sheets spreadsheet ID (from its URL)."
           },
           "range": {
-            "type": "string",
-            "description": "A1 notation range to write to (e.g., \"A1:B2\" or \"Sheet1!A1:B2\")."
+            "type": "string"
           },
           "values": {
             "type": "array",
@@ -2762,11 +2655,11 @@
               "type": "array",
               "items": {}
             },
-            "description": "2D array of values to write. Each inner array represents a row."
+            "description": "Rows of values."
           },
           "valueInputOption": {
             "default": "USER_ENTERED",
-            "description": "How input data should be interpreted. RAW: values are stored as-is. USER_ENTERED: values are parsed as if typed by a user.",
+            "description": "RAW stores as-is; USER_ENTERED parses like typing.",
             "type": "string",
             "enum": [
               "RAW",
@@ -2774,7 +2667,7 @@
             ]
           },
           "readHandle": {
-            "description": "Capability returned by the corresponding read tool. Required on the modern MCP runtime, including modern stdio.",
+            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
             "type": "string"
           }
         },
@@ -2787,7 +2680,7 @@
     },
     {
       "name": "batchWrite",
-      "description": "Write values to several spreadsheet ranges in one call. All destination cells must be covered by a read handle whose captured values and formulas still match. Use writeSpreadsheet for a single range. More efficient than multiple separate writeSpreadsheet calls when updating several ranges at once.",
+      "description": "Write values to several non-overlapping ranges in one call. Every target cell must be inside a readSpreadsheet handle whose values still match. Use writeSpreadsheet for one range.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -2799,7 +2692,7 @@
         "properties": {
           "spreadsheetId": {
             "type": "string",
-            "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
+            "description": "Google Sheets spreadsheet ID (from its URL)."
           },
           "data": {
             "minItems": 1,
@@ -2808,8 +2701,7 @@
               "type": "object",
               "properties": {
                 "range": {
-                  "type": "string",
-                  "description": "A1 notation range (e.g., \"Sheet1!A1:B2\")."
+                  "type": "string"
                 },
                 "values": {
                   "type": "array",
@@ -2817,19 +2709,18 @@
                     "type": "array",
                     "items": {}
                   },
-                  "description": "2D array of values to write. Each inner array represents a row."
+                  "description": "Rows of values."
                 }
               },
               "required": [
                 "range",
                 "values"
               ]
-            },
-            "description": "Array of range+values pairs to write in a single batch."
+            }
           },
           "valueInputOption": {
             "default": "USER_ENTERED",
-            "description": "How input data should be interpreted. RAW: values are stored as-is. USER_ENTERED: values are parsed as if typed by a user.",
+            "description": "RAW stores as-is; USER_ENTERED parses like typing.",
             "type": "string",
             "enum": [
               "RAW",
@@ -2837,7 +2728,7 @@
             ]
           },
           "readHandle": {
-            "description": "Capability returned by the corresponding read tool. Required on the modern MCP runtime, including modern stdio.",
+            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
             "type": "string"
           }
         },
@@ -2849,7 +2740,7 @@
     },
     {
       "name": "appendRows",
-      "description": "Append rows to a sheet by range. Use appendTableRows for a named or identified table. Data is added after the last row with content in the specified range.",
+      "description": "Append rows after the last row with content in a sheet range. Use appendTableRows for a table.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -2861,11 +2752,11 @@
         "properties": {
           "spreadsheetId": {
             "type": "string",
-            "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
+            "description": "Google Sheets spreadsheet ID (from its URL)."
           },
           "range": {
             "type": "string",
-            "description": "A1 notation range indicating where to append (e.g., \"A1\" or \"Sheet1!A1\"). Data will be appended starting from this range."
+            "description": "Where to append, e.g. Sheet1!A1."
           },
           "values": {
             "type": "array",
@@ -2873,11 +2764,11 @@
               "type": "array",
               "items": {}
             },
-            "description": "2D array of values to append. Each inner array represents a row."
+            "description": "Rows of values."
           },
           "valueInputOption": {
             "default": "USER_ENTERED",
-            "description": "How input data should be interpreted. RAW: values are stored as-is. USER_ENTERED: values are parsed as if typed by a user.",
+            "description": "RAW stores as-is; USER_ENTERED parses like typing.",
             "type": "string",
             "enum": [
               "RAW",
@@ -2894,7 +2785,7 @@
     },
     {
       "name": "clearRange",
-      "description": "Clears all cell values in a range without deleting the cells themselves. All destination cells must be covered by a read handle whose captured values and formulas still match. Formatting is preserved.",
+      "description": "Clear values in a range, keeping cells and formatting. Every cell must be inside a readSpreadsheet handle whose values still match.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -2906,14 +2797,13 @@
         "properties": {
           "spreadsheetId": {
             "type": "string",
-            "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
+            "description": "Google Sheets spreadsheet ID (from its URL)."
           },
           "range": {
-            "type": "string",
-            "description": "A1 notation range to clear (e.g., \"A1:B10\" or \"Sheet1!A1:B10\")."
+            "type": "string"
           },
           "readHandle": {
-            "description": "Capability returned by the corresponding read tool. Required on the modern MCP runtime, including modern stdio.",
+            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
             "type": "string"
           }
         },
@@ -2925,7 +2815,7 @@
     },
     {
       "name": "getSpreadsheetInfo",
-      "description": "Gets metadata about a spreadsheet including its title, URL, and a list of all sheets with their dimensions. Use readSpreadsheet for cell values.",
+      "description": "Get spreadsheet title, URL, sheets with IDs and sizes, charts and tables. Its readHandle authorizes structure changes. Use readSpreadsheet for values.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -2935,7 +2825,7 @@
         "properties": {
           "spreadsheetId": {
             "type": "string",
-            "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
+            "description": "Google Sheets spreadsheet ID (from its URL)."
           }
         },
         "required": [
@@ -2945,7 +2835,7 @@
     },
     {
       "name": "addSheet",
-      "description": "Adds a new sheet (tab) to an existing spreadsheet. Returns the new sheet's title and ID.",
+      "description": "Add a sheet (tab) to a spreadsheet. Returns its title and ID.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -2957,12 +2847,11 @@
         "properties": {
           "spreadsheetId": {
             "type": "string",
-            "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
+            "description": "Google Sheets spreadsheet ID (from its URL)."
           },
           "sheetTitle": {
             "type": "string",
-            "minLength": 1,
-            "description": "Title for the new sheet/tab."
+            "minLength": 1
           }
         },
         "required": [
@@ -2973,7 +2862,7 @@
     },
     {
       "name": "createSpreadsheet",
-      "description": "Creates a new spreadsheet. Optionally places it in a specific folder and populates it with initial data.",
+      "description": "Create a spreadsheet, optionally in a folder and with initial rows. The result is seeded as read.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -2985,15 +2874,14 @@
         "properties": {
           "title": {
             "type": "string",
-            "minLength": 1,
-            "description": "Title for the new spreadsheet."
+            "minLength": 1
           },
           "parentFolderId": {
-            "description": "ID of folder where spreadsheet should be created. If not provided, creates in Drive root.",
+            "description": "Default Drive root.",
             "type": "string"
           },
           "initialData": {
-            "description": "Optional initial data to populate in the first sheet. Each inner array represents a row.",
+            "description": "Rows for the first sheet.",
             "type": "array",
             "items": {
               "type": "array",
@@ -3008,7 +2896,7 @@
     },
     {
       "name": "deleteSheet",
-      "description": "Deletes a sheet (tab) from a spreadsheet. Use getSpreadsheetInfo to find the numeric sheet ID.",
+      "description": "Delete a sheet (tab). Needs a getSpreadsheetInfo readHandle and a valueReadHandle.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -3020,18 +2908,18 @@
         "properties": {
           "spreadsheetId": {
             "type": "string",
-            "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
+            "description": "Google Sheets spreadsheet ID (from its URL)."
           },
           "sheetId": {
             "type": "integer",
-            "description": "The numeric sheet ID to delete. Use getSpreadsheetInfo to find sheet IDs."
+            "description": "Numeric sheet ID from getSpreadsheetInfo."
           },
           "readHandle": {
-            "description": "Capability returned by the corresponding read tool. Required on the modern MCP runtime, including modern stdio.",
+            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
             "type": "string"
           },
           "valueReadHandle": {
-            "description": "Additional readSpreadsheet handle covering all deleted cells across the full current grid height. Required on the modern runtime. Deletion consumes both handles; reread before another mutation.",
+            "description": "readSpreadsheet handle covering every deleted cell over the full grid height. Both handles are consumed.",
             "type": "string"
           }
         },
@@ -3043,7 +2931,7 @@
     },
     {
       "name": "renameSheet",
-      "description": "Renames a sheet (tab) in a spreadsheet. Use getSpreadsheetInfo to find the numeric sheet ID.",
+      "description": "Rename a sheet (tab). Needs a getSpreadsheetInfo readHandle.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -3054,21 +2942,20 @@
         "type": "object",
         "properties": {
           "readHandle": {
-            "description": "Capability returned by the corresponding read tool. Required on the modern MCP runtime, including modern stdio.",
+            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
             "type": "string"
           },
           "spreadsheetId": {
             "type": "string",
-            "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
+            "description": "Google Sheets spreadsheet ID (from its URL)."
           },
           "sheetId": {
             "type": "integer",
-            "description": "The numeric sheet ID to rename. Use getSpreadsheetInfo to find sheet IDs."
+            "description": "Numeric sheet ID from getSpreadsheetInfo."
           },
           "newName": {
             "type": "string",
-            "minLength": 1,
-            "description": "The new name for the sheet."
+            "minLength": 1
           }
         },
         "required": [
@@ -3080,7 +2967,7 @@
     },
     {
       "name": "duplicateSheet",
-      "description": "Duplicates a sheet (tab) within a spreadsheet, copying all values, formulas, formatting, validations, and conditional formatting. Use getSpreadsheetInfo to find the numeric sheet ID.",
+      "description": "Duplicate a sheet (tab) with values, formulas, formatting and validation.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -3092,14 +2979,14 @@
         "properties": {
           "spreadsheetId": {
             "type": "string",
-            "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
+            "description": "Google Sheets spreadsheet ID (from its URL)."
           },
           "sheetId": {
             "type": "integer",
-            "description": "The numeric sheet ID to duplicate. Use getSpreadsheetInfo to find sheet IDs."
+            "description": "Numeric sheet ID from getSpreadsheetInfo."
           },
           "newSheetName": {
-            "description": "Name for the duplicated sheet. If omitted, Google auto-names it \"Copy of <original>\".",
+            "description": "Default \"Copy of <original>\".",
             "type": "string",
             "minLength": 1
           }
@@ -3112,7 +2999,7 @@
     },
     {
       "name": "formatCells",
-      "description": "Applies formatting to a range of cells in a spreadsheet. Supports bold, italic, font size, text color, background color, alignment, and number format. Modern runtimes require a bounded readCellFormat handle for the exact overwritten range. Use a bounded range such as 'A1:D1' for header cells. Direct legacy callers retain whole-row and whole-column formatting through the tracker fallback. Use numberFormat to control how values are displayed (e.g. as numbers, text, dates) or to clear a format by setting type to 'TEXT'.",
+      "description": "Format a bounded cell range: bold, italic, size, colors, alignment, number format (type 'TEXT' clears date or number formats). Needs a readCellFormat readHandle for the exact range.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -3124,35 +3011,31 @@
         "properties": {
           "spreadsheetId": {
             "type": "string",
-            "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
+            "description": "Google Sheets spreadsheet ID (from its URL)."
           },
           "range": {
             "type": "string",
-            "description": "Bounded A1 range to format, such as \"Sheet1!A1:D1\" or \"B2:E10\". Modern calls require a matching readCellFormat handle; unbounded rows/columns remain available only to direct legacy callers."
+            "description": "Bounded A1 range, e.g. Sheet1!A1:D1."
           },
           "bold": {
-            "description": "Apply bold text formatting.",
             "type": "boolean"
           },
           "italic": {
-            "description": "Apply italic text formatting.",
             "type": "boolean"
           },
           "fontSize": {
-            "description": "Font size in points.",
             "type": "number",
             "minimum": 1
           },
           "foregroundColor": {
-            "description": "Text color as hex (e.g., \"#FF0000\").",
+            "description": "Hex text color.",
             "type": "string"
           },
           "backgroundColor": {
-            "description": "Cell background color as hex (e.g., \"#D9EAD3\").",
+            "description": "Hex fill color.",
             "type": "string"
           },
           "horizontalAlignment": {
-            "description": "Horizontal text alignment.",
             "type": "string",
             "enum": [
               "LEFT",
@@ -3161,7 +3044,6 @@
             ]
           },
           "numberFormat": {
-            "description": "Controls how cell values are displayed. Useful for clearing date formatting (set type to \"TEXT\") or applying a custom number pattern.",
             "type": "object",
             "properties": {
               "type": {
@@ -3175,11 +3057,10 @@
                   "TIME",
                   "DATE_TIME",
                   "SCIENTIFIC"
-                ],
-                "description": "Number format type. Use \"TEXT\" to treat cells as plain text (also clears any existing date/number format). Use \"NUMBER\" for general numeric display."
+                ]
               },
               "pattern": {
-                "description": "Optional custom format pattern (e.g., \"0.00\", \"#,##0\", \"yyyy-MM-dd\"). If omitted, the default pattern for the type is used.",
+                "description": "e.g. 0.00, #,##0, yyyy-MM-dd.",
                 "type": "string"
               }
             },
@@ -3188,7 +3069,7 @@
             ]
           },
           "readHandle": {
-            "description": "Capability returned by the corresponding read tool. Required on the modern MCP runtime, including modern stdio.",
+            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
             "type": "string"
           }
         },
@@ -3200,7 +3081,7 @@
     },
     {
       "name": "readCellFormat",
-      "description": "Reads cell formatting, dropdown validation, and column pixel widths in a bounded range. Use readSpreadsheet for cell values. On modern runtimes its readHandle authorizes autoResizeColumns for observed columns, or a later formatCells, setDropdownValidation, or copyFormatting destination overwrite in that same range.",
+      "description": "Read formatting, dropdown validation and column pixel widths in a bounded range. Its readHandle authorizes formatCells, setDropdownValidation, copyFormatting, setColumnWidths and autoResizeColumns there. Use readSpreadsheet for values.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -3210,11 +3091,10 @@
         "properties": {
           "spreadsheetId": {
             "type": "string",
-            "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
+            "description": "Google Sheets spreadsheet ID (from its URL)."
           },
           "range": {
-            "type": "string",
-            "description": "A1 notation range to read formatting from (e.g., \"Sheet1!A1:D5\" or \"A1:B2\")."
+            "type": "string"
           }
         },
         "required": [
@@ -3225,7 +3105,7 @@
     },
     {
       "name": "copyFormatting",
-      "description": "Copies formatting (not values) from a source range to a destination range within the same spreadsheet. Copies bold, colors, borders, number formats, etc. CopyPaste expands a smaller destination to the source size, so on modern runtimes readCellFormat must cover that complete effective destination range.",
+      "description": "Copy formatting (not values) between ranges in one spreadsheet. A smaller destination expands to the source size; the readCellFormat handle must cover that full destination.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -3237,28 +3117,26 @@
         "properties": {
           "spreadsheetId": {
             "type": "string",
-            "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
+            "description": "Google Sheets spreadsheet ID (from its URL)."
           },
           "sourceSheetName": {
             "type": "string",
-            "minLength": 1,
-            "description": "Source sheet/tab name (e.g., \"Sheet1\")."
+            "minLength": 1
           },
           "sourceRange": {
             "type": "string",
-            "description": "A1 notation for the source range (e.g., \"A1:D10\"). Do not include the sheet name — use sourceSheetName instead."
+            "description": "A1 range without the sheet name."
           },
           "destinationSheetName": {
             "type": "string",
-            "minLength": 1,
-            "description": "Destination sheet/tab name (e.g., \"Sheet2\")."
+            "minLength": 1
           },
           "destinationRange": {
             "type": "string",
-            "description": "A1 notation for the destination range (e.g., \"A1:D10\"). Do not include the sheet name — use destinationSheetName instead."
+            "description": "A1 range without the sheet name."
           },
           "readHandle": {
-            "description": "Capability returned by the corresponding read tool. Required on the modern MCP runtime, including modern stdio.",
+            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
             "type": "string"
           }
         },
@@ -3273,7 +3151,7 @@
     },
     {
       "name": "freezeRowsAndColumns",
-      "description": "Pins rows and/or columns so they stay visible when scrolling. Use frozenRows=1 to freeze a header row. Set a value to 0 to unfreeze.",
+      "description": "Freeze top rows and/or left columns; 0 unfreezes. Needs a getSpreadsheetInfo readHandle.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -3284,24 +3162,22 @@
         "type": "object",
         "properties": {
           "readHandle": {
-            "description": "Capability returned by the corresponding read tool. Required on the modern MCP runtime, including modern stdio.",
+            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
             "type": "string"
           },
           "spreadsheetId": {
             "type": "string",
-            "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
+            "description": "Google Sheets spreadsheet ID (from its URL)."
           },
           "sheetName": {
-            "description": "Name of the sheet/tab. Defaults to the first sheet if not provided.",
+            "description": "Default first sheet.",
             "type": "string"
           },
           "frozenRows": {
-            "description": "Number of rows to freeze from the top (e.g., 1 for a header row). Set to 0 to unfreeze rows.",
             "type": "integer",
             "minimum": 0
           },
           "frozenColumns": {
-            "description": "Number of columns to freeze from the left. Set to 0 to unfreeze columns.",
             "type": "integer",
             "minimum": 0
           }
@@ -3313,7 +3189,7 @@
     },
     {
       "name": "setColumnWidths",
-      "description": "Sets the width (in pixels) of one or more columns in a spreadsheet. First read the pixel widths of every target column with readCellFormat and pass its readHandle. Accepts multiple column specs in a single call, each targeting a single column or a contiguous range (e.g., \"A\", \"B:D\").",
+      "description": "Set column widths in pixels (0 hides). Needs a readCellFormat readHandle covering every target column.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -3324,15 +3200,15 @@
         "type": "object",
         "properties": {
           "readHandle": {
-            "description": "Capability returned by the corresponding read tool. Required on the modern MCP runtime, including modern stdio.",
+            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
             "type": "string"
           },
           "spreadsheetId": {
             "type": "string",
-            "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
+            "description": "Google Sheets spreadsheet ID (from its URL)."
           },
           "sheetName": {
-            "description": "Name of the sheet/tab. Defaults to the first sheet if not provided.",
+            "description": "Default first sheet.",
             "type": "string"
           },
           "columnWidths": {
@@ -3343,20 +3219,18 @@
               "properties": {
                 "column": {
                   "type": "string",
-                  "description": "Column or column range in A1 notation (e.g., \"A\", \"B:D\")."
+                  "description": "e.g. A or B:D."
                 },
                 "width": {
                   "type": "integer",
-                  "minimum": 0,
-                  "description": "Width in pixels. Use 0 to hide the column."
+                  "minimum": 0
                 }
               },
               "required": [
                 "column",
                 "width"
               ]
-            },
-            "description": "List of column width specifications to apply."
+            }
           }
         },
         "required": [
@@ -3367,7 +3241,7 @@
     },
     {
       "name": "autoResizeColumns",
-      "description": "Auto-resizes columns in a spreadsheet to fit their content. Optionally restrict to a column range (e.g., \"A:S\"); defaults to all columns. First use readCellFormat on a bounded row spanning every target column, then pass its readHandle.",
+      "description": "Fit columns to their content. Needs a readCellFormat readHandle on a row spanning every target column.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -3378,19 +3252,19 @@
         "type": "object",
         "properties": {
           "readHandle": {
-            "description": "Capability returned by the corresponding read tool. Required on the modern MCP runtime, including modern stdio.",
+            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
             "type": "string"
           },
           "spreadsheetId": {
             "type": "string",
-            "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
+            "description": "Google Sheets spreadsheet ID (from its URL)."
           },
           "sheetName": {
-            "description": "Name of the sheet/tab. Defaults to the first sheet if not provided.",
+            "description": "Default first sheet.",
             "type": "string"
           },
           "columns": {
-            "description": "Column range to resize in A1 notation (e.g., \"A:S\"). Omit to resize all columns.",
+            "description": "e.g. A:S; default all columns.",
             "type": "string"
           }
         },
@@ -3401,7 +3275,7 @@
     },
     {
       "name": "setDropdownValidation",
-      "description": "Adds or removes a dropdown list on a range of cells. Provide values to create a dropdown restricting input to those options. Omit values to remove dropdown validation from the range. On modern runtimes, first call readCellFormat for the exact bounded range.",
+      "description": "Add a dropdown to a range, or remove it by omitting values. Needs a readCellFormat readHandle for the exact range.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -3413,14 +3287,13 @@
         "properties": {
           "spreadsheetId": {
             "type": "string",
-            "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
+            "description": "Google Sheets spreadsheet ID (from its URL)."
           },
           "range": {
-            "type": "string",
-            "description": "A1 notation range to apply the dropdown to (e.g., \"Sheet1!B2:B100\" or \"C2:C50\")."
+            "type": "string"
           },
           "values": {
-            "description": "The allowed dropdown options (e.g., [\"Open\", \"In Progress\", \"Done\"]). Omit to remove existing dropdown validation from the range.",
+            "description": "Allowed options; omit to remove the dropdown.",
             "type": "array",
             "items": {
               "type": "string"
@@ -3428,15 +3301,14 @@
           },
           "strict": {
             "default": true,
-            "description": "If true, reject input that does not match one of the dropdown values.",
+            "description": "Reject other input.",
             "type": "boolean"
           },
           "inputMessage": {
-            "description": "Help text shown when a cell with the dropdown is selected.",
             "type": "string"
           },
           "readHandle": {
-            "description": "Capability returned by the corresponding read tool. Required on the modern MCP runtime, including modern stdio.",
+            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
             "type": "string"
           }
         },
@@ -3448,7 +3320,7 @@
     },
     {
       "name": "addConditionalFormatting",
-      "description": "Adds a conditional formatting rule to one or more ranges in a spreadsheet. Applies a format (background color, bold, text color, etc.) when cells meet a specified condition. Use CUSTOM_FORMULA for complex conditions like \"=$A1>$B1\". Note: each call appends a new rule — use deleteConditionalFormatting to remove existing rules before re-adding.",
+      "description": "Add a conditional formatting rule to ranges. Each call appends a rule.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -3460,10 +3332,10 @@
         "properties": {
           "spreadsheetId": {
             "type": "string",
-            "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
+            "description": "Google Sheets spreadsheet ID (from its URL)."
           },
           "sheetName": {
-            "description": "Name of the sheet/tab. Defaults to the first sheet if not provided.",
+            "description": "Default first sheet.",
             "type": "string"
           },
           "ranges": {
@@ -3471,8 +3343,7 @@
             "type": "array",
             "items": {
               "type": "string"
-            },
-            "description": "One or more A1 notation ranges the rule applies to (e.g., [\"B2:S68\"] or [\"A1:A10\", \"C1:C10\"])."
+            }
           },
           "conditionType": {
             "type": "string",
@@ -3489,41 +3360,36 @@
               "BLANK",
               "NOT_BLANK"
             ],
-            "description": "The condition type. NUMBER_* types compare cell values numerically. CUSTOM_FORMULA evaluates a formula (e.g., \"=$A1>10\"). BLANK/NOT_BLANK check whether a cell is empty."
+            "description": "CUSTOM_FORMULA takes a formula such as =$A1>10."
           },
           "conditionValues": {
-            "description": "Values for the condition. Omit or pass [] for BLANK and NOT_BLANK. Pass one value for all NUMBER_* single-operand types and CUSTOM_FORMULA. Pass two values for NUMBER_BETWEEN and NUMBER_NOT_BETWEEN (lower bound first).",
+            "description": "None for BLANK/NOT_BLANK, two for *_BETWEEN (low first), else one.",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
           "backgroundColor": {
-            "description": "Cell background color as hex (e.g., \"#FF9900\").",
+            "description": "Hex fill color.",
             "type": "string"
           },
           "bold": {
-            "description": "Apply bold text formatting.",
             "type": "boolean"
           },
           "italic": {
-            "description": "Apply italic text formatting.",
             "type": "boolean"
           },
           "strikethrough": {
-            "description": "Apply strikethrough text formatting.",
             "type": "boolean"
           },
           "underline": {
-            "description": "Apply underline text formatting.",
             "type": "boolean"
           },
           "foregroundColor": {
-            "description": "Text (foreground) color as hex (e.g., \"#FF0000\").",
+            "description": "Hex text color.",
             "type": "string"
           },
           "fontSize": {
-            "description": "Font size in points.",
             "type": "number",
             "minimum": 1
           }
@@ -3537,7 +3403,7 @@
     },
     {
       "name": "groupRows",
-      "description": "Creates collapsible row groups in a Google Sheet using the Sheets API addDimensionGroup request. Each group specifies a range of rows (1-based, inclusive) to collapse.",
+      "description": "Create collapsible row groups. Needs a getSpreadsheetInfo readHandle.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -3548,15 +3414,15 @@
         "type": "object",
         "properties": {
           "readHandle": {
-            "description": "Capability returned by the corresponding read tool. Required on the modern MCP runtime, including modern stdio.",
+            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
             "type": "string"
           },
           "spreadsheetId": {
             "type": "string",
-            "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
+            "description": "Google Sheets spreadsheet ID (from its URL)."
           },
           "sheetName": {
-            "description": "Name of the sheet/tab. Defaults to the first sheet if not provided.",
+            "description": "Default first sheet.",
             "type": "string"
           },
           "groups": {
@@ -3567,19 +3433,18 @@
               "properties": {
                 "startRowIndex": {
                   "type": "integer",
-                  "description": "1-based row number of the first row in the group (inclusive)."
+                  "description": "1-based, inclusive."
                 },
                 "endRowIndex": {
                   "type": "integer",
-                  "description": "1-based row number of the last row in the group (inclusive)."
+                  "description": "1-based, inclusive."
                 }
               },
               "required": [
                 "startRowIndex",
                 "endRowIndex"
               ]
-            },
-            "description": "Array of row ranges to group. Each entry is {startRowIndex, endRowIndex} using 1-based row numbers."
+            }
           }
         },
         "required": [
@@ -3590,7 +3455,7 @@
     },
     {
       "name": "ungroupAllRows",
-      "description": "Removes all row groupings from a sheet by deleting the entire row dimension group. Use before re-running groupRows to prevent duplicate collapse widgets from accumulating across report refreshes.",
+      "description": "Remove all row groups from a sheet, e.g. before re-running groupRows. Needs a getSpreadsheetInfo readHandle.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -3601,19 +3466,19 @@
         "type": "object",
         "properties": {
           "readHandle": {
-            "description": "Capability returned by the corresponding read tool. Required on the modern MCP runtime, including modern stdio.",
+            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
             "type": "string"
           },
           "spreadsheetId": {
             "type": "string",
-            "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
+            "description": "Google Sheets spreadsheet ID (from its URL)."
           },
           "sheetName": {
-            "description": "Name of the sheet/tab. Defaults to the first sheet if not provided.",
+            "description": "Default first sheet.",
             "type": "string"
           },
           "totalRows": {
-            "description": "Number of rows to clear groups from (defaults to the entire sheet).",
+            "description": "Default whole sheet.",
             "type": "integer",
             "exclusiveMinimum": 0
           }
@@ -3625,7 +3490,7 @@
     },
     {
       "name": "createTable",
-      "description": "Creates a new named table with specific column types. Tables provide structured data with typed columns, automatic formatting, and special features like dropdown validation.",
+      "description": "Create a named table with typed columns. Needs a getSpreadsheetInfo readHandle.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -3636,35 +3501,32 @@
         "type": "object",
         "properties": {
           "readHandle": {
-            "description": "Capability returned by the corresponding read tool. Required on the modern MCP runtime, including modern stdio.",
+            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
             "type": "string"
           },
           "spreadsheetId": {
             "type": "string",
-            "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
+            "description": "Google Sheets spreadsheet ID (from its URL)."
           },
           "name": {
             "type": "string",
-            "minLength": 1,
-            "description": "Unique name for the table within this spreadsheet. Table names must be unique."
+            "minLength": 1
           },
           "range": {
             "type": "string",
-            "description": "A1 notation range for the table (e.g., \"Sheet1!A1:E10\"). Must be within existing sheet boundaries."
+            "description": "Within the sheet bounds."
           },
           "columns": {
-            "description": "Column definitions. If not specified, columns are auto-detected from first row.",
+            "description": "Default: detected from the first row.",
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
                 "columnName": {
                   "type": "string",
-                  "minLength": 1,
-                  "description": "Display name for the column header."
+                  "minLength": 1
                 },
                 "columnType": {
-                  "description": "Data type for the column (default: TEXT).",
                   "type": "string",
                   "enum": [
                     "TEXT",
@@ -3677,7 +3539,7 @@
                   ]
                 },
                 "dropdownValues": {
-                  "description": "Required for DROPDOWN type: list of dropdown options.",
+                  "description": "Required for DROPDOWN.",
                   "type": "array",
                   "items": {
                     "type": "string"
@@ -3691,12 +3553,10 @@
           },
           "hasHeaderRow": {
             "default": true,
-            "description": "Whether the table has a header row (default: true).",
             "type": "boolean"
           },
           "hasFooterRow": {
             "default": false,
-            "description": "Whether the table should have a footer row (default: false).",
             "type": "boolean"
           }
         },
@@ -3709,7 +3569,7 @@
     },
     {
       "name": "listTables",
-      "description": "Lists all tables in a spreadsheet or specific sheet. Use this to discover table names and IDs before performing table operations.",
+      "description": "List tables in a spreadsheet or one sheet, with names and IDs.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -3719,10 +3579,9 @@
         "properties": {
           "spreadsheetId": {
             "type": "string",
-            "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
+            "description": "Google Sheets spreadsheet ID (from its URL)."
           },
           "sheetName": {
-            "description": "Optional: filter tables to only those on this specific sheet.",
             "type": "string"
           }
         },
@@ -3733,7 +3592,7 @@
     },
     {
       "name": "getTable",
-      "description": "Gets detailed information about a specific table including its columns, range, and properties. Use the table name or ID returned by listTables.",
+      "description": "Get a table's columns, range and properties.",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": true
@@ -3743,11 +3602,11 @@
         "properties": {
           "spreadsheetId": {
             "type": "string",
-            "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
+            "description": "Google Sheets spreadsheet ID (from its URL)."
           },
           "tableIdentifier": {
             "type": "string",
-            "description": "The table name or table ID. Names are resolved first, then IDs. Use listTables to see available tables."
+            "description": "Table name or ID from listTables."
           }
         },
         "required": [
@@ -3758,7 +3617,7 @@
     },
     {
       "name": "deleteTable",
-      "description": "Deletes a table from a spreadsheet. By default, only removes the table object and formatting while keeping the cell data. Optionally clears the data as well. Modern deleteData calls require a readSpreadsheet handle that contains the table data range; data-preserving deletes use getSpreadsheetInfo.",
+      "description": "Delete a table; keeps cell data unless deleteData is true. Needs a getSpreadsheetInfo readHandle, or with deleteData a readSpreadsheet handle covering the table.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -3770,19 +3629,18 @@
         "properties": {
           "spreadsheetId": {
             "type": "string",
-            "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
+            "description": "Google Sheets spreadsheet ID (from its URL)."
           },
           "tableIdentifier": {
             "type": "string",
-            "description": "The table name or table ID to delete. Use listTables to see available tables."
+            "description": "Table name or ID from listTables."
           },
           "deleteData": {
             "default": false,
-            "description": "If true, also clears the cell data in the table range. If false (default), only removes the table object and formatting.",
             "type": "boolean"
           },
           "readHandle": {
-            "description": "Capability returned by the corresponding read tool. Required on the modern MCP runtime, including modern stdio.",
+            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
             "type": "string"
           }
         },
@@ -3794,7 +3652,7 @@
     },
     {
       "name": "updateTableRange",
-      "description": "Modifies a table's dimensions (add/remove rows and columns) by updating its range. The new range must include the original table range.",
+      "description": "Resize a table to a new range that contains the old one. Needs a getSpreadsheetInfo readHandle.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -3805,20 +3663,20 @@
         "type": "object",
         "properties": {
           "readHandle": {
-            "description": "Capability returned by the corresponding read tool. Required on the modern MCP runtime, including modern stdio.",
+            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
             "type": "string"
           },
           "spreadsheetId": {
             "type": "string",
-            "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
+            "description": "Google Sheets spreadsheet ID (from its URL)."
           },
           "tableIdentifier": {
             "type": "string",
-            "description": "The table name or table ID to update. Use listTables to see available tables."
+            "description": "Table name or ID from listTables."
           },
           "range": {
             "type": "string",
-            "description": "New A1 notation range for the table (e.g., \"Sheet1!A1:F15\"). Must include the original table range."
+            "description": "Must contain the current range."
           }
         },
         "required": [
@@ -3830,7 +3688,7 @@
     },
     {
       "name": "appendTableRows",
-      "description": "Append rows to a Sheets table. Use appendRows for a sheet range. This method respects footers and automatically inserts rows before the footer if one exists.",
+      "description": "Append rows to a table, before its footer if any. Use appendRows for a plain range.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -3842,11 +3700,11 @@
         "properties": {
           "spreadsheetId": {
             "type": "string",
-            "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
+            "description": "Google Sheets spreadsheet ID (from its URL)."
           },
           "tableIdentifier": {
             "type": "string",
-            "description": "The table name or table ID to append rows to. Use listTables to see available tables."
+            "description": "Table name or ID from listTables."
           },
           "values": {
             "minItems": 1,
@@ -3855,11 +3713,11 @@
               "type": "array",
               "items": {}
             },
-            "description": "2D array of values to append. Each inner array represents a row."
+            "description": "Rows of values."
           },
           "valueInputOption": {
             "default": "USER_ENTERED",
-            "description": "How input data should be interpreted. RAW: values are stored as-is. USER_ENTERED (default): values are parsed as if typed by a user.",
+            "description": "RAW stores as-is; USER_ENTERED parses like typing.",
             "type": "string",
             "enum": [
               "RAW",
@@ -3876,7 +3734,7 @@
     },
     {
       "name": "insertChart",
-      "description": "Inserts a chart into a Google Sheet. Supports bar, column, line, area, scatter, pie, donut, and treemap (hierarchical) chart types. For treemap charts, the data must have a label column and a parent label column (use empty string for root nodes) plus a numeric size column. Chart is placed as an overlay at the specified anchor cell.",
+      "description": "Insert a chart overlay anchored at a cell: bar, column, line, area, scatter, pie, donut or treemap (needs label, parent label with \"\" for roots, and size columns).",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -3888,10 +3746,10 @@
         "properties": {
           "spreadsheetId": {
             "type": "string",
-            "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
+            "description": "Google Sheets spreadsheet ID (from its URL)."
           },
           "sheetName": {
-            "description": "Name of the sheet/tab containing the data. Defaults to the first sheet.",
+            "description": "Default first sheet.",
             "type": "string"
           },
           "chartType": {
@@ -3905,12 +3763,10 @@
               "PIE",
               "DONUT",
               "TREEMAP"
-            ],
-            "description": "Chart type to create."
+            ]
           },
           "stackedType": {
             "default": "NOT_STACKED",
-            "description": "For bar/column/area charts: whether to stack series. NOT_STACKED = grouped, STACKED = absolute stacked, PERCENT_STACKED = 100% stacked.",
             "type": "string",
             "enum": [
               "NOT_STACKED",
@@ -3919,63 +3775,57 @@
             ]
           },
           "title": {
-            "description": "Chart title.",
             "type": "string"
           },
           "dataRange": {
             "type": "string",
-            "description": "A1 notation range of the data (e.g., \"A1:E50\"). Include the header row if present."
+            "description": "Include the header row."
           },
           "headerRow": {
             "default": true,
-            "description": "Whether the first row of the data range is a header row.",
             "type": "boolean"
           },
           "labelColumnIndex": {
-            "description": "For pie/donut/treemap: 1-based column index for node labels (default: 1). For treemap this is the leaf/child label.",
+            "description": "Pie/donut/treemap: 1-based label column.",
             "type": "integer",
             "minimum": 1
           },
           "parentColumnIndex": {
-            "description": "For treemap: 1-based column index for parent node labels. Root nodes should have an empty string in this column.",
+            "description": "Treemap: 1-based parent label column.",
             "type": "integer",
             "minimum": 1
           },
           "valueColumnIndex": {
-            "description": "For pie/donut/treemap: 1-based column index for the numeric size/value (default: 2).",
+            "description": "Pie/donut/treemap: 1-based value column.",
             "type": "integer",
             "minimum": 1
           },
           "anchorRow": {
             "default": 0,
-            "description": "Row index (0-based) of the anchor cell for chart placement.",
+            "description": "0-based.",
             "type": "integer",
             "minimum": 0
           },
           "anchorColumn": {
             "default": 6,
-            "description": "Column index (0-based) of the anchor cell for chart placement.",
+            "description": "0-based.",
             "type": "integer",
             "minimum": 0
           },
           "offsetXPixels": {
             "default": 0,
-            "description": "Horizontal offset in pixels from the anchor cell.",
             "type": "integer"
           },
           "offsetYPixels": {
             "default": 0,
-            "description": "Vertical offset in pixels from the anchor cell.",
             "type": "integer"
           },
           "widthPixels": {
             "default": 600,
-            "description": "Chart width in pixels.",
             "type": "integer"
           },
           "heightPixels": {
             "default": 400,
-            "description": "Chart height in pixels.",
             "type": "integer"
           }
         },
@@ -3988,7 +3838,7 @@
     },
     {
       "name": "deleteChart",
-      "description": "Deletes a chart from a Google Spreadsheet by chart ID. The chart ID is returned when a chart is created with insertChart.",
+      "description": "Delete a chart by the ID insertChart or getSpreadsheetInfo returned. Needs a getSpreadsheetInfo readHandle.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -4000,14 +3850,13 @@
         "properties": {
           "spreadsheetId": {
             "type": "string",
-            "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
+            "description": "Google Sheets spreadsheet ID (from its URL)."
           },
           "chartId": {
-            "type": "integer",
-            "description": "The numeric chart ID to delete."
+            "type": "integer"
           },
           "readHandle": {
-            "description": "Capability returned by the corresponding read tool. Required on the modern MCP runtime, including modern stdio.",
+            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
             "type": "string"
           }
         },
@@ -4019,7 +3868,7 @@
     },
     {
       "name": "deleteColumns",
-      "description": "Deletes one or more columns from a Google Sheet. Columns are 1-based. Multiple ranges are processed right-to-left to avoid index shifting.",
+      "description": "Delete column ranges (1-based, inclusive). Needs a getSpreadsheetInfo readHandle and a valueReadHandle.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -4031,10 +3880,10 @@
         "properties": {
           "spreadsheetId": {
             "type": "string",
-            "description": "The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL."
+            "description": "Google Sheets spreadsheet ID (from its URL)."
           },
           "sheetName": {
-            "description": "Name of the sheet/tab. Defaults to the first sheet if not provided.",
+            "description": "Default first sheet.",
             "type": "string"
           },
           "columns": {
@@ -4046,27 +3895,26 @@
                 "startIndex": {
                   "type": "integer",
                   "minimum": 1,
-                  "description": "1-based column number of the first column to delete (inclusive)."
+                  "description": "1-based, inclusive."
                 },
                 "endIndex": {
                   "type": "integer",
                   "minimum": 1,
-                  "description": "1-based column number of the last column to delete (inclusive)."
+                  "description": "1-based, inclusive."
                 }
               },
               "required": [
                 "startIndex",
                 "endIndex"
               ]
-            },
-            "description": "Array of column ranges to delete. Each entry is {startIndex, endIndex} using 1-based column numbers."
+            }
           },
           "readHandle": {
-            "description": "Capability returned by the corresponding read tool. Required on the modern MCP runtime, including modern stdio.",
+            "description": "readHandle from the read named in the tool description. Required on modern runtimes.",
             "type": "string"
           },
           "valueReadHandle": {
-            "description": "Additional readSpreadsheet handle covering all deleted cells across the full current grid height. Required on the modern runtime. Deletion consumes both handles; reread before another mutation.",
+            "description": "readSpreadsheet handle covering every deleted cell over the full grid height. Both handles are consumed.",
             "type": "string"
           }
         },

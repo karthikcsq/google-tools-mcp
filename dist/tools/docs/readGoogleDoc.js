@@ -75,66 +75,55 @@ export function register(server) {
     server.addTool({
         name: 'readDocument',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: "Read a Google Doc as content or a structural index. " +
-            "Use findText for exact matches or listHeadings for the outline. " +
-            "Returns markdown by default (formatted content suitable for editing and re-uploading with replaceDocumentWithMarkdown) and saves it to a local working-copy file (path included in the response). " +
-            "PREFERRED EDITING WORKFLOW for large edits: (1) readDocument to get the local file path, (2) edit that file locally, (3) call replaceDocumentWithMarkdown with filePath pointing to it. " +
-            "This avoids inline content truncation and gives you a reviewable working copy before pushing changes. " +
-            "If the document contains content markdown cannot represent (images, footnotes), a warning is appended listing what replaceDocumentWithMarkdown would permanently remove — prefer modifyText or appendMarkdown for those documents. " +
-            "Use format='text' for plain text, or format='index' to get a compact structural map (headings, list items and nesting, tables with per-cell indices) with the exact startIndex/endIndex every index-addressed tool needs. format='index' is the cheap way to find indices: it fetches a narrow field mask instead of the whole document, so it stays affordable even for tabbed documents. format='json' returns the raw, unpruned API structure and is only for callers that genuinely need suggestions or style provenance. " +
-            "Set diffFromLastRead=true (markdown only) to get a unified diff from your previous read in this session instead of the full content.",
+        description: "Read a Google Doc. Returns a readHandle that authorizes later edits. Formats: 'markdown' (default; also saved to a local working-copy file whose path is returned), 'text', format='index' (compact structural map with the exact startIndex/endIndex every index-addressed tool needs; the cheap way to find indices), 'json' (raw API structure, large). For large edits: read, edit the working copy, then replaceDocumentWithMarkdown with filePath. A warning lists content markdown cannot represent (images, footnotes) that a full rewrite would remove. Use findText for exact matches, listHeadings for the outline.",
         parameters: DocumentIdParameter.extend({
             format: z
                 .enum(['text', 'json', 'markdown', 'index'])
                 .optional()
-                .default('markdown')
-                .describe("Output format: 'markdown' (formatted content), 'text' (plain text), 'index' (compact structural map with character indices — use this to find indices for modifyText/deleteRange/insertTable), 'json' (raw API structure, large and unpruned)."),
+                .default('markdown'),
             maxLength: z
                 .number()
                 .int()
                 .positive()
                 .optional()
-                .describe('Maximum character limit for the returned content. Applies to text, markdown, and json output (not to index, which uses maxResponseChars and truncates at element boundaries). Must be a positive integer; omit it for the full document.'),
+                .describe('Character cap for text, markdown and json output.'),
             fromIndex: z
                 .number()
                 .int()
                 .nonnegative()
                 .optional()
                 .default(0)
-                .describe("format='index' only. Resume point: elements ending at or before this document index are dropped. Pass the nextFromIndex from a truncated index response to get the next page. The Docs API has no start-index cursor, so each page costs another (narrow) fetch."),
+                .describe("format='index' only: pass nextFromIndex from a truncated response to page."),
             maxResponseChars: z
                 .number()
                 .int()
                 .nonnegative()
                 .optional()
-                .describe("format='index' only. Character budget for the serialized index. Truncation lands on element boundaries so the JSON is always valid. 0 disables the budget. Defaults to 100000."),
+                .describe("format='index' only: character budget, truncated at element boundaries; 0 = unlimited."),
             stripInheritedStyles: z
                 .boolean()
                 .optional()
                 .default(false)
-                .describe("format='json' only. If true, drops inherited textStyle/documentStyle/namedStyles and every suggested* map from the raw document. Every startIndex/endIndex is preserved. Off by default: format='json' means a faithful raw document."),
+                .describe("format='json' only: drop inherited styles and suggestions."),
             tabId: z
                 .string()
                 .optional()
-                .describe('The ID of the specific tab to read. If not specified, reads the first tab (or legacy document.body for documents without tabs).'),
+                .describe('Tab ID; default first tab.'),
             diffFromLastRead: z
                 .boolean()
                 .optional()
                 .default(false)
-                .describe('If true and this document has already been read in this session (with format=markdown), returns a unified diff from the previous read to the current document instead of the full content. Ignored on first read or when format is not markdown.'),
+                .describe('Markdown only: return a unified diff from your previous read instead of the full content.'),
             plainMarkdown: z
                 .boolean()
                 .optional()
                 .default(false)
-                .describe('For Google Docs markdown output only. If true, suppresses rich HTML-style formatting extensions and returns cleaner portable markdown. ' +
-                    'The local working-copy file and diff/conflict tracking always keep the rich version — for lossless editing, edit the working-copy file, not this plain text. ' +
-                    'Ignored (with a note) when diffFromLastRead is true.'),
+                .describe('Return portable markdown without the rich HTML extensions. The working-copy file stays rich.'),
             writeLocalFile: z
                 .boolean()
                 .optional()
                 .default(true)
-                .describe("Applies only to Google Docs reads with format='markdown', including diffs. If false, skip the editable file and local editing instructions. Read handles remain available on SDK v2. " +
-                    "By default, SDK v2 creates a separate editable file for each read. The legacy runtime refreshes the shared document/tab file and backs up newer local edits to '<path>.bak' before overwriting it."),
+                .describe('Markdown only: false skips writing the local working-copy file.'),
         }),
         execute: async (args, { log }) => {
             const docs = await getDocsClient();

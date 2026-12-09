@@ -5,12 +5,11 @@ export function register(server) {
     server.addTool({
         name: 'renameFile',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
-        description: 'Renames a file or folder in Google Drive. Returns the updated file info.',
+        description: 'Rename a Drive file or folder.',
         parameters: z.object({
             fileId: z
-                .string()
-                .describe('The file or folder ID from a Google Drive URL or a previous tool result.'),
-            newName: z.string().min(1).describe('New name for the file or folder.'),
+                .string(),
+            newName: z.string().min(1),
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();

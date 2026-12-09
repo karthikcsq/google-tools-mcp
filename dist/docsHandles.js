@@ -62,9 +62,7 @@ const HANDLE_REQUIRED_MESSAGE =
 export const ReadHandleParameter = z
     .string()
     .optional()
-    .describe('Capability returned by a previous readDocument call for this document (and tab). ' +
-        'Required over HTTP on the ' + MCP_PROTOCOL_VERSION + ' runtime: it authorizes the write and pins it to the ' +
-        'revision that read saw. Omit it on stdio to use that connection\'s most recent read.');
+    .describe("readHandle from readDocument or the previous write on this document/tab. Required over HTTP; on stdio, omit to use this connection's latest read.");
 
 /** Per-document/tab implicit slot, so two stdio reads never clobber each other. */
 function implicitKey(documentId, tabId) {

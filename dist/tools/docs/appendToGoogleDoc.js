@@ -12,22 +12,18 @@ export function register(server) {
     server.addTool({
         name: 'appendText',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description: "Append plain text to the end of a Google Doc. " +
-            "Use appendMarkdown for formatted content. " +
-            "To edit existing content, use modifyText for one location or replaceDocumentWithMarkdown for the whole body. " +
-            "Appended text carries the document's default text color explicitly, when the document defines one.",
+        description: 'Append plain text to the end of a Google Doc. Use appendMarkdown for formatting; modifyText or replaceDocumentWithMarkdown to change existing content.',
         parameters: DocumentIdParameter.extend({
-            text: z.string().optional().describe('The plain text to append to the end of the document. For content longer than ~2000 characters, prefer writing to a local file first and passing filePath instead.'),
-            filePath: z.string().optional().describe('Path to a local text file to use as content. Takes precedence over the text parameter.'),
+            text: z.string().optional().describe('Text to append. Over ~2000 characters, pass filePath instead.'),
+            filePath: z.string().optional().describe('Local text file to append; overrides text.'),
             addNewlineIfNeeded: z
                 .boolean()
                 .optional()
-                .default(true)
-                .describe("Automatically add a newline before the appended text if the doc doesn't end with one."),
+                .default(true),
             tabId: z
                 .string()
                 .optional()
-                .describe('The ID of the specific tab to append to. If not specified, appends to the first tab (or legacy document.body for documents without tabs).'),
+                .describe('Tab ID; default first tab.'),
             readHandle: ReadHandleParameter,
         }),
         execute: async (args, { log }) => {

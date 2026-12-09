@@ -28,17 +28,17 @@ export function register(server) {
     server.addTool({
         name: 'createSpreadsheet',
         annotations: sheetWriteAnnotations('createSpreadsheet'),
-        description: 'Creates a new spreadsheet. Optionally places it in a specific folder and populates it with initial data.',
+        description: 'Create a spreadsheet, optionally in a folder and with initial rows. The result is seeded as read.',
         parameters: z.object({
-            title: z.string().min(1).describe('Title for the new spreadsheet.'),
+            title: z.string().min(1),
             parentFolderId: z
                 .string()
                 .optional()
-                .describe('ID of folder where spreadsheet should be created. If not provided, creates in Drive root.'),
+                .describe('Default Drive root.'),
             initialData: z
                 .array(z.array(z.any()))
                 .optional()
-                .describe('Optional initial data to populate in the first sheet. Each inner array represents a row.'),
+                .describe('Rows for the first sheet.'),
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();

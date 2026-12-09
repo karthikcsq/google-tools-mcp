@@ -5,17 +5,15 @@ export function register(server) {
     server.addTool({
         name: 'moveFile',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
-        description: 'Moves a file or folder to a different Drive folder. By default adds the new parent while keeping existing parents; set removeFromAllParents=true for a true move.',
+        description: 'Move a Drive file or folder. By default adds the new parent and keeps the old ones; removeFromAllParents=true makes it a true move.',
         parameters: z.object({
             fileId: z
-                .string()
-                .describe('The file or folder ID from a Google Drive URL or a previous tool result.'),
-            newParentId: z.string().describe('ID of the destination folder. Use "root" for Drive root.'),
+                .string(),
+            newParentId: z.string().describe('"root" for My Drive.'),
             removeFromAllParents: z
                 .boolean()
                 .optional()
-                .default(false)
-                .describe('If true, removes from all current parents. If false, adds to new parent while keeping existing parents.'),
+                .default(false),
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();

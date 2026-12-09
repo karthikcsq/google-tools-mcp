@@ -8,13 +8,12 @@ export function register(server) {
     server.addTool({
         name: 'deleteChart',
         annotations: sheetWriteAnnotations('deleteChart'),
-        description: 'Deletes a chart from a Google Spreadsheet by chart ID. ' +
-            'The chart ID is returned when a chart is created with insertChart.',
+        description: 'Delete a chart by the ID insertChart or getSpreadsheetInfo returned. Needs a getSpreadsheetInfo readHandle.',
         parameters: z.object({
             spreadsheetId: z
                 .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
-            chartId: z.number().int().describe('The numeric chart ID to delete.'),
+                .describe('Google Sheets spreadsheet ID (from its URL).'),
+            chartId: z.number().int(),
             readHandle: ResourceReadHandleParameter,
         }),
         execute: async (args, { log }) => {

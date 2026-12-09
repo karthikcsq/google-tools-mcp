@@ -8,22 +8,22 @@ export function register(server) {
     server.addTool({
         name: 'ungroupAllRows',
         annotations: sheetWriteAnnotations('ungroupAllRows'),
-        description: 'Removes all row groupings from a sheet by deleting the entire row dimension group. Use before re-running groupRows to prevent duplicate collapse widgets from accumulating across report refreshes.',
+        description: 'Remove all row groups from a sheet, e.g. before re-running groupRows. Needs a getSpreadsheetInfo readHandle.',
         parameters: z.object({
             readHandle: ResourceReadHandleParameter,
             spreadsheetId: z
                 .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
+                .describe('Google Sheets spreadsheet ID (from its URL).'),
             sheetName: z
                 .string()
                 .optional()
-                .describe('Name of the sheet/tab. Defaults to the first sheet if not provided.'),
+                .describe('Default first sheet.'),
             totalRows: z
                 .number()
                 .int()
                 .positive()
                 .optional()
-                .describe('Number of rows to clear groups from (defaults to the entire sheet).'),
+                .describe('Default whole sheet.'),
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();

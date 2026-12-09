@@ -5,40 +5,36 @@ export function register(server) {
     server.addTool({
         name: 'addPermission',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description: 'Shares a Drive file or folder by adding a new sharing permission. Supports sharing with a user, group, entire domain, or anyone with the link. Use listPermissions to see existing shares, updatePermission to change a role, or removePermission to revoke access.',
+        description: 'Share a Drive file or folder with a user, group, domain or anyone with the link. Use updatePermission to change a role, removePermission to revoke.',
         parameters: z.object({
-            fileId: z.string().describe('The ID of the file or folder to share.'),
+            fileId: z.string(),
             type: z
                 .enum(['user', 'group', 'domain', 'anyone'])
-                .describe("Grantee type. 'user' and 'group' require emailAddress; 'domain' requires domain; 'anyone' is link sharing."),
+                .describe('user/group need emailAddress; domain needs domain; anyone = link sharing.'),
             role: z
                 .enum(['reader', 'commenter', 'writer', 'fileOrganizer', 'organizer', 'owner'])
-                .describe('Access level granted. Use owner only with transferOwnership=true.'),
+                .describe('owner requires transferOwnership.'),
             emailAddress: z
                 .string()
-                .optional()
-                .describe("Email address of the user or group (required when type is 'user' or 'group')."),
+                .optional(),
             domain: z
                 .string()
-                .optional()
-                .describe("Domain to share with (required when type is 'domain')."),
+                .optional(),
             sendNotificationEmail: z
                 .boolean()
                 .optional()
-                .describe('Whether Google should send a notification email (default: true for user/group, false for domain/anyone).'),
+                .describe('Default true for user/group.'),
             emailMessage: z
                 .string()
-                .optional()
-                .describe('Custom message to include in the notification email (only applies when sendNotificationEmail is true).'),
+                .optional(),
             transferOwnership: z
                 .boolean()
                 .optional()
-                .default(false)
-                .describe("Set to true when transferring ownership (role must be 'owner')."),
+                .default(false),
             allowFileDiscovery: z
                 .boolean()
                 .optional()
-                .describe("For type 'domain' or 'anyone': whether the file can be discovered via search. Defaults to false (link-only)."),
+                .describe('domain/anyone: searchable (default link-only).'),
         }),
         execute: async (args, { log }) => {
             if ((args.type === 'user' || args.type === 'group') && !args.emailAddress) {

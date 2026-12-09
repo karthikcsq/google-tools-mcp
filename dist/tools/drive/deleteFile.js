@@ -7,16 +7,14 @@ export function register(server) {
     server.addTool({
         name: 'deleteFile',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description: 'Moves a file or folder to the trash, or permanently deletes it. Set permanent=true for irreversible deletion.',
+        description: 'Trash a Drive file or folder, or delete it permanently (irreversible) with permanent=true. Needs a getFileInfo readHandle.',
         parameters: z.object({
             fileId: z
-                .string()
-                .describe('The file or folder ID from a Google Drive URL or a previous tool result.'),
+                .string(),
             permanent: z
                 .boolean()
                 .optional()
-                .default(false)
-                .describe('If true, permanently deletes the file instead of moving it to trash.'),
+                .default(false),
             readHandle: ResourceReadHandleParameter,
         }),
         execute: async (args, { log }) => {

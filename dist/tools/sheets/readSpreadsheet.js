@@ -9,18 +9,17 @@ export function register(server) {
     server.addTool({
         name: 'readSpreadsheet',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: 'Reads data from a range in a spreadsheet. Use getSpreadsheetInfo for tab names and dimensions or readCellFormat for styles. Returns rows as arrays. Use A1 notation for the range (e.g., "Sheet1!A1:C10").',
+        description: 'Read cell values from bounded A1 ranges; the readHandle authorizes later value writes inside them. Use getSpreadsheetInfo for tabs and sizes, readCellFormat for styles.',
         parameters: z.object({
             spreadsheetId: z
                 .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
-            range: z.string().optional().describe('One bounded A1 range to read (e.g., "A1:B10" or "Sheet1!A1:B10").'),
-            ranges: z.array(z.string()).min(1).optional().describe('Several bounded A1 ranges to read into one handle, for a later batchWrite.'),
+                .describe('Google Sheets spreadsheet ID (from its URL).'),
+            range: z.string().optional().describe('Bounded A1 range, e.g. Sheet1!A1:B10.'),
+            ranges: z.array(z.string()).min(1).optional().describe('Several bounded ranges in one handle, for batchWrite.'),
             valueRenderOption: z
                 .enum(['FORMATTED_VALUE', 'UNFORMATTED_VALUE', 'FORMULA'])
                 .optional()
-                .default('FORMATTED_VALUE')
-                .describe('How values should be rendered in the output.'),
+                .default('FORMATTED_VALUE'),
         }),
         execute: async (args, { log }) => {
             const ranges = args.ranges ?? (args.range ? [args.range] : []);

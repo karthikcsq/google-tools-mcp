@@ -6,14 +6,14 @@ export function register(server) {
     server.addTool({
         name: 'getTable',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: 'Gets detailed information about a specific table including its columns, range, and properties. Use the table name or ID returned by listTables.',
+        description: "Get a table's columns, range and properties.",
         parameters: z.object({
             spreadsheetId: z
                 .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
+                .describe('Google Sheets spreadsheet ID (from its URL).'),
             tableIdentifier: z
                 .string()
-                .describe('The table name or table ID. Names are resolved first, then IDs. Use listTables to see available tables.'),
+                .describe('Table name or ID from listTables.'),
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();

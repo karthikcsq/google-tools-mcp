@@ -5,12 +5,11 @@ export function register(server) {
     server.addTool({
         name: 'removePermission',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description: 'Revokes a specific sharing permission from a Drive file or folder. Use listPermissions first to get the permissionId you want to remove.',
+        description: 'Revoke a sharing permission (permissionId from listPermissions).',
         parameters: z.object({
-            fileId: z.string().describe('The ID of the file or folder.'),
+            fileId: z.string(),
             permissionId: z
-                .string()
-                .describe('The ID of the permission to remove (from listPermissions).'),
+                .string(),
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();

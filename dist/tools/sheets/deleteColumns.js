@@ -11,20 +11,15 @@ export function register(server) {
     server.addTool({
         name: 'deleteColumns',
         annotations: sheetWriteAnnotations('deleteColumns'),
-        description:
-            'Deletes one or more columns from a Google Sheet. Columns are 1-based. Multiple ranges are processed right-to-left to avoid index shifting.',
+        description: 'Delete column ranges (1-based, inclusive). Needs a getSpreadsheetInfo readHandle and a valueReadHandle.',
         parameters: z.object({
             spreadsheetId: z
                 .string()
-                .describe(
-                    'The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.',
-                ),
+                .describe('Google Sheets spreadsheet ID (from its URL).'),
             sheetName: z
                 .string()
                 .optional()
-                .describe(
-                    'Name of the sheet/tab. Defaults to the first sheet if not provided.',
-                ),
+                .describe('Default first sheet.'),
             columns: z
                 .array(
                     z.object({
@@ -32,29 +27,20 @@ export function register(server) {
                             .number()
                             .int()
                             .min(1)
-                            .describe(
-                                '1-based column number of the first column to delete (inclusive).',
-                            ),
+                            .describe('1-based, inclusive.'),
                         endIndex: z
                             .number()
                             .int()
                             .min(1)
-                            .describe(
-                                '1-based column number of the last column to delete (inclusive).',
-                            ),
+                            .describe('1-based, inclusive.'),
                     }),
                 )
-                .min(1)
-                .describe(
-                    'Array of column ranges to delete. Each entry is {startIndex, endIndex} using 1-based column numbers.',
-                ),
+                .min(1),
             readHandle: ResourceReadHandleParameter,
             valueReadHandle: z
                 .string()
                 .optional()
-                .describe(
-                    'Additional readSpreadsheet handle covering all deleted cells across the full current grid height. Required on the modern runtime. Deletion consumes both handles; reread before another mutation.',
-                ),
+                .describe('readSpreadsheet handle covering every deleted cell over the full grid height. Both handles are consumed.'),
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();

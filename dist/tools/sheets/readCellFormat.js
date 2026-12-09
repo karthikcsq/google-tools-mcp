@@ -95,14 +95,13 @@ export function register(server) {
     server.addTool({
         name: 'readCellFormat',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: 'Reads cell formatting, dropdown validation, and column pixel widths in a bounded range. Use readSpreadsheet for cell values. On modern runtimes its readHandle authorizes autoResizeColumns for observed columns, or a later formatCells, setDropdownValidation, or copyFormatting destination overwrite in that same range.',
+        description: 'Read formatting, dropdown validation and column pixel widths in a bounded range. Its readHandle authorizes formatCells, setDropdownValidation, copyFormatting, setColumnWidths and autoResizeColumns there. Use readSpreadsheet for values.',
         parameters: z.object({
             spreadsheetId: z
                 .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
+                .describe('Google Sheets spreadsheet ID (from its URL).'),
             range: z
-                .string()
-                .describe('A1 notation range to read formatting from (e.g., "Sheet1!A1:D5" or "A1:B2").'),
+                .string(),
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();

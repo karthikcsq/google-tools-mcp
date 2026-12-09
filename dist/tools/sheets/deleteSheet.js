@@ -11,27 +11,20 @@ export function register(server) {
     server.addTool({
         name: 'deleteSheet',
         annotations: sheetWriteAnnotations('deleteSheet'),
-        description:
-            'Deletes a sheet (tab) from a spreadsheet. Use getSpreadsheetInfo to find the numeric sheet ID.',
+        description: 'Delete a sheet (tab). Needs a getSpreadsheetInfo readHandle and a valueReadHandle.',
         parameters: z.object({
             spreadsheetId: z
                 .string()
-                .describe(
-                    'The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.',
-                ),
+                .describe('Google Sheets spreadsheet ID (from its URL).'),
             sheetId: z
                 .number()
                 .int()
-                .describe(
-                    'The numeric sheet ID to delete. Use getSpreadsheetInfo to find sheet IDs.',
-                ),
+                .describe('Numeric sheet ID from getSpreadsheetInfo.'),
             readHandle: ResourceReadHandleParameter,
             valueReadHandle: z
                 .string()
                 .optional()
-                .describe(
-                    'Additional readSpreadsheet handle covering all deleted cells across the full current grid height. Required on the modern runtime. Deletion consumes both handles; reread before another mutation.',
-                ),
+                .describe('readSpreadsheet handle covering every deleted cell over the full grid height. Both handles are consumed.'),
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();

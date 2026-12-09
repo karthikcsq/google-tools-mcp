@@ -9,7 +9,7 @@ export function register(server) {
         description: "Trace a Drive item through its parent folders. " +
             "Use getFileInfo for file metadata.",
         parameters: z.object({
-            fileId: z.string().describe('The ID of the file or folder to get the path for.'),
+            fileId: z.string(),
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();

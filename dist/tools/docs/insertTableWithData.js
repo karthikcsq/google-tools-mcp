@@ -81,28 +81,22 @@ export function register(server) {
     server.addTool({
         name: 'insertTableWithData',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description: "Insert a Google Docs table populated with cell values. " +
-            "Use insertTable for an empty table. " +
-            "All cell content is inserted in a single operation. " +
-            "Optionally bolds the first row as a header. " +
-            "Ragged rows are padded with empty cells to match the widest row.",
+        description: 'Insert a filled table into a Google Doc in one operation; ragged rows are padded. Use insertTable for an empty one.',
         parameters: DocumentIdParameter.extend({
             data: z
                 .array(z.array(z.string()))
                 .min(1)
-                .describe('A 2D array of strings representing the table contents. Each inner array is one row. ' +
-                'Example: [["Name", "Age"], ["Alice", "30"], ["Bob", "25"]]'),
+                .describe('Rows of cell strings.'),
             index: z
                 .number()
                 .int()
                 .min(1)
-                .describe('1-based character index within the document body where the table should be inserted. ' +
-                "Use readDocument with format='index' to inspect indices."),
+                .describe("1-based index; find with readDocument format='index'."),
             hasHeaderRow: z
                 .boolean()
                 .optional()
                 .default(false)
-                .describe('If true, the first row is treated as a header and its text will be bolded.'),
+                .describe('Bold the first row.'),
             tabId: z
                 .string()
                 .optional()

@@ -8,20 +8,20 @@ export function register(server) {
     server.addTool({
         name: 'autoResizeColumns',
         annotations: sheetWriteAnnotations('autoResizeColumns', true),
-        description: 'Auto-resizes columns in a spreadsheet to fit their content. Optionally restrict to a column range (e.g., "A:S"); defaults to all columns. First use readCellFormat on a bounded row spanning every target column, then pass its readHandle.',
+        description: 'Fit columns to their content. Needs a readCellFormat readHandle on a row spanning every target column.',
         parameters: z.object({
             readHandle: ResourceReadHandleParameter,
             spreadsheetId: z
                 .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
+                .describe('Google Sheets spreadsheet ID (from its URL).'),
             sheetName: z
                 .string()
                 .optional()
-                .describe('Name of the sheet/tab. Defaults to the first sheet if not provided.'),
+                .describe('Default first sheet.'),
             columns: z
                 .string()
                 .optional()
-                .describe('Column range to resize in A1 notation (e.g., "A:S"). Omit to resize all columns.'),
+                .describe('e.g. A:S; default all columns.'),
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();

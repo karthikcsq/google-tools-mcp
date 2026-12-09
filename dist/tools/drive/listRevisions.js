@@ -5,9 +5,9 @@ export function register(server) {
     server.addTool({
         name: 'listRevisions',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: 'Lists all saved versions (revision history) of a Drive file such as a Google Doc, Sheet, or Slide. Returns each revision\'s ID, modifier, timestamp, and whether it is kept forever.',
+        description: "List a Drive file's revisions with ID, modifier, time and keep-forever flag.",
         parameters: z.object({
-            fileId: z.string().describe('The ID of the Drive file to list revisions for.'),
+            fileId: z.string(),
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
