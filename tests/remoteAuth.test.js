@@ -67,8 +67,8 @@ function profile() {
     const env = { XDG_CONFIG_HOME: root, GOOGLE_MCP_PROFILE: name,
         GOOGLE_CLIENT_ID: 'test-client', GOOGLE_CLIENT_SECRET: 'test-secret', GOOGLE_MCP_LOG_FILE: log };
     const cli = (args, input = '', extra = {}) => run(args, { input, env: { ...env, ...extra } });
-    async function start() {
-        const result = await cli(['start']);
+    async function start(extra) {
+        const result = await cli(['start'], '', extra);
         expect(result.status).toBe(0);
         const { flowId, authorizationUrl } = JSON.parse(result.stdout);
         const file = path.join(dir, 'oauth-' + flowId + '.json');
