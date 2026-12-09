@@ -510,18 +510,19 @@ describe('Docs comment tools (#86)', () => {
     describe('error boundary', () => {
         it.each([
             ['resolveComment', repliesCreate, { documentId: docId, commentId: 'c1' },
-                'ECONNRESET some internal detail', ['ECONNRESET', 'some internal detail']],
+                'resolve document comment', 'ECONNRESET some internal detail', ['ECONNRESET', 'some internal detail']],
             ['listComments', commentsList,
                 { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false },
-                'raw internal stack trace text', ['raw internal stack trace text']],
+                'list document comments', 'raw internal stack trace text', ['raw internal stack trace text']],
             ['updateComment', commentsUpdate, { documentId: docId, commentId: 'c1', content: 'x' },
-                'raw internal stack trace text', ['raw internal stack trace text']],
-        ])('%s wraps unstructured Drive errors without exposing their contents', async (name, mock, args, source, hidden) => {
+                'update document comment', 'raw internal stack trace text', ['raw internal stack trace text']],
+        ])('%s wraps unstructured Drive errors without exposing their contents', async (name, mock, args, operation, source, hidden) => {
             mock.mockRejectedValueOnce(new Error(source));
 
             const failure = await execute(name, args).then(() => null, (error) => error);
 
-            expect(failure).toBeTruthy();
+            expect(mock).toHaveBeenCalledTimes(1);
+            expect(failure?.message).toBe(`The ${operation} operation failed.`);
             for (const text of hidden) expect(failure.message).not.toContain(text);
         });
 

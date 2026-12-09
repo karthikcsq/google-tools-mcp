@@ -1,3 +1,8 @@
+// End-to-end coverage for issue #14 (explicit default text color on inserted
+// text) across every insertion path that emits its own batchUpdate requests,
+// per https://github.com/karthikcsq/google-tools-mcp/blob/bc0816f/docs/plans/issue-14-explicit-font-color.md.
+//
+// These tests run the tools against a mocked client and inspect the emitted requests.
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 
 let fakeDocs;
@@ -103,6 +108,9 @@ describe('modifyText default foreground color (#14)', () => {
         await execute(registerModifyText, {
             documentId: trackedDoc(), target: { startIndex: 1, endIndex: 10 }, style: { bold: true },
         });
+        expect(requestsOf(batchUpdate)).toContainEqual({
+            updateTextStyle: { range: { startIndex: 1, endIndex: 10 }, textStyle: { bold: true }, fields: 'bold' },
+        });
         expect(colorsIn(batchUpdate)).toHaveLength(0);
     });
 
@@ -115,6 +123,7 @@ describe('modifyText default foreground color (#14)', () => {
 
         expect(result).toMatch(/Successfully/);
         expect(warn).toHaveBeenCalledWith(expect.stringMatching(/could not fetch document default text color/i), expect.any(String));
+        expect(requestsOf(batchUpdate)).toContainEqual({ insertText: { location: { index: 1 }, text: 'hi' } });
         expect(colorsIn(batchUpdate)).toHaveLength(0);
     });
 });
@@ -166,10 +175,17 @@ describe('createDocument raw initial content', () => {
         const { batchUpdate, body } = await createRaw('doc-1');
 
         expect(batchUpdate).toHaveBeenCalledTimes(2);
-        const [insert, paint] = requestsOf(batchUpdate);
-        expect(insert.insertText.text).toBe(initialContent);
-        expect(colorsIn(batchUpdate)).toHaveLength(1);
-        expect(paint.updateTextStyle.range).toEqual({ startIndex: 1, endIndex: 1 + initialContent.length });
+        const [[insertBatch], [paintBatch]] = batchUpdate.mock.calls;
+        expect(insertBatch.requestBody.requests).toEqual([
+            { insertText: { location: { index: 1 }, text: initialContent } },
+        ]);
+        expect(paintBatch.requestBody.requests).toEqual([{
+            updateTextStyle: {
+                range: { startIndex: 1, endIndex: 1 + initialContent.length },
+                fields: 'foregroundColor',
+                textStyle: { foregroundColor: { color: { rgbColor: DEFAULT_RGB } } },
+            },
+        }]);
         expect(body.warnings).toBeUndefined();
     });
 
@@ -205,6 +221,8 @@ it('createDocumentFromTemplate emits only replaceAllText and skips the color loo
     });
 
     expect(batchUpdate).toHaveBeenCalledTimes(1);
-    expect(requestsOf(batchUpdate).every((request) => 'replaceAllText' in request)).toBe(true);
+    expect(requestsOf(batchUpdate)).toEqual([{
+        replaceAllText: { containsText: { text: '{{NAME}}', matchCase: false }, replaceText: 'Alice' },
+    }]);
     expect(get.mock.calls.some(([args]) => args?.fields === 'namedStyles')).toBe(false);
 });

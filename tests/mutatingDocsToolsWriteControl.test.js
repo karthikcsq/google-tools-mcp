@@ -2,6 +2,7 @@ import { describe, it, expect, jest, beforeAll, afterAll, beforeEach } from '@je
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { finished } from 'node:stream/promises';
 
 let fakeDocs;
 let fakeDrive;
@@ -142,21 +143,28 @@ describe('Docs writes guarded by the last read', () => {
         const server = createMockServer();
         register(server);
         const tool = server.getTool(name);
+        const { batchUpdate } = fakeDocs.documents;
+
+        async function expectBatchesForWrite(offset, requiredRevisionId) {
+            expect(batchUpdate).toHaveBeenCalledTimes(offset + batchesPerWrite);
+            for (let i = offset; i < offset + batchesPerWrite; i++) {
+                const [{ requestBody }] = batchUpdate.mock.calls[i];
+                expect(requestBody.writeControl).toEqual({ requiredRevisionId });
+                const { data } = await batchUpdate.mock.results[i].value;
+                requiredRevisionId = data.writeControl.requiredRevisionId;
+            }
+        }
+
         const first = await tool.execute({ documentId, ...args }, { log: noopLog });
+        await expectBatchesForWrite(0, 'R0');
         if (firstResult) expect(first).toMatch(firstResult);
         const revision = fakeDocs._getCurrentRevision();
         expect(revision).not.toBe('R0');
         expect(getLastReadRevisionId(documentId)).toBe(revision);
 
         const result = await tool.execute({ documentId, ...args, ...second }, { log: noopLog });
+        await expectBatchesForWrite(batchesPerWrite, revision);
         if (secondResult) expect(result).toMatch(secondResult);
-        const { batchUpdate } = fakeDocs.documents;
-        expect(batchUpdate).toHaveBeenCalledTimes(2 * batchesPerWrite);
-        const requiredRevisions = batchUpdate.mock.calls.map(([call]) => call.requestBody.writeControl.requiredRevisionId);
-        const results = await Promise.all(batchUpdate.mock.results.map(({ value }) => value));
-        expect(requiredRevisions).toEqual([
-            'R0', ...results.slice(0, -1).map(({ data }) => data.writeControl.requiredRevisionId),
-        ]);
     });
 
     it.each(cases.filter(({ name }) => name !== 'modifyText'))('$name reports a stale revision as a re-read error', async ({
@@ -265,6 +273,13 @@ describe('Multi-batch Markdown writes', () => {
     });
 });
 
+async function mockImageUpload({ media }) {
+    // The Drive client consumes the lazy read stream before the test removes the file.
+    media.body.resume();
+    await finished(media.body);
+    return { data: { id: 'uploaded-file-id' } };
+}
+
 describe('local-file Apps Script path (insertImageViaAppsScript)', () => {
     const tmpImagePath = path.join(os.tmpdir(), `write-control-test-${process.pid}.png`);
     const originalDeploymentId = process.env.APPS_SCRIPT_DEPLOYMENT_ID;
@@ -292,22 +307,7 @@ describe('local-file Apps Script path (insertImageViaAppsScript)', () => {
         fakeDrive = {
             files: {
                 get: async () => ({ data: {} }),
-                // uploadImageToDrive passes a real fs.createReadStream as media.body.
-                // Drain it fully before resolving so the stream's lazy internal
-                // fs.open()/read() has already completed by the time this test's
-                // afterAll deletes the temp file — otherwise the open races the
-                // deletion and throws an unhandled ENOENT on the stream.
-                create: async ({ media } = {}) => {
-                    if (media?.body) {
-                        await new Promise((resolve, reject) => {
-                            media.body.on('data', () => { });
-                            media.body.on('end', resolve);
-                            media.body.on('close', resolve);
-                            media.body.on('error', reject);
-                        });
-                    }
-                    return { data: { id: 'uploaded-file-id' } };
-                },
+                create: mockImageUpload,
             },
         };
         fakeScript = { scripts: { run: jest.fn(async () => ({ data: { response: { result: { success: true } } } })) } };
@@ -364,15 +364,7 @@ describe('insertImage Apps Script path: revision cannot be known after the scrip
         fakeDrive = {
             files: {
                 get: async () => ({ data: { parents: ['folder-1'] } }),
-                create: jest.fn((params) => {
-                    const media = params.media?.body;
-                    if (media && typeof media.on === 'function') {
-                        media.on('data', () => {});
-                        media.on('end', () => {});
-                        media.resume?.();
-                    }
-                    return Promise.resolve({ data: { id: 'drive-file-1' } });
-                }),
+                create: mockImageUpload,
                 permissions: { create: async () => ({ data: {} }) },
             },
         };
