@@ -71,7 +71,9 @@ describe('early CLI bootstrap', () => {
     });
 
     it('prints a readable missing-token status from doctor --json', async () => {
-        const result = await runCommand(['doctor', '--json'], { env: { GOOGLE_MCP_TRANSPORT: 'stdio', PATH: '' } });
+        // doctor loads the runtime and inspects setup, so it gets the same budget as
+        // the notifier cases below; the 3s default guards only the early exits.
+        const result = await runCommand(['doctor', '--json'], { env: { GOOGLE_MCP_TRANSPORT: 'stdio', PATH: '' }, timeoutMs: 20000 });
         const report = JSON.parse(result.stdout);
         expect(report.token.status).toBe('missing');
         expect(report.problems).toContain('OAuth token: missing');
@@ -94,7 +96,9 @@ describe('early CLI bootstrap', () => {
 
 it.each([false, true])('doctor reports the explicit notifier opt-out (json=%s)', async json => {
     const { stdout } = await runCommand(json ? ['doctor', '--json'] : ['doctor'], {
-        env: { CI: undefined, NO_UPDATE_NOTIFIER: undefined, GOOGLE_MCP_NO_UPDATE_CHECK: '1' }, timeoutMs: 20000,
+        // PATH is empty so doctor does not launch whatever claude/codex CLIs the
+        // host has installed; this test is about the notifier opt-out only.
+        env: { CI: undefined, NO_UPDATE_NOTIFIER: undefined, GOOGLE_MCP_NO_UPDATE_CHECK: '1', PATH: '' }, timeoutMs: 20000,
     });
     if (json) expect(JSON.parse(stdout).version.status).toBe('disabled');
     else expect(stdout).toContain('Update check disabled.');

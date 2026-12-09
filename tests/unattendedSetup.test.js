@@ -69,8 +69,12 @@ describe('unattended setup', () => {
                 const disabled = !(await readFile(getConfigDir() + '/.env', 'utf8')).includes('GOOGLE_MCP_CONTACTS=');
                 console.log(JSON.stringify({first, second, third, disabled, entry}));
             `;
+            // An empty PATH keeps configure() from spawning `npm --version` and
+            // `npm root -g` on every call. The adapter is injected and the launch
+            // target is not asserted, so those npm processes only added seconds
+            // per configure() call (far more under a loaded parallel run).
             const result = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', code], {
-                encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: root, GOOGLE_MCP_PROFILE: 'work', FIXTURE: file },
+                encoding: 'utf8', env: { ...process.env, PATH: '', XDG_CONFIG_HOME: root, GOOGLE_MCP_PROFILE: 'work', FIXTURE: file },
             }));
             expect(result.disabled).toBe(true);
             expect(result.first.clients.codex).toBe('added');

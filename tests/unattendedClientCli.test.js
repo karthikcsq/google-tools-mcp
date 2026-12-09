@@ -79,5 +79,7 @@ it('reconciles both client CLIs, reports partial failures and refuses a live por
     } finally {
         spawnSync(process.execPath, ['dist/index.js', 'stop'], { env: { ...env, GOOGLE_MCP_PROFILE: 'fixture' } });
     }
-
-});
+// One stateful scenario: seven real `setup` runs (each launching the fixture
+// client CLIs) plus a shared HTTP service start and stop. About 14s on an idle
+// machine, so it needs more than the 30s module-loading budget on a busy one.
+}, 120_000);

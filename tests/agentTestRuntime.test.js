@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from '@jest/globals';
+import { afterAll, describe, expect, test } from '@jest/globals';
 import { spawn } from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import os from 'node:os';
@@ -7,7 +7,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { compactToolSearch } from '../scripts/agent-testing/common.mjs';
 import { cleanupResources, makeRecorder } from '../scripts/agent-testing/instrumented-server.mjs';
 
-let temporary = null;
+// Each case owns its temp directory so the process-launching cases can run
+// concurrently; afterAll removes them all.
+const temporaries = new Set();
+async function tempDir(prefix) {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
+    temporaries.add(dir);
+    return dir;
+}
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const brokerPath = path.join(repositoryRoot, 'scripts', 'agent-testing', 'broker.mjs');
 
@@ -54,7 +61,7 @@ async function waitForFile(file, timeoutMs = 10_000) {
 }
 
 async function makeBrokerConfig({ startupFault, startupPauseAt, backend = 'offline', extra = {} } = {}) {
-    temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'google-tools-mcp-agent-startup-'));
+    const temporary = await tempDir('google-tools-mcp-agent-startup-');
     const workspaceDir = path.join(temporary, 'workspace');
     const config = {
         runId: 'startup-fault-test', backend, transport: 'http', goal: 'startup ownership test',
@@ -72,14 +79,13 @@ async function makeBrokerConfig({ startupFault, startupPauseAt, backend = 'offli
     return config;
 }
 
-afterEach(async () => {
-    if (temporary) await fs.rm(temporary, { recursive: true, force: true });
-    temporary = null;
+afterAll(async () => {
+    await Promise.all([...temporaries].map((dir) => fs.rm(dir, { recursive: true, force: true })));
 });
 
 describe('agent-test runtime accounting', () => {
     test('captures a tool stdout leak even on its in-process stdio transport', async () => {
-        temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'google-tools-mcp-agent-runtime-'));
+        const temporary = await tempDir('google-tools-mcp-agent-runtime-');
         const recorder = makeRecorder({
             backend: 'offline', workspaceDir: temporary, journalFile: path.join(temporary, 'journal.jsonl'),
         }, { getStatus: () => ({ counters: { unsupported: 0 } }) });
@@ -112,7 +118,7 @@ describe('agent-test runtime accounting', () => {
     });
 
     test('live cleanup treats deleted and trashed resources as clean, verifies new trash state, and keeps containment', async () => {
-        temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'google-tools-mcp-agent-runtime-'));
+        const temporary = await tempDir('google-tools-mcp-agent-runtime-');
         const files = new Map([
             ['needs-trash', { trashed: false }],
             ['already-trashed', { trashed: true }],
@@ -157,8 +163,8 @@ describe('agent-test runtime accounting', () => {
         expect(reads).toEqual(expect.arrayContaining(['already-trashed', 'already-deleted']));
     });
 
-    test('the live factory binds the first guard to its child folder with offline fake clients', async () => {
-        temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'google-tools-mcp-agent-live-guard-'));
+    test.concurrent('the live factory binds the first guard to its child folder with offline fake clients', async () => {
+        const temporary = await tempDir('google-tools-mcp-agent-live-guard-');
         const childFile = path.join(temporary, 'live-guard-probe.mjs');
         const url = (relative) => pathToFileURL(path.join(repositoryRoot, relative)).href;
         await fs.writeFile(childFile, `
@@ -212,7 +218,7 @@ describe('agent-test runtime accounting', () => {
         expect(probe.cleaned).toEqual(expect.arrayContaining([expect.any(String)]));
     }, 30_000);
 
-    test.each(['after-transport', 'after-native-listen', 'after-control-listen', 'before-manifest', 'after-session-ready-journal'])('cleans partial offline startup surfaces after an injected %s failure', async (startupFault) => {
+    test.concurrent.each(['after-transport', 'after-native-listen', 'after-control-listen', 'before-manifest', 'after-session-ready-journal'])('cleans partial offline startup surfaces after an injected %s failure', async (startupFault) => {
         const config = await makeBrokerConfig({ startupFault });
         const { exited } = startBroker(config.configFile);
         const result = await exited;
@@ -223,7 +229,7 @@ describe('agent-test runtime accounting', () => {
         expect(await fs.readFile(config.journalFile, 'utf8')).toContain('startup-failure');
     }, 30_000);
 
-    test('honors IPC cancellation before ready and records cleanup evidence', async () => {
+    test.concurrent('honors IPC cancellation before ready and records cleanup evidence', async () => {
         const config = await makeBrokerConfig({ startupPauseAt: 'before-manifest' });
         const { child, exited } = startBroker(config.configFile);
         await waitForFile(config.startupPauseFile);
@@ -238,14 +244,14 @@ describe('agent-test runtime accounting', () => {
         });
     }, 30_000);
 
-    test.each(['ownership-double-failure', 'factory-failure'])('retains live child ownership evidence after %s', async (fault) => {
+    test.concurrent.each(['ownership-double-failure', 'factory-failure'])('retains live child ownership evidence after %s', async (fault) => {
         const config = await makeBrokerConfig({
             backend: 'live',
             extra: fault === 'ownership-double-failure'
                 ? { startupOwnershipFault: 'after-child-created', startupCleanupFault: 'child-trash' }
                 : { startupFactoryFault: true },
         });
-        const bootstrap = path.join(temporary, 'offline-live-broker.mjs');
+        const bootstrap = path.join(path.dirname(config.configFile), 'offline-live-broker.mjs');
         await fs.writeFile(bootstrap, `
             import { installOfflineBackend } from ${JSON.stringify(pathToFileURL(path.join(repositoryRoot, 'scripts/agent-testing/offline.mjs')).href)};
             await installOfflineBackend({ folderId: 'agent_test_root', workspaceDir: ${JSON.stringify(config.workspaceDir)} });
@@ -267,9 +273,9 @@ describe('agent-test runtime accounting', () => {
         const ownership = JSON.parse(await fs.readFile(config.startupOwnershipFile, 'utf8'));
         expect(ownership).toMatchObject({ folderId: failure.ownedResource.id, rootFolderId: 'agent_test_root', state: 'cleanup-incomplete' });
     }, 30_000);
-    test('detached live startup rejects stale credentials without changing the shared token', async () => {
+    test.concurrent('detached live startup rejects stale credentials without changing the shared token', async () => {
         const config = await makeBrokerConfig({ backend: 'live' });
-        const configHome = path.join(temporary, 'config');
+        const configHome = path.join(path.dirname(config.configFile), 'config');
         const tokenPath = path.join(configHome, 'google-tools-mcp', 'token.json');
         await fs.mkdir(path.dirname(tokenPath), { recursive: true });
         const stale = JSON.stringify({ type: 'authorized_user', refresh_token: 'stale-test-token', scopes: [] });
@@ -283,8 +289,8 @@ describe('agent-test runtime accounting', () => {
         const failure = JSON.parse(await fs.readFile(config.startupErrorFile, 'utf8'));
         expect(failure.error).toContain('outside the test broker');
     }, 30_000);
-    test('tracks and cleans legacy draft creation through the actual MCP factory', async () => {
-        temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'agent-legacy-draft-'));
+    test.concurrent('tracks and cleans legacy draft creation through the actual MCP factory', async () => {
+        const temporary = await tempDir('agent-legacy-draft-');
         const childFile = path.join(temporary, 'alias-probe.mjs');
         const url = (relative) => pathToFileURL(path.join(repositoryRoot, relative)).href;
         await fs.writeFile(childFile, `
