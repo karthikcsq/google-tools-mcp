@@ -119,9 +119,9 @@ npm run test:ci       # same, with --ci --coverage
 
 The `broker` Jest project runs the agent-test integration, runtime and offline backend suites one file at a time, in a separate runner phase from the parallel suites (Jest runs the two runners one after the other). These tests launch real processes whose startup, discovery and cancellation deadlines can expire when Jest saturates a Windows host. Include new suites that exercise those deadlines in `brokerSuites` in `jest.config.js`.
 
-CI runs two Jest shards per Windows Node version. Jest assigns whole suite files to shards and keeps the serial broker runner within each shard. Ubuntu runs the full suite per Node version. Ubuntu Node 22 collects V8 coverage and uploads `coverage-report`.
+CI runs three Jest shards per Windows Node version. Jest assigns whole suite files to shards and keeps the serial broker runner within each shard. Ubuntu runs the full suite per Node version. Ubuntu Node 22 collects V8 coverage and uploads `coverage-report`.
 
-The 4.0.2 Windows / Node 26 measurement was 81.58% statements, 80.36% branches, 85.11% functions and 81.58% lines. V8 and Babel count coverage differently. Use `npm run test:ci -- --coverageProvider=babel` to compare with older Babel reports.
+The 4.0.2 Ubuntu / Node 22 coverage baseline was 81.58% statements, 80.37% branches, 84.97% functions and 81.58% lines. V8 and Babel count coverage differently. Use `npm run test:ci -- --coverageProvider=babel` to compare with older Babel reports.
 
 Tests that launch real processes spend most of their time waiting on them. When such cases are independent, mark them `test.concurrent` and give each its own temp directory, profile, port and cleanup (see `tests/remoteAuth.test.js` and `tests/agentTestRuntime.test.js`); hooks such as `afterEach` do not wrap concurrent bodies, so a shared cleanup belongs in `afterAll`. A child process that does not need the host's tools gets `PATH: ''`, so setup and doctor code paths do not launch the installed `npm`, `claude` or `codex`.
 
