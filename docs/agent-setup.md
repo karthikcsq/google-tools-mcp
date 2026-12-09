@@ -32,7 +32,7 @@ export GOOGLE_MCP_PROFILE=work
 google-tools-mcp auth start
 ```
 
-Give the authorization URL to the account owner. They sign in, review the scopes, and save the full redirect URL to a private file. Complete the flow on the original host with the returned flow ID. Treat the redirect as a secret.
+Give the account owner the returned `authorizationUrl` and `expiresAt` deadline. The flow expires 60 minutes after start. They sign in, review the scopes, and save the full redirect URL to a private file. Complete the flow on the original host with the returned flow ID. Treat the redirect as a secret.
 
 ```sh
 google-tools-mcp auth complete FLOW_ID --file /private/redirect.txt

@@ -25,7 +25,7 @@ const HELP_TEXT = [
     '',
     '  (no command)     Start the stdio MCP server',
     '  auth [--service SERVICE]  Authorize ' + Object.keys(SERVICE_SCOPES).map(service => service === 'gmail-delete' ? 'gmail-delete (permanent deletion)' : service).join(', '),
-    '  auth start [--service SERVICE]  Print a remote authorization URL and flow ID as JSON',
+    '  auth start [--service SERVICE]  Print a remote authorization URL, flow ID and expiry (expiresAt) as JSON',
     '  auth complete FLOW_ID [--file PATH]  Read the redirect URL from a private file or piped stdin',
     '  setup [--reauth | --remove-client=codex|claude] Configure credentials and MCP clients',
     '  setup --non-interactive --oauth-client PATH --client codex|claude --transport stdio|http [--profile NAME] [--service contacts] [--port PORT] [--json] (or --client-id ID --client-secret SECRET)',
