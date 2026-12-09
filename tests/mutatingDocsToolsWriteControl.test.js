@@ -165,7 +165,7 @@ describe('Docs writes guarded by the last read', () => {
         const documentId = name + '-stale';
         fakeDocs = {
             documents: {
-                get: jest.fn(async () => ({ data: document ?? {} })),
+                get: document ? jest.fn().mockResolvedValue({ data: document }) : jest.fn(),
                 batchUpdate: jest.fn().mockRejectedValue(conflictError()),
             },
         };
@@ -176,6 +176,23 @@ describe('Docs writes guarded by the last read', () => {
         await expect(
             server.getTool(name).execute({ documentId, ...args, ...conflictArgs }, { log: noopLog }),
         ).rejects.toThrow(/changed since you last read/i);
+    });
+
+    it('insertTableWithData keeps WriteControl when fetching the default color fails', async () => {
+        const documentId = 'table-data-missing-default-color';
+        const batchUpdate = jest.fn(async ({ requestBody }) => ({ data: { writeControl: requestBody.writeControl } }));
+        fakeDocs = { documents: { get: jest.fn(), batchUpdate } };
+        trackRead(documentId, null, null, 'rev-read');
+        const server = createMockServer();
+        registerInsertTableWithData(server);
+        const log = { ...noopLog, warn: jest.fn() };
+
+        await expect(server.getTool('insertTableWithData').execute({
+            documentId, data: [['a', 'b'], ['c', 'd']], index: 1,
+        }, { log })).resolves.toMatch(/Successfully/);
+
+        expect(log.warn).toHaveBeenCalledWith(expect.stringContaining('default text color'), expect.any(String));
+        expect(batchUpdate.mock.calls[0][0].requestBody.writeControl).toEqual({ requiredRevisionId: 'rev-read' });
     });
 
     it.each(['appendText', 'deleteRange', 'findAndReplace', 'insertImage'])(
