@@ -101,6 +101,11 @@ describe('readTracker', () => {
 
             // 4. Second mutation also passes (trackMutation keeps it readable)
             await expect(guardMutation(id, SKIP_EXTERNAL)).resolves.toBeUndefined();
+
+            // A read that recorded no modifiedTime also authorizes the guard.
+            const bareRead = `${id}-bare`;
+            trackRead(bareRead);
+            await expect(guardMutation(bareRead, SKIP_EXTERNAL)).resolves.toBeUndefined();
         });
     });
 });
