@@ -332,7 +332,8 @@ export function selectCategories(value = process.env[TOOLS_ENV]) {
     for (const entry of value.split(',')) {
         const name = entry.trim().toLowerCase();
         if (!name) continue;
-        const names = SERVICE_CATEGORIES[name] ?? (Object.hasOwn(CATEGORIES, name) ? [name] : null);
+        const names = Object.hasOwn(SERVICE_CATEGORIES, name) ? SERVICE_CATEGORIES[name]
+            : Object.hasOwn(CATEGORIES, name) ? [name] : null;
         if (!names) unknown.push(name);
         else for (const category of names) selected[category] = CATEGORIES[category];
     }

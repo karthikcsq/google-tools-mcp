@@ -336,6 +336,8 @@ describe('Total tool count', () => {
                 ['documents', 'email', 'email_threads', 'email_labels', 'email_settings', 'maps']);
             expect(Object.keys(selectCategories('spreadsheets,typo'))).toEqual(['spreadsheets']);
             expect(warn).toHaveBeenCalledWith('GOOGLE_MCP_TOOLS ignored unknown names:', 'typo');
+            // Inherited object keys are unknown names, not lookups that crash startup.
+            expect(Object.keys(selectCategories('docs,constructor,__proto__,toString'))).toEqual(['documents']);
             // A setting that names nothing real must not silently remove every tool.
             expect(selectCategories('typo')).toBe(CATEGORIES);
 
