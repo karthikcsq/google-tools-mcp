@@ -47,4 +47,3 @@ export function docsToolFixture(prepareMcpServerFactory, protocolVersion, defaul
 }
 
 export const textOf = (result) => result.content.map((entry) => entry.text ?? '').join('');
-
