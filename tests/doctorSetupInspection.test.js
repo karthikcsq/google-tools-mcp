@@ -11,17 +11,28 @@ import { registerAllTools } from '../dist/tools/index.js';
 
 const desired = { command: 'node', args: ['server.js'], env: { CODEX_MCP_PROTOCOL_VERSION: '2026-07-28' } };
 const adapter = (name, current) => ({ name, async detect() { return true; }, async get() { return current; } });
+const httpUrl = 'http://127.0.0.1:3939/mcp';
+
+// inspectSetup with configured credentials, a valid token and no config
+// warnings; each test overrides only what it exercises.
+const healthyChecks = { credentialsCheck: async () => ({ configured: true }), tokenCheck: async () => ({ status: 'valid' }), configWarnings: [] };
+const inspectWith = (options) => inspectSetup({ ...healthyChecks, ...options });
+const inspectFound = (name, entry, options) => inspectWith({
+    adapters: [adapter(name, { status: 'found', entry })], inspectHttp: async () => ({ healthy: true }), ...options,
+});
+
+async function withTempDir(prefix, fn) {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
+    try { return await fn(root); } finally { await fs.rm(root, { recursive: true, force: true }); }
+}
 
 describe('doctor report and setup inspection', () => {
-    it('uses the HTTP transport persisted by setup for a fresh doctor invocation without a transport environment variable', async () => {
-        const root = await fs.mkdtemp(path.join(os.tmpdir(), 'google-tools-mcp-doctor-transport-'));
-        try {
-            const envPath = path.join(root, '.env');
-            await fs.writeFile(envPath, 'GOOGLE_MCP_TRANSPORT=http\n');
-            const persisted = Object.fromEntries((await fs.readFile(envPath, 'utf8')).trim().split('\n').map(line => line.split('=')));
-            expect(await resolveDoctorTransport({ env: persisted, getHttpStatus: async () => ({ healthy: false }) })).toBe('http');
-        } finally { await fs.rm(root, { recursive: true, force: true }); }
-    });
+    it('uses the HTTP transport persisted by setup for a fresh doctor invocation without a transport environment variable', () => withTempDir('google-tools-mcp-doctor-transport-', async (root) => {
+        const envPath = path.join(root, '.env');
+        await fs.writeFile(envPath, 'GOOGLE_MCP_TRANSPORT=http\n');
+        const persisted = Object.fromEntries((await fs.readFile(envPath, 'utf8')).trim().split('\n').map(line => line.split('=')));
+        expect(await resolveDoctorTransport({ env: persisted, getHttpStatus: async () => ({ healthy: false }) })).toBe('http');
+    }));
 
     it('uses a healthy managed HTTP service when no transport was persisted', async () => {
         expect(await resolveDoctorTransport({ env: {}, getHttpStatus: async () => ({ healthy: true }) })).toBe('http');
@@ -50,95 +61,79 @@ describe('doctor report and setup inspection', () => {
     });
 
     it.each([
-        ['wrong URL', { url: 'http://127.0.0.1:9999/mcp', bearer_token_env_var: 'GOOGLE_MCP_HTTP_TOKEN' }, { url: 'http://127.0.0.1:3939/mcp', bearer_token_env_var: 'GOOGLE_MCP_HTTP_TOKEN' }],
-        ['wrong transport', { url: 'http://127.0.0.1:3939/mcp' }, desired],
+        ['wrong URL', { url: 'http://127.0.0.1:9999/mcp', bearer_token_env_var: 'GOOGLE_MCP_HTTP_TOKEN' }, { url: httpUrl, bearer_token_env_var: 'GOOGLE_MCP_HTTP_TOKEN' }],
+        ['wrong transport', { url: httpUrl }, desired],
         ['missing env block', { command: 'node', args: ['server.js'] }, desired],
         ['missing Codex protocol version', { command: 'node', args: ['server.js'], env: {} }, desired],
     ])('reports %s as unhealthy', async (_label, currentEntry, recommended) => {
-        const report = await inspectSetup({ adapters: [adapter('Codex', { status: 'found', entry: currentEntry })], desiredEntry: recommended,
-            inspectHttp: async () => ({ healthy: true }), credentialsCheck: async () => ({ configured: true }),
-            tokenCheck: async () => ({ status: 'valid' }), configWarnings: [] });
+        const report = await inspectFound('Codex', currentEntry, { desiredEntry: recommended });
         expect(report.healthy).toBe(false);
         expect(report.clients[0]).toMatchObject({ status: 'problem', matchesRecommended: false });
     });
 
-    it('reads the persisted HTTP token without filesystem mutation for exact Claude comparison', async () => {
-        const root = await fs.mkdtemp(path.join(os.tmpdir(), 'google-tools-mcp-doctor-token-'));
+    it('reads the persisted HTTP token without filesystem mutation for exact Claude comparison', () => withTempDir('google-tools-mcp-doctor-token-', async (root) => {
         const tokenPath = path.join(root, 'http-token');
         const token = 'persisted-doctor-token-value';
-        try {
-            await fs.writeFile(tokenPath, `${token}\n`);
-            const lstat = jest.fn(fs.lstat);
-            const readFile = jest.fn(fs.readFile);
-            const resolver = await createDoctorDesiredEntryResolver({
-                launch: { command: 'node', args: ['server.js'] }, transport: { transport: 'http', url: 'http://127.0.0.1:3939/mcp' },
-                env: {}, configDir: root, lstat, readFile,
-            });
-            const desiredClaude = { type: 'http', url: 'http://127.0.0.1:3939/mcp', headers: { Authorization: `Bearer ${token}` } };
-            expect(resolver({ name: 'Claude Code' })).toEqual({ desiredEntry: desiredClaude, problem: undefined });
-            expect(lstat).toHaveBeenCalledWith(tokenPath);
-            expect(readFile).toHaveBeenCalledWith(tokenPath, 'utf8');
+        await fs.writeFile(tokenPath, `${token}\n`);
+        const lstat = jest.fn(fs.lstat);
+        const readFile = jest.fn(fs.readFile);
+        const resolver = await createDoctorDesiredEntryResolver({
+            launch: { command: 'node', args: ['server.js'] }, transport: { transport: 'http', url: httpUrl },
+            env: {}, configDir: root, lstat, readFile,
+        });
+        const desiredClaude = { type: 'http', url: httpUrl, headers: { Authorization: `Bearer ${token}` } };
+        expect(resolver({ name: 'Claude Code' })).toEqual({ desiredEntry: desiredClaude, problem: undefined });
+        expect(lstat).toHaveBeenCalledWith(tokenPath);
+        expect(readFile).toHaveBeenCalledWith(tokenPath, 'utf8');
 
-            const correct = await inspectSetup({ adapters: [adapter('Claude Code', { status: 'found', entry: desiredClaude })], desiredEntries: resolver,
-                inspectHttp: async () => ({ healthy: true }), credentialsCheck: async () => ({ configured: true }), tokenCheck: async () => ({ status: 'valid' }), configWarnings: [] });
-            expect(correct.clients[0].status).toBe('configured');
-            const mismatch = await inspectSetup({ adapters: [adapter('Claude Code', { status: 'found', entry: { ...desiredClaude, url: 'http://127.0.0.1:9999/mcp' } })], desiredEntries: resolver,
-                inspectHttp: async () => ({ healthy: true }), credentialsCheck: async () => ({ configured: true }), tokenCheck: async () => ({ status: 'valid' }), configWarnings: [] });
-            expect(mismatch.clients[0]).toMatchObject({ status: 'problem', matchesRecommended: false });
-        } finally { await fs.rm(root, { recursive: true, force: true }); }
-    });
+        const correct = await inspectFound('Claude Code', desiredClaude, { desiredEntries: resolver });
+        expect(correct.clients[0].status).toBe('configured');
+        const mismatch = await inspectFound('Claude Code', { ...desiredClaude, url: 'http://127.0.0.1:9999/mcp' }, { desiredEntries: resolver });
+        expect(mismatch.clients[0]).toMatchObject({ status: 'problem', matchesRecommended: false });
+    }));
 
-    it('makes Codex HTTP unhealthy when its future launch environment lacks the token', async () => {
-        const root = await fs.mkdtemp(path.join(os.tmpdir(), 'google-tools-mcp-doctor-codex-'));
-        try {
-            await fs.writeFile(path.join(root, 'http-token'), 'persisted-doctor-token-value\n');
-            const resolver = await createDoctorDesiredEntryResolver({ launch: { command: 'node', args: ['server.js'] },
-                transport: { transport: 'http', url: 'http://127.0.0.1:3939/mcp' }, env: {}, configDir: root });
-            const current = { url: 'http://127.0.0.1:3939/mcp', bearer_token_env_var: 'GOOGLE_MCP_HTTP_TOKEN' };
-            const report = await inspectSetup({ adapters: [adapter('Codex', { status: 'found', entry: current })], desiredEntries: resolver,
-                inspectHttp: async () => ({ healthy: true }), credentialsCheck: async () => ({ configured: true }), tokenCheck: async () => ({ status: 'valid' }), configWarnings: [] });
-            expect(report.healthy).toBe(false);
-            expect(report.clients[0].problem).toMatch(/missing from the Codex launch environment/i);
-        } finally { await fs.rm(root, { recursive: true, force: true }); }
-    });
+    it('makes Codex HTTP unhealthy when its future launch environment lacks the token', () => withTempDir('google-tools-mcp-doctor-codex-', async (root) => {
+        await fs.writeFile(path.join(root, 'http-token'), 'persisted-doctor-token-value\n');
+        const resolver = await createDoctorDesiredEntryResolver({ launch: { command: 'node', args: ['server.js'] },
+            transport: { transport: 'http', url: httpUrl }, env: {}, configDir: root });
+        const current = { url: httpUrl, bearer_token_env_var: 'GOOGLE_MCP_HTTP_TOKEN' };
+        const report = await inspectFound('Codex', current, { desiredEntries: resolver });
+        expect(report.healthy).toBe(false);
+        expect(report.clients[0].problem).toMatch(/missing from the Codex launch environment/i);
+    }));
 
     it('does not mistake a token loaded from google-tools-mcp config for Codex inherited environment', async () => {
         const resolver = await createDoctorDesiredEntryResolver({ launch: { command: 'node', args: ['server.js'] },
-            transport: { transport: 'http', url: 'http://127.0.0.1:3939/mcp' },
+            transport: { transport: 'http', url: httpUrl },
             env: { GOOGLE_MCP_HTTP_TOKEN: 'config-only-token' }, loadedConfigKeys: ['GOOGLE_MCP_HTTP_TOKEN'] });
         expect(resolver({ name: 'Codex' }).problem).toMatch(/missing from the Codex launch environment/i);
     });
 
-    it('treats a null or failed desired-entry construction as a problem', async () => {
-        for (const desiredEntries of [() => null, () => ({ desiredEntry: null, problem: 'construction failed' })]) {
-            const report = await inspectSetup({ adapters: [adapter('Client', { status: 'found', entry: desired })], desiredEntries,
-                credentialsCheck: async () => ({ configured: true }), tokenCheck: async () => ({ status: 'valid' }), configWarnings: [] });
-            expect(report.healthy).toBe(false);
-            expect(report.clients[0].status).toBe('problem');
-        }
+    it.each([
+        ['null', () => null],
+        ['failed', () => ({ desiredEntry: null, problem: 'construction failed' })],
+    ])('treats a %s desired-entry construction as a problem', async (_label, desiredEntries) => {
+        const report = await inspectWith({ adapters: [adapter('Client', { status: 'found', entry: desired })], desiredEntries });
+        expect(report.healthy).toBe(false);
+        expect(report.clients[0].status).toBe('problem');
     });
-    it('reports missing, unknown, mismatched, and healthy entries', async () => {
-        const cases = [
-            ['missing', { status: 'missing' }, undefined, 'unconfigured'],
-            ['unknown', { status: 'unknown', raw: 'garbage' }, 'unrecognized client entry', 'problem'],
-            ['wrong', { status: 'found', entry: { command: 'other', args: [] } }, 'entry differs from recommended configuration', 'problem'],
-            ['healthy', { status: 'found', entry: desired }, undefined, 'configured'],
-        ];
-        for (const [name, current, problem, status] of cases) {
-            const report = await inspectSetup({ adapters: [adapter(name, current)], desiredEntry: desired, inspectHttp: async () => ({ healthy: true }), credentialsCheck: async () => ({ configured: true }), tokenCheck: async () => ({ status: 'valid' }), configWarnings: [] });
-            expect(report.clients[0].problem).toBe(problem);
-            expect(report.clients[0].status).toBe(status);
-        }
+
+    it.each([
+        ['missing', { status: 'missing' }, undefined, 'unconfigured'],
+        ['unknown', { status: 'unknown', raw: 'garbage' }, 'unrecognized client entry', 'problem'],
+        ['wrong', { status: 'found', entry: { command: 'other', args: [] } }, 'entry differs from recommended configuration', 'problem'],
+        ['healthy', { status: 'found', entry: desired }, undefined, 'configured'],
+    ])('reports a %s entry', async (name, current, problem, status) => {
+        const report = await inspectWith({ adapters: [adapter(name, current)], desiredEntry: desired, inspectHttp: async () => ({ healthy: true }) });
+        expect(report.clients[0].problem).toBe(problem);
+        expect(report.clients[0].status).toBe(status);
     });
 
     it('fails doctor when a selected client has no registration', async () => {
-        const report = await inspectSetup({
+        const report = await inspectWith({
             adapters: [{ name: 'Codex', detect: async () => true, get: async () => ({ status: 'missing' }) }],
             desiredEntry: desired,
             requiredClients: ['Codex'],
-            credentialsCheck: async () => ({ configured: true }),
-            tokenCheck: async () => ({ status: 'valid' }),
-            configWarnings: [],
         });
         expect(report.healthy).toBe(false);
         expect(report.clients).toEqual([expect.objectContaining({ client: 'Codex', status: 'problem', problem: 'missing client entry' })]);
@@ -150,12 +145,9 @@ describe('doctor report and setup inspection', () => {
         ['Claude Code', 'ClaudeCode'],
     ])('fails doctor when selected %s is unavailable for inspection through %s', async (clientName, selectedName) => {
         const get = jest.fn();
-        const report = await inspectSetup({
+        const report = await inspectWith({
             adapters: [{ name: clientName, detect: async () => false, get }],
             requiredClients: [selectedName],
-            credentialsCheck: async () => ({ configured: true }),
-            tokenCheck: async () => ({ status: 'valid' }),
-            configWarnings: [],
         });
         expect(get).not.toHaveBeenCalled();
         expect(report.healthy).toBe(false);
@@ -173,25 +165,19 @@ describe('doctor report and setup inspection', () => {
         // reported every one of them as "entry differs from recommended
         // configuration" and exited 1 -- including the entry setup itself had
         // written, whenever doctor ran from a different copy (npx cache, clone).
-        const inspect = (name, entry, recommended = desired) => inspectSetup({
-            adapters: [adapter(name, { status: 'found', entry })], desiredEntry: recommended,
-            inspectHttp: async () => ({ healthy: true }), credentialsCheck: async () => ({ configured: true }),
-            tokenCheck: async () => ({ status: 'valid' }), configWarnings: [],
-        });
         const claudeDesired = { command: 'C:\\Program Files\\nodejs\\node.exe', args: ['C:\\npx-cache\\google-tools-mcp\\dist\\index.js'] };
+        const inspect = (name, entry, recommended = desired) => inspectFound(name, entry, { desiredEntry: recommended });
+        const inspectClaude = (entry) => inspect('Claude Code', entry, claudeDesired);
 
         // checkLaunchTarget verifies absolute paths against the real filesystem,
         // so the shim and the global-install cases point at files that exist.
-        const withRealFiles = async (run) => {
-            const root = await fs.mkdtemp(path.join(os.tmpdir(), 'gt-mcp-doctor-launch-'));
-            try {
-                const shim = path.join(root, 'google-tools-mcp.cmd');
-                const globalIndex = path.join(root, 'node_modules', 'google-tools-mcp', 'dist', 'index.js');
-                await fs.mkdir(path.dirname(globalIndex), { recursive: true });
-                await Promise.all([fs.writeFile(shim, ''), fs.writeFile(globalIndex, '')]);
-                await run({ shim, globalIndex });
-            } finally { await fs.rm(root, { recursive: true, force: true }); }
-        };
+        const withRealFiles = (run) => withTempDir('gt-mcp-doctor-launch-', async (root) => {
+            const shim = path.join(root, 'google-tools-mcp.cmd');
+            const globalIndex = path.join(root, 'node_modules', 'google-tools-mcp', 'dist', 'index.js');
+            await fs.mkdir(path.dirname(globalIndex), { recursive: true });
+            await Promise.all([fs.writeFile(shim, ''), fs.writeFile(globalIndex, '')]);
+            await run({ shim, globalIndex });
+        });
 
         it.each([
             ['the bare bin', () => ({ command: 'google-tools-mcp', args: [] })],
@@ -202,7 +188,7 @@ describe('doctor report and setup inspection', () => {
             ['a profile env block on top of the bin', () => ({ command: 'google-tools-mcp', args: [], env: { GOOGLE_MCP_PROFILE: 'work' } })],
         ])('reports %s as configured with a note, not a problem', async (_label, makeEntry) => {
             await withRealFiles(async (files) => {
-                const report = await inspect('Claude Code', makeEntry(files), claudeDesired);
+                const report = await inspectClaude(makeEntry(files));
                 expect(report.healthy).toBe(true);
                 expect(report.clients[0]).toMatchObject({ status: 'configured', matchesRecommended: false });
                 expect(report.clients[0].problem).toBeUndefined();
@@ -212,27 +198,24 @@ describe('doctor report and setup inspection', () => {
         });
 
         it('says npx specifically in the note, since it costs a dependency resolve per start', async () => {
-            const report = await inspect('Claude Code', { command: 'npx', args: ['-y', 'google-tools-mcp'] }, claudeDesired);
+            const report = await inspectClaude({ command: 'npx', args: ['-y', 'google-tools-mcp'] });
             expect(report.clients[0].note).toMatch(/through npx/);
         });
 
-        it('recognises a clone by the package.json two directories above dist/index.js', async () => {
-            const root = await fs.mkdtemp(path.join(os.tmpdir(), 'gt-mcp-clone-'));
-            try {
-                const indexPath = path.join(root, 'dist', 'index.js');
-                await fs.mkdir(path.dirname(indexPath), { recursive: true });
-                await fs.writeFile(indexPath, '');
-                await fs.writeFile(path.join(root, 'package.json'), JSON.stringify({ name: 'google-tools-mcp' }));
-                const report = await inspect('Claude Code', { command: process.execPath, args: [indexPath] }, claudeDesired);
-                expect(report.healthy).toBe(true);
-                expect(report.clients[0].note).toMatch(/launches google-tools-mcp/);
+        it('recognises a clone by the package.json two directories above dist/index.js', () => withTempDir('gt-mcp-clone-', async (root) => {
+            const indexPath = path.join(root, 'dist', 'index.js');
+            await fs.mkdir(path.dirname(indexPath), { recursive: true });
+            await fs.writeFile(indexPath, '');
+            await fs.writeFile(path.join(root, 'package.json'), JSON.stringify({ name: 'google-tools-mcp' }));
+            const report = await inspectClaude({ command: process.execPath, args: [indexPath] });
+            expect(report.healthy).toBe(true);
+            expect(report.clients[0].note).toMatch(/launches google-tools-mcp/);
 
-                await fs.writeFile(path.join(root, 'package.json'), JSON.stringify({ name: 'some-other-server' }));
-                const other = await inspect('Claude Code', { command: process.execPath, args: [indexPath] }, claudeDesired);
-                expect(other.healthy).toBe(false);
-                expect(other.clients[0].problem).toBe('entry differs from recommended configuration');
-            } finally { await fs.rm(root, { recursive: true, force: true }); }
-        });
+            await fs.writeFile(path.join(root, 'package.json'), JSON.stringify({ name: 'some-other-server' }));
+            const other = await inspectClaude({ command: process.execPath, args: [indexPath] });
+            expect(other.healthy).toBe(false);
+            expect(other.clients[0].problem).toBe('entry differs from recommended configuration');
+        }));
 
         it('still calls a Codex bin registration a problem when the protocol version env is missing', async () => {
             // README §Breaking change in 3.0.0: Codex pins stdio servers to the
@@ -246,15 +229,14 @@ describe('doctor report and setup inspection', () => {
             expect(withEnv.clients[0].note).toMatch(/launches google-tools-mcp/);
         });
 
-        it('still calls an entry that launches something else, or a moving @latest target, a problem', async () => {
-            const other = await inspect('Claude Code', { command: 'node', args: ['other-mcp/dist/index.js'] }, claudeDesired);
-            expect(other.clients[0].problem).toBe('entry differs from recommended configuration');
-            const otherBin = await inspect('Claude Code', { command: 'other-mcp', args: [] }, claudeDesired);
-            expect(otherBin.clients[0].problem).toBe('entry differs from recommended configuration');
-            const latest = await inspect('Claude Code', { command: 'npx', args: ['-y', 'google-tools-mcp@latest'] }, claudeDesired);
-            expect(latest.clients[0].problem).toBe('moving npm @latest target');
-            const http = await inspect('Claude Code', { type: 'http', url: 'http://127.0.0.1:9999/mcp' }, { type: 'http', url: 'http://127.0.0.1:3939/mcp' });
-            expect(http.clients[0].problem).toBe('entry differs from recommended configuration');
+        it.each([
+            ['an entry that launches another node script', { command: 'node', args: ['other-mcp/dist/index.js'] }, claudeDesired, 'entry differs from recommended configuration'],
+            ['an entry that launches another bin', { command: 'other-mcp', args: [] }, claudeDesired, 'entry differs from recommended configuration'],
+            ['a moving @latest target', { command: 'npx', args: ['-y', 'google-tools-mcp@latest'] }, claudeDesired, 'moving npm @latest target'],
+            ['an HTTP entry at another URL', { type: 'http', url: 'http://127.0.0.1:9999/mcp' }, { type: 'http', url: httpUrl }, 'entry differs from recommended configuration'],
+        ])('still calls %s a problem', async (_label, entry, recommended, problem) => {
+            const report = await inspect('Claude Code', entry, recommended);
+            expect(report.clients[0].problem).toBe(problem);
         });
 
         it.each([
@@ -271,7 +253,7 @@ describe('doctor report and setup inspection', () => {
             // after the launch target, or an env that moves the transport off
             // stdio, is not a registration of this server.
             await withRealFiles(async (files) => {
-                const report = await inspect('Claude Code', makeEntry(files), claudeDesired);
+                const report = await inspectClaude(makeEntry(files));
                 expect(report.healthy).toBe(false);
                 expect(report.clients[0].problem).toBe('entry differs from recommended configuration');
                 expect(report.clients[0].note).toBeUndefined();
@@ -280,65 +262,60 @@ describe('doctor report and setup inspection', () => {
 
         it('still allows launcher flags before the target', async () => {
             await withRealFiles(async ({ globalIndex }) => {
-                const inspectFlag = await inspect('Claude Code', { command: process.execPath, args: ['--no-warnings', globalIndex] }, claudeDesired);
+                const inspectFlag = await inspectClaude({ command: process.execPath, args: ['--no-warnings', globalIndex] });
                 expect(inspectFlag.healthy).toBe(true);
                 expect(inspectFlag.clients[0].note).toMatch(/launches google-tools-mcp/);
-                const npxYes = await inspect('Claude Code', { command: 'npx', args: ['--yes', 'google-tools-mcp'] }, claudeDesired);
+                const npxYes = await inspectClaude({ command: 'npx', args: ['--yes', 'google-tools-mcp'] });
                 expect(npxYes.healthy).toBe(true);
             });
         });
     });
 
-    it('reports a service-account-only installation as healthy with no OAuth files', async () => {
-        const root = await fs.mkdtemp(path.join(os.tmpdir(), 'google-tools-mcp-service-account-'));
-        try {
-            const keyPath = path.join(root, 'key.json');
-            await fs.writeFile(keyPath, JSON.stringify({
-                type: 'service_account', client_email: 'robot@example.iam.gserviceaccount.com',
-                private_key: '-----BEGIN PRIVATE KEY-----\nfake\n-----END PRIVATE KEY-----\n',
-            }));
-            const env = { SERVICE_ACCOUNT_PATH: keyPath, GOOGLE_IMPERSONATE_USER: 'user@example.com' };
-            expect(resolveAuthSource(env)).toBe('service-account');
+    const noOAuth = async () => { throw new Error('no OAuth credentials'); };
 
-            // No client secrets anywhere and no token.json: exactly the
-            // configuration dist/auth.js authorizes through JWT.
-            const credentials = await checkCredentials({ env, load: async () => { throw new Error('no OAuth credentials'); } });
-            expect(credentials).toMatchObject({ configured: true, source: 'service-account' });
-            expect(credentials.serviceAccount).toMatchObject({ healthy: true, clientEmail: 'robot@example.iam.gserviceaccount.com', impersonateUser: 'user@example.com' });
-            const token = await inspectToken({ env, tokenPath: path.join(root, 'token.json') });
-            expect(token).toEqual({ status: 'not-applicable', source: 'service-account' });
+    it('reports a service-account-only installation as healthy with no OAuth files', () => withTempDir('google-tools-mcp-service-account-', async (root) => {
+        const keyPath = path.join(root, 'key.json');
+        await fs.writeFile(keyPath, JSON.stringify({
+            type: 'service_account', client_email: 'robot@example.iam.gserviceaccount.com',
+            private_key: '-----BEGIN PRIVATE KEY-----\nfake\n-----END PRIVATE KEY-----\n',
+        }));
+        const env = { SERVICE_ACCOUNT_PATH: keyPath, GOOGLE_IMPERSONATE_USER: 'user@example.com' };
+        expect(resolveAuthSource(env)).toBe('service-account');
 
-            const report = await inspectSetup({
-                credentialsCheck: () => checkCredentials({ env, load: async () => { throw new Error('no OAuth credentials'); } }),
-                tokenCheck: () => inspectToken({ env, tokenPath: path.join(root, 'token.json') }),
-                configWarnings: [],
-            });
-            expect(report.problems).toEqual([]);
-            expect(report.healthy).toBe(true);
-            expect(JSON.stringify(report.problems)).not.toMatch(/OAuth/);
-        } finally { await fs.rm(root, { recursive: true, force: true }); }
-    });
+        // No client secrets anywhere and no token.json: exactly the
+        // configuration dist/auth.js authorizes through JWT.
+        const credentials = await checkCredentials({ env, load: noOAuth });
+        expect(credentials).toMatchObject({ configured: true, source: 'service-account' });
+        expect(credentials.serviceAccount).toMatchObject({ healthy: true, clientEmail: 'robot@example.iam.gserviceaccount.com', impersonateUser: 'user@example.com' });
+        const token = await inspectToken({ env, tokenPath: path.join(root, 'token.json') });
+        expect(token).toEqual({ status: 'not-applicable', source: 'service-account' });
+
+        const report = await inspectSetup({
+            credentialsCheck: () => checkCredentials({ env, load: noOAuth }),
+            tokenCheck: () => inspectToken({ env, tokenPath: path.join(root, 'token.json') }),
+            configWarnings: [],
+        });
+        expect(report.problems).toEqual([]);
+        expect(report.healthy).toBe(true);
+    }));
 
     it.each([
         ['missing key file', null, /key file not found/],
         ['unparseable key file', 'not json', /could not be read or parsed/],
         ['key file without a private key', JSON.stringify({ client_email: 'robot@example.com' }), /no client_email\/private_key/],
-    ])('reports a broken service-account configuration as a service-account problem: %s', async (_label, contents, expected) => {
-        const root = await fs.mkdtemp(path.join(os.tmpdir(), 'google-tools-mcp-service-account-bad-'));
-        try {
-            const keyPath = path.join(root, 'key.json');
-            if (contents !== null) await fs.writeFile(keyPath, contents);
-            const env = { SERVICE_ACCOUNT_PATH: keyPath };
-            const report = await inspectSetup({
-                credentialsCheck: () => checkCredentials({ env, load: async () => { throw new Error('no OAuth credentials'); } }),
-                tokenCheck: () => inspectToken({ env }), configWarnings: [],
-            });
-            expect(report.healthy).toBe(false);
-            expect(report.problems).toHaveLength(1);
-            expect(report.problems[0]).toMatch(/^Service account: /);
-            expect(report.problems[0]).toMatch(expected);
-        } finally { await fs.rm(root, { recursive: true, force: true }); }
-    });
+    ])('reports a broken service-account configuration as a service-account problem: %s', (_label, contents, expected) => withTempDir('google-tools-mcp-service-account-bad-', async (root) => {
+        const keyPath = path.join(root, 'key.json');
+        if (contents !== null) await fs.writeFile(keyPath, contents);
+        const env = { SERVICE_ACCOUNT_PATH: keyPath };
+        const report = await inspectSetup({
+            credentialsCheck: () => checkCredentials({ env, load: noOAuth }),
+            tokenCheck: () => inspectToken({ env }), configWarnings: [],
+        });
+        expect(report.healthy).toBe(false);
+        expect(report.problems).toHaveLength(1);
+        expect(report.problems[0]).toMatch(/^Service account: /);
+        expect(report.problems[0]).toMatch(expected);
+    }));
 
     it('lets returning setup skip the OAuth wizard for a healthy service account', async () => {
         const messages = [];
@@ -369,7 +346,7 @@ describe('doctor report and setup inspection', () => {
     });
 
     it('surfaces config warnings as doctor problems and config output', async () => {
-        const report = await inspectSetup({ credentialsCheck: async () => ({ configured: true }), tokenCheck: async () => ({ status: 'valid' }), configWarnings: ['Malformed config line /tmp/.env:2; expected KEY=VALUE.'] });
+        const report = await inspectWith({ configWarnings: ['Malformed config line /tmp/.env:2; expected KEY=VALUE.'] });
         expect(report.healthy).toBe(false);
         expect(report.problems[0]).toContain('Config:');
         expect(report.config.warnings).toHaveLength(1);
@@ -386,24 +363,19 @@ describe('doctor report and setup inspection', () => {
     it('inspects shared HTTP health via httpExpected even when no client is detected', async () => {
         let inspectHttpCalls = 0;
         const inspectHttp = async () => { inspectHttpCalls += 1; return { healthy: false, diagnostic: 'not-running' }; };
-        const withoutHttpExpected = await inspectSetup({
-            adapters: [], inspectHttp, credentialsCheck: async () => ({ configured: true }), tokenCheck: async () => ({ status: 'valid' }), configWarnings: [],
-        });
+        const withoutHttpExpected = await inspectWith({ adapters: [], inspectHttp });
         expect(inspectHttpCalls).toBe(0);
         expect(withoutHttpExpected.http).toBeNull();
         expect(withoutHttpExpected.healthy).toBe(true);
 
-        const withHttpExpected = await inspectSetup({
-            adapters: [], inspectHttp, httpExpected: true, credentialsCheck: async () => ({ configured: true }), tokenCheck: async () => ({ status: 'valid' }), configWarnings: [],
-        });
+        const withHttpExpected = await inspectWith({ adapters: [], inspectHttp, httpExpected: true });
         expect(inspectHttpCalls).toBe(1);
         expect(withHttpExpected.http).toMatchObject({ healthy: false, diagnostic: 'not-running' });
         expect(withHttpExpected.healthy).toBe(false);
         expect(withHttpExpected.problems).toContain('Shared HTTP service: not-running');
     });
 
-    it('surfaces malformed-config warnings in the troubleshoot report', async () => {
-        const root = await fs.mkdtemp(path.join(os.tmpdir(), 'google-tools-mcp-troubleshoot-warning-'));
+    it('surfaces malformed-config warnings in the troubleshoot report', () => withTempDir('google-tools-mcp-troubleshoot-warning-', async (root) => {
         const envPath = path.join(root, '.env');
         const stderr = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
         try {
@@ -416,9 +388,6 @@ describe('doctor report and setup inspection', () => {
             expect(report.config.warnings).toEqual(expect.arrayContaining([
                 expect.stringContaining(`${envPath}:1`),
             ]));
-        } finally {
-            stderr.mockRestore();
-            await fs.rm(root, { recursive: true, force: true });
-        }
-    });
+        } finally { stderr.mockRestore(); }
+    }));
 });
