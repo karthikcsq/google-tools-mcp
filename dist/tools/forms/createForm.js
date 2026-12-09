@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getFormsClient } from '../../clients.js';
 
@@ -46,9 +47,9 @@ export function register(server) {
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error creating form:", error.message || error);
-                if (error.code === 401)
-                    throw publicError('Authentication failed. Try logging out and re-authenticating.', error);
-throw wrapOperationError('create form', error, { status: error?.code });
+                throw toolError(error, 'create form', {
+                    401: 'Authentication failed. Try logging out and re-authenticating.',
+                });
             }
         },
     });

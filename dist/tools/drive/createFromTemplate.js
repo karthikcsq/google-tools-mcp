@@ -1,9 +1,8 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient, getDocsClient } from '../../clients.js';
-import { docsJsonToMarkdown } from '../../markdown-transformer/index.js';
-import { trackRead } from '../../readTracker.js';
-import { mintDocsReadHandle } from '../../docsHandles.js';
+import { seedCreatedDocument, bestEffortModifiedTime } from './seedDocument.js';
 export function register(server) {
     server.addTool({
         name: 'createDocumentFromTemplate',
@@ -95,28 +94,7 @@ export function register(server) {
                 if (contentKnown) {
                     try {
                         const docs = await getDocsClient();
-                        const seedRes = await docs.documents.get({ documentId: document.id, fields: '*' });
-                        const contentSource = seedRes.data;
-                        const markdownContent = docsJsonToMarkdown(contentSource);
-                        let modifiedTime = null;
-                        try {
-                            const modInfo = await drive.files.get({
-                                fileId: document.id,
-                                fields: 'modifiedTime',
-                                supportsAllDrives: true,
-                            });
-                            modifiedTime = modInfo.data.modifiedTime || null;
-                        }
-                        catch { /* best effort; legacy guard tolerates a null modifiedTime */ }
-                        trackRead(document.id, modifiedTime, markdownContent, seedRes.data.revisionId);
-                        const minted = await mintDocsReadHandle({
-                            documentId: document.id,
-                            tabId: null,
-                            revisionId: seedRes.data.revisionId ?? null,
-                            contentSource,
-                            content: markdownContent,
-                        });
-                        if (minted?.readHandle) {
+                        if (await seedCreatedDocument(docs, document.id, () => bestEffortModifiedTime(drive, document.id))) {
                             result += `\n\nThis document has been seeded as read. You can mutate it immediately without calling readDocument first.`;
                         }
                     }
@@ -132,11 +110,10 @@ export function register(server) {
             catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error creating document from template:", error.message || error);
-                if (error.code === 404)
-                    throw publicError('Template document or parent folder not found. Check the IDs.', error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have read access to the template and write access to the destination folder.', error);
-throw wrapOperationError('create document from template', error, { status: error?.code });
+                throw toolError(error, 'create document from template', {
+                    404: 'Template document or parent folder not found. Check the IDs.',
+                    403: 'Permission denied. Make sure you have read access to the template and write access to the destination folder.',
+                });
             }
         },
     });

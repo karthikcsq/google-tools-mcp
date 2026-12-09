@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient } from '../../clients.js';
 export function register(server) {
@@ -87,9 +88,9 @@ export function register(server) {
             catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error listing shared items:", error.message || error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have the correct Drive API scopes.', error);
-throw wrapOperationError('list shared items', error, { status: error?.code });
+                throw toolError(error, 'list shared items', {
+                    403: 'Permission denied. Make sure you have the correct Drive API scopes.',
+                });
             }
         },
     });

@@ -1,4 +1,4 @@
-import { UserError, wrapOperationError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient, getSheetsClient } from '../../clients.js';
 import { rowColToA1 } from '../../googleSheetsApiHelpers.js';
@@ -164,9 +164,7 @@ export function register(server) {
             }
             catch (error) {
                 log.error("Error reading cell format for spreadsheet", `${args.spreadsheetId}: ${error.message || error}`);
-                if (error instanceof UserError)
-                    throw error;
-                throw wrapOperationError('read cell format', error, { status: error?.code });
+                throw toolError(error, 'read cell format');
             }
         },
     });

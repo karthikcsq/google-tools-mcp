@@ -1,11 +1,11 @@
-import { publicError, isPublicError, getPublicErrorMessage, wrapOperationError } from '../../errors.js';
+import { isPublicError, getPublicErrorMessage } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient, getDocsClient, getSheetsClient } from '../../clients.js';
-import { docsJsonToMarkdown } from '../../markdown-transformer/index.js';
 import { trackRead } from '../../readTracker.js';
-import { mintDocsReadHandle } from '../../docsHandles.js';
 import { mintSheetsReadHandle, readSheetsValueBaseline } from '../../resourceHandles.js';
 import { setResultResourceState } from '../../handleRuntime.js';
+import { seedCreatedDocument } from './seedDocument.js';
 
 const GOOGLE_DOC_MIME_TYPE = 'application/vnd.google-apps.document';
 const GOOGLE_SHEET_MIME_TYPE = 'application/vnd.google-apps.spreadsheet';
@@ -72,18 +72,7 @@ export function register(server) {
                     // treating the source copy operation as a content read.
                     try {
                         const docs = await getDocsClient();
-                        const seedRes = await docs.documents.get({ documentId: copiedFile.id, fields: '*' });
-                        const contentSource = seedRes.data;
-                        const markdownContent = docsJsonToMarkdown(contentSource);
-                        trackRead(copiedFile.id, copiedFile.modifiedTime, markdownContent, seedRes.data.revisionId);
-                        const minted = await mintDocsReadHandle({
-                            documentId: copiedFile.id,
-                            tabId: null,
-                            revisionId: seedRes.data.revisionId ?? null,
-                            contentSource,
-                            content: markdownContent,
-                        });
-                        readHandle = minted?.readHandle;
+                        readHandle = await seedCreatedDocument(docs, copiedFile.id, async () => copiedFile.modifiedTime);
                     }
                     catch (seedError) {
                         // The Drive copy already succeeded. Do not turn a
@@ -133,11 +122,10 @@ export function register(server) {
             catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error copying file:", error.message || error);
-                if (error.code === 404)
-                    throw publicError('Original file or destination folder not found. Check the IDs.', error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have read access to the original file and write access to the destination.', error);
-throw wrapOperationError('copy file', error, { status: error?.code });
+                throw toolError(error, 'copy file', {
+                    404: 'Original file or destination folder not found. Check the IDs.',
+                    403: 'Permission denied. Make sure you have read access to the original file and write access to the destination.',
+                });
             }
         },
     });

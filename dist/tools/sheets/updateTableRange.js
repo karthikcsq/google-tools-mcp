@@ -1,5 +1,6 @@
 import { sheetWriteAnnotations } from './writeAnnotations.js';
-import { UserError, wrapOperationError } from '../../errors.js';
+import { UserError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { beginSheetsStructureMutation, rangeOnStructureSheet, ResourceReadHandleParameter } from '../../resourceHandles.js';
 import { guardMutation } from '../../readTracker.js';
@@ -58,9 +59,7 @@ export function register(server) {
             catch (error) {
                 await lease?.abort();
                 log.error("Error updating table range:", error.message || error);
-                if (error instanceof UserError)
-                    throw error;
-                throw wrapOperationError('update table range', error, { status: error?.code });
+                throw toolError(error, 'update table range');
             }
         },
     });

@@ -1,4 +1,4 @@
-import { UserError, wrapOperationError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getSheetsClient } from '../../clients.js';
 import * as SheetsHelpers from '../../googleSheetsApiHelpers.js';
@@ -39,9 +39,7 @@ export function register(server) {
             }
             catch (error) {
                 log.error("Error getting table details:", error.message || error);
-                if (error instanceof UserError)
-                    throw error;
-                throw wrapOperationError('get table details', error, { status: error?.code });
+                throw toolError(error, 'get table details');
             }
         },
     });

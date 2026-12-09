@@ -2,39 +2,18 @@
 import { z } from 'zod';
 import { UserError } from '../../errors.js';
 import { getGmailClient } from '../../clients.js';
-import { processMessagePart, constructRawMessage, constructRawMessageWithAttachments } from '../../helpers.js';
+import { composeFields, buildRawMessage } from './compose.js';
+import { processMessagePart } from '../../helpers.js';
 
 export function register(server) {
     server.addTool({
         name: 'createDraft',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         description: 'Create a Gmail draft.',
-        parameters: z.object({
-            raw: z.string().optional().describe('Complete base64url RFC 2822 message; other content fields are ignored.'),
-            threadId: z.string().optional(),
-            quoteThread: z.boolean().optional().describe('Quote the prior message when threadId is set.'),
-            to: z.array(z.string()).optional().describe("'addr@example.com' or 'Name <addr@example.com>'."),
-            cc: z.array(z.string()).optional(),
-            bcc: z.array(z.string()).optional(),
-            subject: z.string().optional(),
-            body: z.string().optional().describe('Plain text or HTML (auto-detected).'),
-            attachments: z.array(z.object({
-                filename: z.string(),
-                mimeType: z.string().describe('type/subtype, e.g. application/pdf.'),
-                base64Data: z.string(),
-            })).optional(),
-            includeBodyHtml: z.boolean().optional(),
-        }),
+        parameters: z.object(composeFields),
         execute: async (params, { log }) => {
             const gmail = await getGmailClient();
-            let raw = params.raw;
-            if (!raw) {
-                if (params.attachments?.length) {
-                    raw = await constructRawMessageWithAttachments(gmail, params);
-                } else {
-                    raw = await constructRawMessage(gmail, params);
-                }
-            }
+            const raw = await buildRawMessage(gmail, params);
             const createParams = { userId: 'me', requestBody: { message: { raw } } };
             if (params.threadId && createParams.requestBody?.message) {
                 createParams.requestBody.message.threadId = params.threadId;
@@ -53,31 +32,11 @@ export function register(server) {
         description: "Replace a draft's content.",
         parameters: z.object({
             id: z.string(),
-            raw: z.string().optional().describe('Complete base64url RFC 2822 message; other content fields are ignored.'),
-            threadId: z.string().optional(),
-            quoteThread: z.boolean().optional().describe('Quote the prior message when threadId is set.'),
-            to: z.array(z.string()).optional().describe("'addr@example.com' or 'Name <addr@example.com>'."),
-            cc: z.array(z.string()).optional(),
-            bcc: z.array(z.string()).optional(),
-            subject: z.string().optional(),
-            body: z.string().optional().describe('Plain text or HTML (auto-detected).'),
-            attachments: z.array(z.object({
-                filename: z.string(),
-                mimeType: z.string().describe('type/subtype, e.g. application/pdf.'),
-                base64Data: z.string(),
-            })).optional(),
-            includeBodyHtml: z.boolean().optional(),
+            ...composeFields,
         }),
         execute: async (params) => {
             const gmail = await getGmailClient();
-            let raw = params.raw;
-            if (!raw) {
-                if (params.attachments?.length) {
-                    raw = await constructRawMessageWithAttachments(gmail, params);
-                } else {
-                    raw = await constructRawMessage(gmail, params);
-                }
-            }
+            const raw = await buildRawMessage(gmail, params);
             const updateParams = { userId: 'me', id: params.id, requestBody: { message: { raw } } };
             if (params.threadId && updateParams.requestBody?.message) {
                 updateParams.requestBody.message.threadId = params.threadId;

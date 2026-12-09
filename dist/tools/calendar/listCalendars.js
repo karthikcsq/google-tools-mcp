@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getCalendarClient } from '../../clients.js';
 
@@ -30,9 +31,9 @@ export function register(server) {
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error listing calendars:", error.message || error);
-                if (error.code === 401)
-                    throw publicError('Authentication failed. Try logging out and re-authenticating.', error);
-throw wrapOperationError('list calendars', error, { status: error?.code });
+                throw toolError(error, 'list calendars', {
+                    401: 'Authentication failed. Try logging out and re-authenticating.',
+                });
             }
         },
     });

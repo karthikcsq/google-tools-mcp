@@ -1,4 +1,5 @@
-import { UserError, wrapOperationError } from '../../errors.js';
+import { UserError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient } from '../../clients.js';
 import { trackRead } from '../../readTracker.js';
@@ -74,11 +75,10 @@ export function register(server) {
             } catch (error) {
                 if (error instanceof UserError) throw error;
                 log.error("Error reading file:", error.message);
-                if (error.code === 404)
-                    throw new UserError(`File not found: ${fileId}`, error);
-                if (error.code === 403)
-                    throw new UserError('Permission denied. Check that the file is shared with this account.', error);
-                throw wrapOperationError('read file', error, { status: error?.code });
+                throw toolError(error, 'read file', {
+                    404: `File not found: ${fileId}`,
+                    403: 'Permission denied. Check that the file is shared with this account.',
+                });
             }
         },
     });

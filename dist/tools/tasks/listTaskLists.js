@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getTasksClient } from '../../clients.js';
 
@@ -19,9 +20,9 @@ export function register(server) {
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error listing task lists:", error.message || error);
-                if (error.code === 401)
-                    throw publicError('Authentication failed. Try logging out and re-authenticating.', error);
-throw wrapOperationError('list task lists', error, { status: error?.code });
+                throw toolError(error, 'list task lists', {
+                    401: 'Authentication failed. Try logging out and re-authenticating.',
+                });
             }
         },
     });

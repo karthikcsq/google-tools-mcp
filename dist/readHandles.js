@@ -741,11 +741,15 @@ export function createReadHandleStore({
         return metadata === null ? null : cloneBoundedMetadata(metadata, limits, 'read handle metadata');
     }
 
-    function resolveImplicit(options = {}) {
+    // Every implicit-slot operation needs an open store, a stdio context and a valid slot key.
+    function implicitSlot(options) {
         requireOpenStore();
         const context = contextFor(options);
         if (context.transport !== 'stdio') fail('READ_HANDLE_IMPLICIT_NOT_ALLOWED');
-        const key = normalizeImplicitKey(options.key);
+        return { context, key: normalizeImplicitKey(options.key) };
+    }
+
+    function requireImplicitCapability(context, key) {
         let capability;
         try {
             capability = getStdioImplicitHandle(context, key);
@@ -755,6 +759,12 @@ export function createReadHandleStore({
             throw error;
         }
         if (!capability) fail('READ_HANDLE_REQUIRED');
+        return capability;
+    }
+
+    function resolveImplicit(options = {}) {
+        const { context, key } = implicitSlot(options);
+        const capability = requireImplicitCapability(context, key);
         return validate(capability, { context, expected: options.expected });
     }
 
@@ -763,19 +773,8 @@ export function createReadHandleStore({
     // resolveImplicit so the plain resolver never hands a capability back to a
     // caller that only asked whether one exists.
     function resolveImplicitCapability(options = {}) {
-        requireOpenStore();
-        const context = contextFor(options);
-        if (context.transport !== 'stdio') fail('READ_HANDLE_IMPLICIT_NOT_ALLOWED');
-        const key = normalizeImplicitKey(options.key);
-        let capability;
-        try {
-            capability = getStdioImplicitHandle(context, key);
-        }
-        catch (error) {
-            if (error instanceof RequestContextError) fail('REQUEST_CONTEXT_CLOSED');
-            throw error;
-        }
-        if (!capability) fail('READ_HANDLE_REQUIRED');
+        const { context, key } = implicitSlot(options);
+        const capability = requireImplicitCapability(context, key);
         return Object.freeze({
             readHandle: capability,
             record: validate(capability, { context, expected: options.expected }),
@@ -783,10 +782,7 @@ export function createReadHandleStore({
     }
 
     function setImplicit(capability, options = {}) {
-        requireOpenStore();
-        const context = contextFor(options);
-        if (context.transport !== 'stdio') fail('READ_HANDLE_IMPLICIT_NOT_ALLOWED');
-        const key = normalizeImplicitKey(options.key);
+        const { context, key } = implicitSlot(options);
         const clientRecord = validate(capability, { context, expected: options.expected });
         setStdioImplicitHandle(context, key, capability);
         let assignments = implicitContexts.get(context);
@@ -799,10 +795,7 @@ export function createReadHandleStore({
     }
 
     function clearImplicit(options = {}) {
-        requireOpenStore();
-        const context = contextFor(options);
-        if (context.transport !== 'stdio') fail('READ_HANDLE_IMPLICIT_NOT_ALLOWED');
-        const key = normalizeImplicitKey(options.key);
+        const { context, key } = implicitSlot(options);
         const result = clearStdioImplicitHandle(context, key);
         const assignments = implicitContexts.get(context);
         assignments?.delete(key);

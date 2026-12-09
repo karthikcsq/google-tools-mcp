@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getCalendarClient } from '../../clients.js';
 
@@ -75,11 +76,10 @@ export function register(server) {
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error getting events:", error.message || error);
-                if (error.code === 404)
-                    throw publicError('Calendar or event not found. Check the calendar_id or event_id.', error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. The calendar may not be shared with you.', error);
-throw wrapOperationError('get calendar events', error, { status: error?.code });
+                throw toolError(error, 'get calendar events', {
+                    404: 'Calendar or event not found. Check the calendar_id or event_id.',
+                    403: 'Permission denied. The calendar may not be shared with you.',
+                });
             }
         },
     });

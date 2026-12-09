@@ -47,6 +47,7 @@ import {
     ensureSafeDirectory,
     writeFileSecurely,
 } from '../../workspace.js';
+import { docsContentGuard } from '../docs/contentGuard.js';
 
 const docUrlFor = (documentId) => `https://docs.google.com/document/d/${documentId}/edit`;
 
@@ -144,16 +145,7 @@ export function register(server) {
                 tabId,
                 readHandle: args.readHandle,
                 expectedRevisionId: args.expectedRevisionId ?? null,
-                legacyGuard: () => guardMutation(args.documentId, {
-                    contentFetcher: async () => {
-                        const current = await docs.documents.get({ documentId: args.documentId });
-                        // Return the revision this content came from alongside the
-                        // content itself so guardMutation can refresh both together
-                        // instead of leaving revisionId stale after a diff (see
-                        // readTracker.js guardMutation for why that matters).
-                        return { content: docsJsonToMarkdown(current.data), revisionId: current.data.revisionId };
-                    },
-                }),
+                legacyGuard: docsContentGuard(docs, args.documentId),
             });
             // Resolve markdown content from filePath or inline parameter
             let markdown = args.markdown;
@@ -211,13 +203,7 @@ export function register(server) {
                 let startIndex = 1;
                 let bodyContent;
                 if (tabId) {
-                    const targetTab = GDocsHelpers.findTabById(doc.data, tabId);
-                    if (!targetTab) {
-                        throw new UserError(`Tab with ID "${tabId}" not found in document.`);
-                    }
-                    if (!targetTab.documentTab) {
-                        throw new UserError(`Tab "${tabId}" does not have content (may not be a document tab).`);
-                    }
+                    const targetTab = GDocsHelpers.requireDocumentTab(doc.data, tabId);
                     bodyContent = targetTab.documentTab.body?.content;
                 }
                 else {

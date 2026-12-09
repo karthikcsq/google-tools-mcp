@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient } from '../../clients.js';
 
@@ -42,11 +43,10 @@ export function register(server) {
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error getting file path:", error.message || error);
-                if (error.code === 404)
-                    throw publicError(`File not found (ID: ${args.fileId}).`, error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have access to this file.', error);
-throw wrapOperationError('get file path', error, { status: error?.code });
+                throw toolError(error, 'get file path', {
+                    404: `File not found (ID: ${args.fileId}).`,
+                    403: 'Permission denied. Make sure you have access to this file.',
+                });
             }
         },
     });

@@ -79,9 +79,7 @@ async function fetchParagraphStructure(docs, documentId, tabId) {
         fields,
     });
     if (tabId) {
-        const tab = GDocsHelpers.findTabById(response.data, tabId);
-        if (!tab) throw publicError(`Tab with ID "${tabId}" not found in document.`);
-        if (!tab.documentTab) throw publicError(`Tab "${tabId}" does not have content (may not be a document tab).`);
+        const tab = GDocsHelpers.requireDocumentTab(response.data, tabId);
         return { content: tab.documentTab.body?.content ?? [], lists: tab.documentTab.lists ?? {} };
     }
     return { content: response.data.body?.content ?? [], lists: response.data.lists ?? {} };

@@ -3,10 +3,9 @@ import { z } from 'zod';
 import { getDocsClient } from '../../clients.js';
 import { DocumentIdParameter, TextFindParameter, TextStyleParameters, ParagraphStyleParameters } from '../../types.js';
 import * as GDocsHelpers from '../../googleDocsApiHelpers.js';
-import { docsJsonToMarkdown } from '../../markdown-transformer/index.js';
-import { guardMutation } from '../../readTracker.js';
 import { ReadHandleParameter, beginDocsMutation, docsSnapshotFetchers } from '../../docsHandles.js';
 import { BULLET_GLYPH_PRESETS } from './formatting/applyParagraphStyle.js';
+import { docsContentGuard } from './contentGuard.js';
 // modifyText-only extension of the shared ParagraphStyleParameters (issue
 // #120): a bullet/numbered-list control that createParagraphBullets /
 // deleteParagraphBullets maps onto directly. Deliberately NOT added to the
@@ -193,16 +192,7 @@ export function register(server) {
             const lease = await beginDocsMutation(args.documentId, {
                 tabId: args.tabId ?? null,
                 readHandle: args.readHandle,
-                legacyGuard: () => guardMutation(args.documentId, {
-                    contentFetcher: async () => {
-                        const current = await docs.documents.get({ documentId: args.documentId });
-                        // Return the revision this content came from alongside the
-                        // content itself so guardMutation can refresh both together
-                        // instead of leaving revisionId stale after a diff (see
-                        // readTracker.js guardMutation for why that matters).
-                        return { content: docsJsonToMarkdown(current.data), revisionId: current.data.revisionId };
-                    },
-                }),
+                legacyGuard: docsContentGuard(docs, args.documentId),
             });
             log.info("modifyText diagnostic:", `modifyText on doc ${args.documentId}: target=${JSON.stringify(args.target)}` +
                 `${args.text !== undefined ? `, text="${args.text.substring(0, 50)}"` : ''}` +
@@ -210,22 +200,7 @@ export function register(server) {
                 `${args.paragraphStyle ? `, paragraphStyle=${JSON.stringify(args.paragraphStyle)}` : ''}` +
                 `${args.tabId ? `, tab=${args.tabId}` : ''}`);
             try {
-                // Verify tab exists if specified
-                if (args.tabId) {
-                    const docInfo = await docs.documents.get({
-                        documentId: args.documentId,
-                        includeTabsContent: true,
-                        fields: 'tabs(tabProperties,documentTab)',
-                    });
-                    const targetTab = GDocsHelpers.findTabById(docInfo.data, args.tabId);
-                    if (!targetTab) {
-                        throw publicError(`Tab with ID "${args.tabId}" not found in document.`);
-                    }
-                    if (!targetTab.documentTab) {
-                        throw publicError(`Tab "${args.tabId}" does not have content (may not be a document tab).`);
-                    }
-                }
-                // Resolve target to numeric indices
+                if (args.tabId) await GDocsHelpers.assertDocumentTab(docs, args.documentId, args.tabId);
                 let startIndex;
                 let endIndex;
                 if ('insertionIndex' in args.target) {

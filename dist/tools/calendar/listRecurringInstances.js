@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getCalendarClient } from '../../clients.js';
 
@@ -61,15 +62,10 @@ export function register(server) {
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error listing recurring instances:", error.message || error);
-                if (error.code === 404)
-                    throw publicError(
-                        'Recurring event not found. Check the event_id — it should be the parent recurring event ID.', error
-                    );
-                if (error.code === 400)
-                    throw publicError(
-                        'The specified event_id does not appear to be a recurring event.', error
-                    );
-                throw wrapOperationError('list recurring instances', error, { status: error?.code });
+                throw toolError(error, 'list recurring instances', {
+                    404: 'Recurring event not found. Check the event_id — it should be the parent recurring event ID.',
+                    400: 'The specified event_id does not appear to be a recurring event.',
+                });
             }
         },
     });

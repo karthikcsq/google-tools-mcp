@@ -458,30 +458,30 @@ export function stripMarkdownListMarkersForSearch(text) {
         .join('\n');
 }
 /**
- * Finds all occurrences of textToFind in the document and returns them with
- * surrounding context and mapped document indices.
+ * Every occurrence of `searchFor` in `searchIn`, which is the document's fullText
+ * or its normalized form with `posMap` mapping offsets back, with surrounding
+ * context and mapped document indices.
  */
-function findAllOccurrences(fullText, segments, textToFind) {
+function findOccurrences(fullText, segments, searchFor, searchIn = fullText, posMap = null) {
     const CONTEXT_CHARS = 30;
     const occurrences = [];
     let searchFrom = 0;
     while (true) {
-        const idx = fullText.indexOf(textToFind, searchFrom);
+        const idx = searchIn.indexOf(searchFor, searchFrom);
         if (idx === -1)
             break;
-        const docStart = mapFullTextPositionToDocIndex(idx, segments);
-        const docEnd = mapFullTextPositionToDocIndex(idx + textToFind.length, segments);
-        // Extract surrounding context
-        const contextStart = Math.max(0, idx - CONTEXT_CHARS);
-        const contextEnd = Math.min(fullText.length, idx + textToFind.length + CONTEXT_CHARS);
-        const before = fullText.slice(contextStart, idx).replace(/\n/g, '\\n');
-        const match = fullText.slice(idx, idx + textToFind.length).replace(/\n/g, '\\n');
-        const after = fullText.slice(idx + textToFind.length, contextEnd).replace(/\n/g, '\\n');
+        const origStart = posMap ? posMap[idx] : idx;
+        const origEnd = posMap ? posMap[idx + searchFor.length] : idx + searchFor.length;
+        const contextStart = Math.max(0, origStart - CONTEXT_CHARS);
+        const contextEnd = Math.min(fullText.length, origEnd + CONTEXT_CHARS);
+        const before = fullText.slice(contextStart, origStart).replace(/\n/g, '\\n');
+        const match = fullText.slice(origStart, origEnd).replace(/\n/g, '\\n');
+        const after = fullText.slice(origEnd, contextEnd).replace(/\n/g, '\\n');
         const context = `${contextStart > 0 ? '...' : ''}${before}[${match}]${after}${contextEnd < fullText.length ? '...' : ''}`;
         occurrences.push({
             instance: occurrences.length + 1,
-            startIndex: docStart,
-            endIndex: docEnd,
+            startIndex: mapFullTextPositionToDocIndex(origStart, segments),
+            endIndex: mapFullTextPositionToDocIndex(origEnd, segments),
             context,
         });
         searchFrom = idx + 1;
@@ -623,14 +623,14 @@ function diagnoseTextSearchFailure(fullText, textToFind, { reason = 'notFound', 
 function searchTextSegments(result, textToFind, instance, tabId, documentId = 'snapshot') {
     {
         const { fullText, segments } = result;
-        let allOccurrences = findAllOccurrences(fullText, segments, textToFind);
+        let allOccurrences = findOccurrences(fullText, segments, textToFind);
         // Fallback: markdown exports include list markers that are absent from
         // Docs API text runs. Retry after stripping line-start markdown markers.
         if (allOccurrences.length === 0) {
             const listMarkerStrippedSearch = stripMarkdownListMarkersForSearch(textToFind);
             if (listMarkerStrippedSearch !== textToFind) {
                 logger.debug('Exact match failed, trying match without markdown list markers');
-                allOccurrences = findAllOccurrences(fullText, segments, listMarkerStrippedSearch);
+                allOccurrences = findOccurrences(fullText, segments, listMarkerStrippedSearch);
             }
         }
         // Fallback: try normalized matching if exact match fails (issue #11)
@@ -639,31 +639,7 @@ function searchTextSegments(result, textToFind, instance, tabId, documentId = 's
             const { normalized: normalizedFull, posMap } = normalizeWithPositionMap(fullText);
             if (normalizedSearch !== textToFind || normalizedFull !== fullText) {
                 logger.debug('Exact match failed, trying normalized match');
-                // Find in normalized text, then map positions back to original
-                const CONTEXT_CHARS = 30;
-                let searchFrom = 0;
-                while (true) {
-                    const idx = normalizedFull.indexOf(normalizedSearch, searchFrom);
-                    if (idx === -1) break;
-                    // Map normalized positions back to original fullText positions
-                    const origStart = posMap[idx];
-                    const origEnd = posMap[idx + normalizedSearch.length];
-                    const docStart = mapFullTextPositionToDocIndex(origStart, segments);
-                    const docEnd = mapFullTextPositionToDocIndex(origEnd, segments);
-                    const contextStart = Math.max(0, origStart - CONTEXT_CHARS);
-                    const contextEnd = Math.min(fullText.length, origEnd + CONTEXT_CHARS);
-                    const before = fullText.slice(contextStart, origStart).replace(/\n/g, '\\n');
-                    const match = fullText.slice(origStart, origEnd).replace(/\n/g, '\\n');
-                    const after = fullText.slice(origEnd, contextEnd).replace(/\n/g, '\\n');
-                    const context = `${contextStart > 0 ? '...' : ''}${before}[${match}]${after}${contextEnd < fullText.length ? '...' : ''}`;
-                    allOccurrences.push({
-                        instance: allOccurrences.length + 1,
-                        startIndex: docStart,
-                        endIndex: docEnd,
-                        context,
-                    });
-                    searchFrom = idx + 1;
-                }
+                allOccurrences = findOccurrences(fullText, segments, normalizedSearch, normalizedFull, posMap);
             }
         }
         // Fallback: combine both approaches for copied markdown bullets that
@@ -674,29 +650,7 @@ function searchTextSegments(result, textToFind, instance, tabId, documentId = 's
             const { normalized: normalizedFull, posMap } = normalizeWithPositionMap(fullText);
             if (normalizedSearch !== textToFind || normalizedFull !== fullText) {
                 logger.debug('Exact match failed, trying normalized match without markdown list markers');
-                const CONTEXT_CHARS = 30;
-                let searchFrom = 0;
-                while (true) {
-                    const idx = normalizedFull.indexOf(normalizedSearch, searchFrom);
-                    if (idx === -1) break;
-                    const origStart = posMap[idx];
-                    const origEnd = posMap[idx + normalizedSearch.length];
-                    const docStart = mapFullTextPositionToDocIndex(origStart, segments);
-                    const docEnd = mapFullTextPositionToDocIndex(origEnd, segments);
-                    const contextStart = Math.max(0, origStart - CONTEXT_CHARS);
-                    const contextEnd = Math.min(fullText.length, origEnd + CONTEXT_CHARS);
-                    const before = fullText.slice(contextStart, origStart).replace(/\n/g, '\\n');
-                    const match = fullText.slice(origStart, origEnd).replace(/\n/g, '\\n');
-                    const after = fullText.slice(origEnd, contextEnd).replace(/\n/g, '\\n');
-                    const context = `${contextStart > 0 ? '...' : ''}${before}[${match}]${after}${contextEnd < fullText.length ? '...' : ''}`;
-                    allOccurrences.push({
-                        instance: allOccurrences.length + 1,
-                        startIndex: docStart,
-                        endIndex: docEnd,
-                        context,
-                    });
-                    searchFrom = idx + 1;
-                }
+                allOccurrences = findOccurrences(fullText, segments, normalizedSearch, normalizedFull, posMap);
             }
         }
         if (allOccurrences.length === 0) {
@@ -1538,4 +1492,22 @@ export function findTabById(doc, tabId) {
         return null;
     };
     return searchTabs(doc.tabs);
+}
+
+/** The tab `tabId` names, or the caller-facing error when it is missing or has no document body. */
+export function requireDocumentTab(doc, tabId) {
+    const tab = findTabById(doc, tabId);
+    if (!tab) throw publicError(`Tab with ID "${tabId}" not found in document.`);
+    if (!tab.documentTab) throw publicError(`Tab "${tabId}" does not have content (may not be a document tab).`);
+    return tab;
+}
+
+/** Fetch only the tab tree and require `tabId` to name a document tab. */
+export async function assertDocumentTab(docs, documentId, tabId) {
+    const docInfo = await docs.documents.get({
+        documentId,
+        includeTabsContent: true,
+        fields: 'tabs(tabProperties,documentTab)',
+    });
+    requireDocumentTab(docInfo.data, tabId);
 }

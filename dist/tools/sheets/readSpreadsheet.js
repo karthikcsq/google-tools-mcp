@@ -1,4 +1,5 @@
-import { UserError, wrapOperationError } from '../../errors.js';
+import { UserError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient, getSheetsClient } from '../../clients.js';
 import * as SheetsHelpers from '../../googleSheetsApiHelpers.js';
@@ -66,9 +67,7 @@ export function register(server) {
             }
             catch (error) {
                 log.error("Error reading spreadsheet", `${args.spreadsheetId}: ${error.message || error}`);
-                if (error instanceof UserError)
-                    throw error;
-                throw wrapOperationError('read spreadsheet', error, { status: error?.code });
+                throw toolError(error, 'read spreadsheet');
             }
         },
     });

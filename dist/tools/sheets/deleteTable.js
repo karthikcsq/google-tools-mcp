@@ -1,5 +1,6 @@
 import { sheetWriteAnnotations } from './writeAnnotations.js';
-import { UserError, wrapOperationError } from '../../errors.js';
+import { UserError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient, getSheetsClient } from '../../clients.js';
 import * as SheetsHelpers from '../../googleSheetsApiHelpers.js';
@@ -92,9 +93,7 @@ export function register(server) {
             catch (error) {
                 await lease?.abort();
                 log.error("Error deleting table:", error.message || error);
-                if (error instanceof UserError)
-                    throw error;
-                throw wrapOperationError('delete table', error, { status: error?.code });
+                throw toolError(error, 'delete table');
             }
         },
     });

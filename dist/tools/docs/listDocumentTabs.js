@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDocsClient } from '../../clients.js';
 import { DocumentIdParameter } from '../../types.js';
@@ -51,11 +52,10 @@ export function register(server) {
             catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error listing tabs for doc", `${args.documentId}: ${error.message || error}`);
-                if (error.code === 404)
-                    throw publicError(`Document not found (ID: ${args.documentId}).`, error);
-                if (error.code === 403)
-                    throw publicError(`Permission denied for document (ID: ${args.documentId}).`, error);
-throw wrapOperationError('list document tabs', error, { status: error?.code });
+                throw toolError(error, 'list document tabs', {
+                    404: `Document not found (ID: ${args.documentId}).`,
+                    403: `Permission denied for document (ID: ${args.documentId}).`,
+                });
             }
         },
     });

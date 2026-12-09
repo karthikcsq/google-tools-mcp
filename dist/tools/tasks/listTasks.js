@@ -1,6 +1,8 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getTasksClient } from '../../clients.js';
+import { formatTask, normalizeDate } from './taskFormat.js';
 
 export function register(server) {
     server.addTool({
@@ -41,29 +43,11 @@ export function register(server) {
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error listing tasks:", error.message || error);
-                if (error.code === 404)
-                    throw publicError(`Task list not found (ID: ${args.taskListId}).`, error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have access to this task list.', error);
-throw wrapOperationError('list tasks', error, { status: error?.code });
+                throw toolError(error, 'list tasks', {
+                    404: `Task list not found (ID: ${args.taskListId}).`,
+                    403: 'Permission denied. Make sure you have access to this task list.',
+                });
             }
         },
     });
-}
-
-function formatTask(t, taskListId) {
-    return {
-        id: t.id,
-        taskListId,
-        title: t.title || '',
-        notes: t.notes || null,
-        status: t.status,
-        due: t.due || null,
-        completed: t.completed || null,
-    };
-}
-
-function normalizeDate(value) {
-    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return `${value}T00:00:00.000Z`;
-    return value;
 }

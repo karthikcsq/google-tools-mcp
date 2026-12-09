@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { publicError, isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient } from '../../clients.js';
 export function register(server) {
@@ -39,11 +40,10 @@ export function register(server) {
             catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error getting folder info:", error.message || error);
-                if (error.code === 404)
-                    throw publicError(`Folder not found (ID: ${args.folderId}).`, error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have access to this folder.', error);
-throw wrapOperationError('get folder info', error, { status: error?.code });
+                throw toolError(error, 'get folder info', {
+                    404: `Folder not found (ID: ${args.folderId}).`,
+                    403: 'Permission denied. Make sure you have access to this folder.',
+                });
             }
         },
     });

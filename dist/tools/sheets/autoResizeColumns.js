@@ -1,5 +1,5 @@
 import { sheetWriteAnnotations } from './writeAnnotations.js';
-import { UserError, wrapOperationError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient, getSheetsClient } from '../../clients.js';
 import { beginSheetsCellStateMutation, resizeDimensions, ResourceReadHandleParameter } from '../../resourceHandles.js';
@@ -49,9 +49,7 @@ export function register(server) {
             catch (error) {
                 await lease?.abort();
                 log.error("Error auto-resizing columns:", error.message || error);
-                if (error instanceof UserError)
-                    throw error;
-                throw wrapOperationError('auto-resize columns', error, { status: error?.code });
+                throw toolError(error, 'auto-resize columns');
             }
         },
     });

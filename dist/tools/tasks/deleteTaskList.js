@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getTasksClient } from '../../clients.js';
 
@@ -20,11 +21,10 @@ export function register(server) {
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error deleting task list:", error.message || error);
-                if (error.code === 404)
-                    throw publicError(`Task list not found (ID: ${args.taskListId}).`, error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. You can only delete task lists you own.', error);
-throw wrapOperationError('delete task list', error, { status: error?.code });
+                throw toolError(error, 'delete task list', {
+                    404: `Task list not found (ID: ${args.taskListId}).`,
+                    403: 'Permission denied. You can only delete task lists you own.',
+                });
             }
         },
     });

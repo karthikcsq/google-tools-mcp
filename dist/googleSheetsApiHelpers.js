@@ -831,3 +831,21 @@ export async function appendToTableHelper(sheets, spreadsheetId, tableId, values
         throw wrapOperationError('append spreadsheet table rows', error, { status: error?.code });
     }
 }
+
+/** A Sheets CellFormat from hex colors and text flags; an invalid color is a public error naming it. */
+export function buildCellFormat(args) {
+    const color = (value, which) => {
+        const rgb = hexToRgb(value);
+        if (!rgb) throw new UserError(`Invalid ${which} color: "${value}".`);
+        return rgb;
+    };
+    const format = {};
+    if (args.backgroundColor) format.backgroundColor = color(args.backgroundColor, 'background');
+    const textFormat = {};
+    for (const key of ['bold', 'italic', 'strikethrough', 'underline', 'fontSize']) {
+        if (args[key] !== undefined) textFormat[key] = args[key];
+    }
+    if (args.foregroundColor) textFormat.foregroundColor = color(args.foregroundColor, 'foreground');
+    if (Object.keys(textFormat).length > 0 || args.foregroundColor !== undefined) format.textFormat = textFormat;
+    return format;
+}

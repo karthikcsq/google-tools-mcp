@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { publicError, isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient } from '../../clients.js';
 import * as fs from 'fs/promises';
@@ -237,16 +238,10 @@ export function register(server) {
                 log.error(
                     "Error downloading file:", error.message || error
                 );
-                if (error.code === 404)
-                    throw publicError(
-                        `File not found (ID: ${args.fileId}).`, error
-                    );
-                if (error.code === 403)
-                    throw publicError(
-                        'Permission denied. Make sure you have access to this file.',
-                        error
-                    );
-                throw wrapOperationError('download Drive file', error, { status: error?.code });
+                throw toolError(error, 'download Drive file', {
+                    404: `File not found (ID: ${args.fileId}).`,
+                    403: 'Permission denied. Make sure you have access to this file.',
+                });
             }
         },
     });

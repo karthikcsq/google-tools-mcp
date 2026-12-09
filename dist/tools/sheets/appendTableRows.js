@@ -1,5 +1,5 @@
 import { sheetWriteAnnotations } from './writeAnnotations.js';
-import { UserError, wrapOperationError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getSheetsClient } from '../../clients.js';
 import * as SheetsHelpers from '../../googleSheetsApiHelpers.js';
@@ -43,9 +43,7 @@ export function register(server) {
             }
             catch (error) {
                 log.error("Error appending table rows:", error.message || error);
-                if (error instanceof UserError)
-                    throw error;
-                throw wrapOperationError('append table rows', error, { status: error?.code });
+                throw toolError(error, 'append table rows');
             }
         },
     });

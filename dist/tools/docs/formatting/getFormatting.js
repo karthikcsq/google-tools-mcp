@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../../errors.js';
+import { publicError } from '../../../errors.js';
+import { toolError } from '../../toolErrors.js';
 import { z } from 'zod';
 import { getDocsClient } from '../../../clients.js';
 import { DocumentIdParameter, TextFindParameter } from '../../../types.js';
@@ -160,8 +161,7 @@ export function register(server) {
                 });
             } catch (error) {
                 log.error("Error in getFormatting for doc", `${args.documentId}: ${error.message || error}`);
-                if (isPublicError(error)) throw error;
-throw wrapOperationError('get document formatting', error, { status: error?.code });
+                throw toolError(error, 'get document formatting');
             }
         },
     });

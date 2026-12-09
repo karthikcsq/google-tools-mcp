@@ -1,5 +1,5 @@
 import { sheetWriteAnnotations } from './writeAnnotations.js';
-import { UserError, wrapOperationError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { guardMutation } from '../../readTracker.js';
 import { beginSheetsStructureMutation, ResourceReadHandleParameter, tableCreationRange } from '../../resourceHandles.js';
@@ -116,9 +116,7 @@ export function register(server) {
             catch (error) {
                 await lease?.abort();
                 log.error("Error creating table:", error.message || error);
-                if (error instanceof UserError)
-                    throw error;
-                throw wrapOperationError('create table', error, { status: error?.code });
+                throw toolError(error, 'create table');
             }
         },
     });

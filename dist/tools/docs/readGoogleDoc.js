@@ -160,13 +160,7 @@ export function register(server) {
                 // If tabId is specified, find the specific tab
                 let contentSource;
                 if (args.tabId) {
-                    const targetTab = GDocsHelpers.findTabById(res.data, args.tabId);
-                    if (!targetTab) {
-                        throw publicError(`Tab with ID "${args.tabId}" not found in document.`);
-                    }
-                    if (!targetTab.documentTab) {
-                        throw publicError(`Tab "${args.tabId}" does not have content (may not be a document tab).`);
-                    }
+                    const targetTab = GDocsHelpers.requireDocumentTab(res.data, args.tabId);
                     // List definitions are scoped to the document tab. Without them,
                     // docsJsonToMarkdown cannot distinguish ordered lists from bullets.
                     contentSource = {

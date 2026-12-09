@@ -3,7 +3,9 @@ import { getMissingScope } from '../../authScopes.js';
 import { describeGoogleFailure } from '../../errors.js';
 import { z } from 'zod';
 import { getGmailClient } from '../../clients.js';
-import { processMessagePart, constructRawMessage, constructRawMessageWithAttachments, findHeader, formatEmailList, getNestedHistory, getPlainTextBody, isHtmlBody, formatMessageForOutput } from '../../helpers.js';
+import { TrashParameters, trashEach } from './trash.js';
+import { composeFields, buildRawMessage, AttachmentsParameter } from './compose.js';
+import { processMessagePart, findHeader, formatEmailList, getNestedHistory, getPlainTextBody, isHtmlBody, formatMessageForOutput } from '../../helpers.js';
 import { assembleMultipart, assembleSinglePart, encodeAddressList, encodeHeaderValue, foldHeader, toBase64Url } from '../../mime.js';
 
 export function register(server) {
@@ -11,32 +13,10 @@ export function register(server) {
         name: 'sendMessage',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         description: 'Send a new email. Use sendDraft for a saved draft, replyMessage to answer a message.',
-        parameters: z.object({
-            raw: z.string().optional().describe('Complete base64url RFC 2822 message; other content fields are ignored.'),
-            threadId: z.string().optional(),
-            quoteThread: z.boolean().optional().describe('Quote the prior message when threadId is set.'),
-            to: z.array(z.string()).optional().describe("'addr@example.com' or 'Name <addr@example.com>'."),
-            cc: z.array(z.string()).optional(),
-            bcc: z.array(z.string()).optional(),
-            subject: z.string().optional(),
-            body: z.string().optional().describe('Plain text or HTML (auto-detected).'),
-            attachments: z.array(z.object({
-                filename: z.string(),
-                mimeType: z.string().describe('type/subtype, e.g. application/pdf.'),
-                base64Data: z.string(),
-            })).optional(),
-            includeBodyHtml: z.boolean().optional(),
-        }),
+        parameters: z.object(composeFields),
         execute: async (params) => {
             const gmail = await getGmailClient();
-            let raw = params.raw;
-            if (!raw) {
-                if (params.attachments?.length) {
-                    raw = await constructRawMessageWithAttachments(gmail, params);
-                } else {
-                    raw = await constructRawMessage(gmail, params);
-                }
-            }
+            const raw = await buildRawMessage(gmail, params);
             const sendParams = { userId: 'me', requestBody: { raw } };
             if (params.threadId && sendParams.requestBody) {
                 sendParams.requestBody.threadId = params.threadId;
@@ -60,11 +40,7 @@ export function register(server) {
             to: z.array(z.string()).optional().describe("Default the sender or Reply-To. 'addr@example.com' or 'Name <addr@example.com>'."),
             cc: z.array(z.string()).optional(),
             bcc: z.array(z.string()).optional(),
-            attachments: z.array(z.object({
-                filename: z.string(),
-                mimeType: z.string().describe('type/subtype, e.g. application/pdf.'),
-                base64Data: z.string(),
-            })).optional(),
+            attachments: AttachmentsParameter,
             includeBodyHtml: z.boolean().optional(),
         }),
         execute: async (params) => {
@@ -349,26 +325,8 @@ export function register(server) {
         name: 'trashMessage',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
         description: 'Trash or untrash messages. Use trashThread for conversations.',
-        parameters: z.object({
-            ids: z.union([z.string(), z.array(z.string())]),
-            action: z.enum(['trash', 'untrash']),
-        }),
-        execute: async (params) => {
-            const gmail = await getGmailClient();
-            const ids = Array.isArray(params.ids) ? params.ids : [params.ids];
-            const fn = params.action === 'untrash' ? 'untrash' : 'trash';
-            const results = await Promise.all(
-                ids.map(async (id) => {
-                    try {
-                        const { data } = await gmail.users.messages[fn]({ userId: 'me', id });
-                        return data;
-                    } catch (e) {
-                        return { id, error: getMissingScope(e) || describeGoogleFailure(e, `Failed to ${fn} message`) };
-                    }
-                })
-            );
-            return JSON.stringify(ids.length === 1 ? results[0] : results);
-        },
+        parameters: TrashParameters,
+        execute: async (params) => trashEach(await getGmailClient(), 'messages', 'message', params),
     });
 
 

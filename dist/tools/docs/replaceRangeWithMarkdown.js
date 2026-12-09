@@ -56,27 +56,17 @@ import * as GDocsHelpers from '../../googleDocsApiHelpers.js';
 import {
     insertMarkdown,
     formatInsertResult,
-    docsJsonToMarkdown,
     checkMarkdownFidelity,
 } from '../../markdown-transformer/index.js';
-import { guardMutation } from '../../readTracker.js';
 import { ReadHandleParameter, beginDocsMutation } from '../../docsHandles.js';
 import { walkTabFilter } from '../../docsChangePrecision.js';
 import { NODE_KINDS, walkDocument } from '../../docsStructure.js';
+import { headingLevelOf } from '../../docsIndex.js';
+import { docsContentGuard } from './contentGuard.js';
 
 const INDEX_HINT = "Call readDocument with format='index' to get current element indices.";
 
 // --- structural model -------------------------------------------------------
-
-/** Same rule docsIndex.js / docsToMarkdown.js use, so the three never disagree. */
-function headingLevelOf(paragraph) {
-    const styleType = paragraph?.paragraphStyle?.namedStyleType;
-    if (!styleType) return null;
-    if (styleType === 'TITLE') return 1;
-    if (styleType === 'SUBTITLE') return 2;
-    const match = /^HEADING_(\d)$/.exec(styleType);
-    return match ? parseInt(match[1], 10) : null;
-}
 
 /**
  * Top-level structural elements of one body, with FULL heading text.
@@ -339,9 +329,7 @@ async function fetchBody(docs, documentId, tabId, fields) {
     if (!tabId) {
         return { contentSource: response.data, content: response.data.body?.content, revisionId: response.data.revisionId };
     }
-    const tab = GDocsHelpers.findTabById(response.data, tabId);
-    if (!tab) throw publicError(`Tab with ID "${tabId}" not found in document.`);
-    if (!tab.documentTab) throw publicError(`Tab "${tabId}" does not have content (may not be a document tab).`);
+    const tab = GDocsHelpers.requireDocumentTab(response.data, tabId);
     return {
         contentSource: { body: tab.documentTab.body, lists: tab.documentTab.lists },
         content: tab.documentTab.body?.content,
@@ -415,12 +403,7 @@ export function register(server) {
                 tabId,
                 readHandle: args.readHandle,
                 expectedRevisionId: args.expectedRevisionId ?? null,
-                legacyGuard: () => guardMutation(args.documentId, {
-                    contentFetcher: async () => {
-                        const current = await docs.documents.get({ documentId: args.documentId });
-                        return { content: docsJsonToMarkdown(current.data), revisionId: current.data.revisionId };
-                    },
-                }),
+                legacyGuard: docsContentGuard(docs, args.documentId),
             });
 
             let markdown = args.markdown;
