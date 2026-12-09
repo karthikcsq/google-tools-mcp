@@ -8,34 +8,17 @@
 // (revision B), and the caller's write arrives afterwards. Before #108 the
 // answer was always "conflict". These cases pin what the answer is now, per
 // target kind and per kind of change.
-import { describe, expect, it, jest, beforeEach, afterEach, afterAll } from '@jest/globals';
-import * as fs from 'node:fs/promises';
-import * as os from 'node:os';
-import * as path from 'node:path';
-
-const WORKSPACE_ROOT = path.join(os.tmpdir(), `gt-mcp-108-${process.pid}-${Date.now()}`);
-process.env.GOOGLE_MCP_WORKSPACE_DIR = WORKSPACE_ROOT;
+import { describe, expect, it, jest, beforeEach, afterEach } from '@jest/globals';
+import { docsClientMocks, docsToolFixture, textOf } from './fixtures/docsToolFixture.js';
 
 const TOKEN = 'conflict-precision-token-cccccccccccc';
 const DOC_ID = 'precision-doc';
 
 let fakeDocs;
 let fakeDrive;
-const unusedClient = async () => { throw new Error('client not used in this suite'); };
-jest.unstable_mockModule('../dist/clients.js', () => ({
+jest.unstable_mockModule('../dist/clients.js', () => docsClientMocks({
     getDocsClient: async () => fakeDocs,
     getDriveClient: async () => fakeDrive,
-    getSheetsClient: unusedClient,
-    getAuthClient: unusedClient,
-    getAuthClientIfReady: () => null,
-    getCalendarClient: unusedClient,
-    getFormsClient: unusedClient,
-    getGmailClient: unusedClient,
-    getScriptClient: unusedClient,
-    getSlidesClient: unusedClient,
-    getTasksClient: unusedClient,
-    resetClients: () => {},
-    withAuthRetry: (fn) => fn(),
 }));
 
 const { createV2HttpHandler, prepareMcpServerFactory, MCP_PROTOCOL_VERSION } = await import('../dist/mcpServer.js');
@@ -142,51 +125,14 @@ const collaborator = {
 
 // --- transport --------------------------------------------------------------
 
-async function buildFactory() {
-    return prepareMcpServerFactory({
-        logger: { info() {}, warn() {}, error() {}, debug() {} },
-        registerTools: async (server) => {
-            registerReadDocument(server);
-            registerModifyText(server);
-            registerBatchModifyText(server);
-            registerDeleteRange(server);
-            registerFindAndReplace(server);
-        },
-    });
-}
+const { buildFactory, call } = docsToolFixture(prepareMcpServerFactory, MCP_PROTOCOL_VERSION, TOKEN, [
+    registerReadDocument,
+    registerModifyText,
+    registerBatchModifyText,
+    registerDeleteRange,
+    registerFindAndReplace,
+]);
 
-function modernCall(name, args) {
-    return new Request('http://localhost/mcp', {
-        method: 'POST',
-        headers: {
-            authorization: `Bearer ${TOKEN}`,
-            'content-type': 'application/json',
-            'mcp-protocol-version': MCP_PROTOCOL_VERSION,
-            'mcp-method': 'tools/call',
-            'mcp-name': name,
-        },
-        body: JSON.stringify({
-            jsonrpc: '2.0',
-            id: 1,
-            method: 'tools/call',
-            params: {
-                name,
-                arguments: args,
-                _meta: {
-                    'io.modelcontextprotocol/protocolVersion': MCP_PROTOCOL_VERSION,
-                    'io.modelcontextprotocol/clientCapabilities': {},
-                },
-            },
-        }),
-    });
-}
-
-async function call(handler, name, args) {
-    const response = await handler.fetch(modernCall(name, args));
-    return (await response.json()).result;
-}
-
-const textOf = (result) => result.content.map((entry) => entry.text ?? '').join('');
 const writeControlOf = (index = 0) => batchUpdate.mock.calls[index][0].requestBody.writeControl;
 const requestsOf = (index = 0) => batchUpdate.mock.calls[index][0].requestBody.requests;
 
@@ -206,8 +152,6 @@ async function withHandler(run) {
 
 beforeEach(() => { setUpGoogleMocks(); });
 afterEach(() => { resetHandleRuntimeState(); });
-afterAll(async () => { await fs.rm(WORKSPACE_ROOT, { recursive: true, force: true }).catch(() => {}); });
-
 // --- the permitted paths ----------------------------------------------------
 
 describe('a change that cannot have affected the target', () => {

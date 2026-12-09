@@ -302,45 +302,24 @@ describe('isHtmlBody', () => {
     });
 });
 
-// ---------------------------------------------------------------------------
-// getPlainTextBody
-// ---------------------------------------------------------------------------
+const encodedPart = (mimeType, text, bodyProperties = {}) => ({
+    mimeType,
+    body: { data: Buffer.from(text).toString('base64'), ...bodyProperties },
+});
+const plainPart = (text) => encodedPart('text/plain', text);
+const htmlPart = (text, properties) => encodedPart('text/html', text, properties);
+
 describe('getPlainTextBody', () => {
-    it('extracts text/plain body from simple part', () => {
-        const part = {
-            mimeType: 'text/plain',
-            body: { data: Buffer.from('Hello world').toString('base64') },
-        };
-        expect(getPlainTextBody(part)).toBe('Hello world');
-    });
-
-    it('extracts text/plain from nested parts', () => {
-        const part = {
+    it.each([
+        ['plain text', plainPart('Hello world'), 'Hello world'],
+        ['multipart', {
             mimeType: 'multipart/alternative',
-            parts: [
-                {
-                    mimeType: 'text/plain',
-                    body: { data: Buffer.from('Plain text').toString('base64') },
-                },
-                {
-                    mimeType: 'text/html',
-                    body: { data: Buffer.from('<p>HTML</p>').toString('base64') },
-                },
-            ],
-        };
-        expect(getPlainTextBody(part)).toBe('Plain text');
-    });
-
-    it('returns empty string when no text/plain found', () => {
-        const part = {
-            mimeType: 'text/html',
-            body: { data: Buffer.from('<p>Only HTML</p>').toString('base64') },
-        };
-        expect(getPlainTextBody(part)).toBe('');
-    });
-
-    it('returns empty string for missing body', () => {
-        expect(getPlainTextBody({ mimeType: 'text/plain' })).toBe('');
+            parts: [plainPart('Plain text'), htmlPart('<p>HTML</p>')],
+        }, 'Plain text'],
+        ['HTML only', htmlPart('<p>Only HTML</p>'), ''],
+        ['missing body', { mimeType: 'text/plain' }, ''],
+    ])('extracts text from %s', (_name, part, expected) => {
+        expect(getPlainTextBody(part)).toBe(expected);
     });
 
     it('does not throw on malformed base64 (untrusted input safety)', () => {
@@ -350,161 +329,82 @@ describe('getPlainTextBody', () => {
     });
 });
 
-// ---------------------------------------------------------------------------
-// processMessagePart
-// ---------------------------------------------------------------------------
 describe('processMessagePart', () => {
     it('decodes base64 body for text/plain parts', () => {
-        const part = {
-            mimeType: 'text/plain',
-            body: { data: Buffer.from('Hello').toString('base64') },
-        };
-        const result = processMessagePart(part);
-        expect(result.body.data).toBe('Hello');
+        expect(processMessagePart(plainPart('Hello')).body.data).toBe('Hello');
     });
 
     it('filters headers to standard response set', () => {
         const part = {
-            mimeType: 'text/plain',
-            body: { data: Buffer.from('test').toString('base64') },
+            ...plainPart('test'),
             headers: [
                 { name: 'From', value: 'a@b.com' },
                 { name: 'X-Custom-Header', value: 'custom' },
                 { name: 'Subject', value: 'Test' },
             ],
         };
-        const result = processMessagePart(part);
-        expect(result.headers).toHaveLength(2);
-        expect(result.headers.map(h => h.name)).toEqual(['From', 'Subject']);
+        const { headers } = processMessagePart(part);
+        expect(headers.map(({ name }) => name)).toEqual(['From', 'Subject']);
     });
 
-    it('does not decode HTML body by default', () => {
-        const htmlData = Buffer.from('<p>Hello</p>').toString('base64');
-        const part = {
-            mimeType: 'text/html',
-            body: { data: htmlData },
-        };
-        const result = processMessagePart(part, false);
-        // HTML body should be left as-is (not decoded) by default
-        expect(result.body.data).toBe(htmlData);
-    });
-
-    it('decodes HTML body when includeBodyHtml is true', () => {
-        const part = {
-            mimeType: 'text/html',
-            body: { data: Buffer.from('<p>Hello</p>').toString('base64') },
-        };
-        const result = processMessagePart(part, true);
-        expect(result.body.data).toBe('<p>Hello</p>');
+    it.each([[false], [true]])('respects includeBodyHtml=%s', (includeBodyHtml) => {
+        const html = '<p>Hello</p>';
+        const part = htmlPart(html);
+        const raw = part.body.data;
+        expect(processMessagePart(part, includeBodyHtml).body.data).toBe(includeBodyHtml ? html : raw);
     });
 
     it('processes nested parts recursively', () => {
-        const part = {
-            mimeType: 'multipart/mixed',
-            parts: [
-                {
-                    mimeType: 'text/plain',
-                    body: { data: Buffer.from('Text').toString('base64') },
-                },
-            ],
-        };
-        const result = processMessagePart(part);
+        const result = processMessagePart({ mimeType: 'multipart/mixed', parts: [plainPart('Text')] });
         expect(result.parts[0].body.data).toBe('Text');
     });
 
     it('truncates decoded text bodies in full mode with original size metadata', () => {
-        const part = {
-            mimeType: 'text/plain',
-            body: { data: Buffer.from('abcdefghij').toString('base64') },
-        };
-        const result = processMessagePart(part, false, 4);
-        expect(result.body).toMatchObject({
-            data: 'abcd',
-            bodyTruncated: true,
-            totalChars: 10,
-        });
+        const result = processMessagePart(plainPart('abcdefghij'), false, 4);
+        expect(result.body).toMatchObject({ data: 'abcd', bodyTruncated: true, totalChars: 10 });
     });
 
-    it('omits oversized undecoded html payloads and reports decoded totalChars', () => {
-        const decoded = '<html>' + 'x'.repeat(500) + '</html>';
-        const rawBase64 = Buffer.from(decoded).toString('base64');
-        const part = {
-            mimeType: 'text/html',
-            body: { data: rawBase64, size: decoded.length },
-        };
-        const result = processMessagePart(part, false, 100);
-        // Payload is dropped entirely — never sliced into invalid base64.
+    it.each([
+        ['known byte size', '<html>' + 'x'.repeat(500) + '</html>', 100, true],
+        ['a cap inside a base64 quantum', 'x'.repeat(40), 7, false],
+    ])('omits oversized undecoded payloads with %s', (_name, decoded, cap, withSize) => {
+        const part = htmlPart(decoded, withSize ? { size: decoded.length } : {});
+        const result = processMessagePart(part, false, cap);
+
         expect(result.body.data).toBeUndefined();
-        expect(result.body).toMatchObject({
-            bodyOmitted: true,
-            totalChars: decoded.length,
-        });
+        expect(result.body).toMatchObject({ bodyOmitted: true, totalChars: decoded.length });
     });
 
-    it('omits undecoded payloads even when the cap falls mid-base64 (no corruption)', () => {
-        // Cap of 7 lands inside a base64 quantum; the old slice-at-offset path
-        // would have emitted invalid base64 and an encoded-char totalChars.
-        const decoded = 'x'.repeat(40);
-        const rawBase64 = Buffer.from(decoded).toString('base64');
-        const part = { mimeType: 'text/html', body: { data: rawBase64 } };
-        const result = processMessagePart(part, false, 7);
-        expect(result.body.data).toBeUndefined();
-        expect(result.body.bodyOmitted).toBe(true);
-        expect(result.body.totalChars).toBe(decoded.length); // decoded, not encoded
+    it.each([100, 0])('keeps an undecoded HTML payload with maxBodyChars=%s', (cap) => {
+        const part = htmlPart('<html>hello</html>');
+        const raw = part.body.data;
+        expect(processMessagePart(part, false, cap).body.data).toBe(raw);
     });
 
-    it('keeps an undecoded html payload whose decoded length is within the cap', () => {
-        const decoded = '<html>hello</html>';
-        const rawBase64 = Buffer.from(decoded).toString('base64');
-        const part = { mimeType: 'text/html', body: { data: rawBase64 } };
-        const result = processMessagePart(part, false, 100);
-        expect(result.body.data).toBe(rawBase64);
-    });
-
-    it('omits an undecoded payload whose base64 exceeds the cap even when its decoded text does not', () => {
-        // Non-ASCII is the case the decoded-only check missed: these characters
-        // are three bytes each, so 3,000 of them decode to 3,000 characters
-        // (under a 10,000 cap) but return roughly 12,000 characters of base64.
+    it('omits an undecoded payload if only its encoded length exceeds the cap', () => {
         const decoded = '漢'.repeat(3000);
-        const rawBase64 = Buffer.from(decoded).toString('base64');
-        expect(decoded.length).toBeLessThan(10000);
-        expect(rawBase64.length).toBeGreaterThan(10000);
-        const part = { mimeType: 'text/html', body: { data: rawBase64 } };
-        const result = processMessagePart(part, false, 10000);
+        const cap = 10000;
+        const part = htmlPart(decoded);
+        const encoded = part.body.data;
+        expect(decoded.length).toBeLessThan(cap);
+        expect(encoded.length).toBeGreaterThan(cap);
+
+        const result = processMessagePart(part, false, cap);
         expect(result.body.data).toBeUndefined();
         expect(result.body).toMatchObject({
-            bodyOmitted: true,
-            totalChars: decoded.length,
-            encodedChars: rawBase64.length,
+            bodyOmitted: true, totalChars: decoded.length, encodedChars: encoded.length,
         });
     });
 
-    it('leaves undecoded html payloads alone when maxBodyChars is 0', () => {
-        const rawBase64 = Buffer.from('<html>hello</html>').toString('base64');
-        const part = { mimeType: 'text/html', body: { data: rawBase64 } };
-        const result = processMessagePart(part, false, 0);
-        expect(result.body.data).toBe(rawBase64);
-    });
+    it('applies maxBodyChars separately to each text part', () => {
+        const parts = Array.from({ length: 3 }, () => plainPart('y'.repeat(50)));
+        const result = processMessagePart({ mimeType: 'multipart/mixed', parts }, false, 10);
 
-    it('caps each text part independently — maxBodyChars is per-part, not a total budget', () => {
-        // A multipart message with several oversized text parts: every part is
-        // capped to maxBodyChars on its own, so the summed body can exceed the
-        // cap. This documents the per-part contract (not a whole-response cap).
-        const textPart = (n) => ({
-            mimeType: 'text/plain',
-            body: { data: Buffer.from('y'.repeat(n)).toString('base64') },
-        });
-        const part = {
-            mimeType: 'multipart/mixed',
-            parts: [textPart(50), textPart(50), textPart(50)],
-        };
-        const result = processMessagePart(part, false, 10);
         for (const child of result.parts) {
             expect(child.body.data).toHaveLength(10);
             expect(child.body).toMatchObject({ bodyTruncated: true, totalChars: 50 });
         }
-        const totalKept = result.parts.reduce((sum, c) => sum + c.body.data.length, 0);
-        expect(totalKept).toBe(30); // 3 parts * 10 > the 10-char per-part cap
+        expect(result.parts.reduce((sum, child) => sum + child.body.data.length, 0)).toBe(30);
     });
 });
 

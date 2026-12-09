@@ -14,6 +14,7 @@
 // the exact write (the successor's manifest.json) that used to be reachable
 // only via disk-full/EACCES in production.
 import { describe, expect, it, jest, beforeEach, afterEach, afterAll } from '@jest/globals';
+import { docsClientMocks, docsToolFixture, textOf } from './fixtures/docsToolFixture.js';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -28,21 +29,10 @@ const REVISION = 'rev-lease-failure-1';
 let fakeDocs;
 let fakeDrive;
 let fakeSheets;
-const unusedClient = async () => { throw new Error('client not used in this suite'); };
-jest.unstable_mockModule('../dist/clients.js', () => ({
+jest.unstable_mockModule('../dist/clients.js', () => docsClientMocks({
     getDocsClient: async () => fakeDocs,
     getDriveClient: async () => fakeDrive,
     getSheetsClient: async () => fakeSheets,
-    getAuthClient: unusedClient,
-    getAuthClientIfReady: () => null,
-    getCalendarClient: unusedClient,
-    getFormsClient: unusedClient,
-    getGmailClient: unusedClient,
-    getScriptClient: unusedClient,
-    getSlidesClient: unusedClient,
-    getTasksClient: unusedClient,
-    resetClients: () => {},
-    withAuthRetry: (fn) => fn(),
 }));
 
 // A real filesystem, minus the hardening dist/workspace.js applies (symlink
@@ -82,9 +72,7 @@ jest.unstable_mockModule('../dist/workspace.js', () => ({
         await fs.writeFile(filePath, content, 'utf-8');
         return filePath;
     },
-    // Not under test here (see tests/readGoogleDocLocalMirrorConflict.test.js
-    // for #122 coverage) -- this suite only needs readGoogleDoc.js's import
-    // of it to resolve.
+    // The real backup is exercised in readGoogleDocWorkspace.test.js.
     backupIfLocallyModified: async () => ({ backedUp: false }),
 }));
 
@@ -126,51 +114,10 @@ function setUpGoogleMocks({ text = 'Hello world\n', revisionId = REVISION } = {}
     fakeSheets = {};
 }
 
-async function buildFactory() {
-    return prepareMcpServerFactory({
-        logger: { info() {}, warn() {}, error() {}, debug() {} },
-        registerTools: async (server) => {
-            registerReadDocument(server);
-            registerAppendText(server);
-        },
-    });
-}
-
-function modernCall(name, args, token = TOKEN) {
-    return new Request('http://localhost/mcp', {
-        method: 'POST',
-        headers: {
-            authorization: `Bearer ${token}`,
-            'content-type': 'application/json',
-            'mcp-protocol-version': MCP_PROTOCOL_VERSION,
-            'mcp-method': 'tools/call',
-            'mcp-name': name,
-        },
-        body: JSON.stringify({
-            jsonrpc: '2.0',
-            id: 1,
-            method: 'tools/call',
-            params: {
-                name,
-                arguments: args,
-                _meta: {
-                    'io.modelcontextprotocol/protocolVersion': MCP_PROTOCOL_VERSION,
-                    'io.modelcontextprotocol/clientCapabilities': {},
-                },
-            },
-        }),
-    });
-}
-
-async function call(handler, name, args, token = TOKEN) {
-    const response = await handler.fetch(modernCall(name, args, token));
-    const body = await response.json();
-    return body.result;
-}
-
-function textOf(result) {
-    return result.content.map((entry) => entry.text ?? '').join('\n');
-}
+const { buildFactory, call } = docsToolFixture(prepareMcpServerFactory, MCP_PROTOCOL_VERSION, TOKEN, [
+    registerReadDocument,
+    registerAppendText,
+]);
 
 async function listHandleDirs() {
     try {

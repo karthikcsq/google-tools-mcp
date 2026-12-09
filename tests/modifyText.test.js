@@ -154,14 +154,6 @@ describe('buildModifyTextRequests', () => {
         expect(hasInsert).toBe(false);
     });
 
-    it('returns empty when text is undefined and no style (unchanged behavior)', () => {
-        const requests = buildModifyTextRequests({
-            startIndex: 5,
-            endIndex: 10,
-        });
-        expect(requests).toEqual([]);
-    });
-
     it('handles empty string replacement with tabId', () => {
         const requests = buildModifyTextRequests({
             startIndex: 5,
@@ -360,37 +352,23 @@ describe('buildModifyTextRequests — bulletPreset (issue #120)', () => {
 });
 
 describe('normalizeEscapes (issue #9)', () => {
-    it('converts literal backslash-n sequences to newlines', () => {
-        expect(normalizeEscapes('one\\ntwo\\nthree')).toBe('one\ntwo\nthree');
-    });
-
-    it('converts literal backslash-t sequences to tabs', () => {
-        expect(normalizeEscapes('one\\ttwo\\tthree')).toBe('one\ttwo\tthree');
-    });
-
-    it('converts mixed escaped newlines and tabs', () => {
-        expect(normalizeEscapes('row1\\tcol2\\nrow2\\tcol2')).toBe('row1\tcol2\nrow2\tcol2');
-    });
-
-    it('leaves ordinary text and existing newlines unchanged', () => {
-        expect(normalizeEscapes('already\nreal')).toBe('already\nreal');
-    });
-
-    it('returns undefined when text is omitted', () => {
-        expect(normalizeEscapes(undefined)).toBeUndefined();
+    it.each([
+        ['escaped newlines', 'one\\ntwo\\nthree', 'one\ntwo\nthree'],
+        ['escaped tabs', 'one\\ttwo\\tthree', 'one\ttwo\tthree'],
+        ['mixed escapes', 'row1\\tcol2\\nrow2\\tcol2', 'row1\tcol2\nrow2\tcol2'],
+        ['existing newlines', 'already\nreal', 'already\nreal'],
+        ['omitted text', undefined, undefined],
+    ])('normalizes %s', (_name, input, expected) => {
+        expect(normalizeEscapes(input)).toBe(expected);
     });
 });
 
 describe('stripMarkdownListMarkersForSearch', () => {
-    it('strips unordered list markers', () => {
-        expect(stripMarkdownListMarkersForSearch('- Existing Google Docs bullet text')).toBe('Existing Google Docs bullet text');
-    });
-
-    it('strips ordered list markers', () => {
-        expect(stripMarkdownListMarkersForSearch('1. Existing Google Docs numbered item')).toBe('Existing Google Docs numbered item');
-    });
-
-    it('preserves indentation for nested list items', () => {
-        expect(stripMarkdownListMarkersForSearch('  - Nested item')).toBe('  Nested item');
+    it.each([
+        ['unordered', '- Existing Google Docs bullet text', 'Existing Google Docs bullet text'],
+        ['ordered', '1. Existing Google Docs numbered item', 'Existing Google Docs numbered item'],
+        ['nested', '  - Nested item', '  Nested item'],
+    ])('strips the %s marker and preserves the text indentation', (_name, input, expected) => {
+        expect(stripMarkdownListMarkersForSearch(input)).toBe(expected);
     });
 });

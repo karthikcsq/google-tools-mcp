@@ -11,33 +11,15 @@
 // tests/readHandleIntegration.test.js do, with only dist/clients.js mocked,
 // is what makes the RESERVED-state bug observable: the legacy/stdio implicit
 // read-tracker path has no such state to get stuck in.
-import { describe, expect, it, jest, afterEach, afterAll } from '@jest/globals';
-import * as fs from 'node:fs/promises';
-import * as os from 'node:os';
-import * as path from 'node:path';
-
-const WORKSPACE_ROOT = path.join(os.tmpdir(), `gt-mcp-modifytext-noop-${process.pid}-${Date.now()}`);
-process.env.GOOGLE_MCP_WORKSPACE_DIR = WORKSPACE_ROOT;
+import { describe, expect, it, jest, afterEach } from '@jest/globals';
+import { docsClientMocks, docsToolFixture, textOf } from './fixtures/docsToolFixture.js';
 
 const TOKEN = 'modifytext-noop-token-aaaaaaaaaaaaaaaa';
 
 let fakeDocs;
 
-const unusedClient = async () => { throw new Error('client not used in this suite'); };
-jest.unstable_mockModule('../dist/clients.js', () => ({
+jest.unstable_mockModule('../dist/clients.js', () => docsClientMocks({
     getDocsClient: async () => fakeDocs,
-    getDriveClient: unusedClient,
-    getSheetsClient: unusedClient,
-    getAuthClient: unusedClient,
-    getAuthClientIfReady: () => null,
-    getCalendarClient: unusedClient,
-    getFormsClient: unusedClient,
-    getGmailClient: unusedClient,
-    getScriptClient: unusedClient,
-    getSlidesClient: unusedClient,
-    getTasksClient: unusedClient,
-    resetClients: () => {},
-    withAuthRetry: (fn) => fn(),
 }));
 
 const { createV2HttpHandler, prepareMcpServerFactory, MCP_PROTOCOL_VERSION } = await import('../dist/mcpServer.js');
@@ -63,58 +45,13 @@ function setUpGoogleMocks() {
     return { batchUpdate };
 }
 
-async function buildFactory() {
-    return prepareMcpServerFactory({
-        logger: { info() {}, warn() {}, error() {}, debug() {} },
-        registerTools: async (server) => {
-            registerReadDocument(server);
-            registerModifyText(server);
-        },
-    });
-}
-
-function modernCall(name, args, token = TOKEN) {
-    return new Request('http://localhost/mcp', {
-        method: 'POST',
-        headers: {
-            authorization: `Bearer ${token}`,
-            'content-type': 'application/json',
-            'mcp-protocol-version': MCP_PROTOCOL_VERSION,
-            'mcp-method': 'tools/call',
-            'mcp-name': name,
-        },
-        body: JSON.stringify({
-            jsonrpc: '2.0',
-            id: 1,
-            method: 'tools/call',
-            params: {
-                name,
-                arguments: args,
-                _meta: {
-                    'io.modelcontextprotocol/protocolVersion': MCP_PROTOCOL_VERSION,
-                    'io.modelcontextprotocol/clientCapabilities': {},
-                },
-            },
-        }),
-    });
-}
-
-async function call(handler, name, args, token = TOKEN) {
-    const response = await handler.fetch(modernCall(name, args, token));
-    const body = await response.json();
-    return body.result;
-}
-
-function textOf(result) {
-    return result.content.map((entry) => entry.text ?? '').join('');
-}
+const { buildFactory, call } = docsToolFixture(prepareMcpServerFactory, MCP_PROTOCOL_VERSION, TOKEN, [
+    registerReadDocument,
+    registerModifyText,
+]);
 
 afterEach(() => {
     resetHandleRuntimeState();
-});
-
-afterAll(async () => {
-    await fs.rm(WORKSPACE_ROOT, { recursive: true, force: true }).catch(() => {});
 });
 
 describe('modifyText releases the lease on a zero-request no-op (#fix3)', () => {

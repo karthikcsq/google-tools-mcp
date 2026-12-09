@@ -52,6 +52,8 @@ describe('Docs comment tools (#86)', () => {
     });
 
     const docId = 'doc-123';
+    const log = { info() {}, error() {} };
+    const execute = (name, args) => tools.get(name).execute(args, { log });
 
     // -------------------------------------------------------------------
     // resolve -> verify
@@ -61,10 +63,7 @@ describe('Docs comment tools (#86)', () => {
             repliesCreate.mockResolvedValueOnce({ data: { id: 'reply-1', action: 'resolve' } });
             commentsGet.mockResolvedValueOnce({ data: { resolved: true } });
 
-            const result = await tools.get('resolveComment').execute(
-                { documentId: docId, commentId: 'c1' },
-                { log: { info: () => {}, error: () => {} } },
-            );
+            const result = await execute('resolveComment', { documentId: docId, commentId: 'c1' });
 
             expect(repliesCreate).toHaveBeenCalledWith(expect.objectContaining({
                 fileId: docId,
@@ -84,10 +83,7 @@ describe('Docs comment tools (#86)', () => {
             repliesCreate.mockResolvedValueOnce({ data: { id: 'reply-2', action: 'resolve' } });
             commentsGet.mockResolvedValueOnce({ data: { resolved: true } });
 
-            await tools.get('resolveComment').execute(
-                { documentId: docId, commentId: 'c1', note: 'Addressed in latest revision.' },
-                { log: { info: () => {}, error: () => {} } },
-            );
+            await execute('resolveComment', { documentId: docId, commentId: 'c1', note: 'Addressed in latest revision.' });
 
             expect(repliesCreate).toHaveBeenCalledWith(expect.objectContaining({
                 requestBody: expect.objectContaining({ content: 'Addressed in latest revision.' }),
@@ -98,10 +94,7 @@ describe('Docs comment tools (#86)', () => {
             repliesCreate.mockResolvedValueOnce({ data: { id: 'reply-3', action: 'resolve' } });
             commentsGet.mockResolvedValueOnce({ data: { resolved: false } });
 
-            await expect(tools.get('resolveComment').execute(
-                { documentId: docId, commentId: 'c1' },
-                { log: { info: () => {}, error: () => {} } },
-            )).rejects.toThrow(/did not persist/i);
+            await expect(execute('resolveComment', { documentId: docId, commentId: 'c1' })).rejects.toThrow(/did not persist/i);
 
             expect(commentsUpdate).not.toHaveBeenCalled();
         });
@@ -132,10 +125,7 @@ describe('Docs comment tools (#86)', () => {
                 },
             });
 
-            const raw = await tools.get('listComments').execute(
-                { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false },
-                { log: { info: () => {}, error: () => {} } },
-            );
+            const raw = await execute('listComments', { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false });
             const result = JSON.parse(raw);
 
             expect(result.comments).toHaveLength(1);
@@ -150,10 +140,7 @@ describe('Docs comment tools (#86)', () => {
         it('requests replies and modifiedTime in the field mask', async () => {
             commentsList.mockResolvedValueOnce({ data: { comments: [] } });
 
-            await tools.get('listComments').execute(
-                { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false },
-                { log: { info: () => {}, error: () => {} } },
-            );
+            await execute('listComments', { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false });
 
             const fields = commentsList.mock.calls[0][0].fields;
             expect(fields).toContain('replies(');
@@ -169,17 +156,14 @@ describe('Docs comment tools (#86)', () => {
         it('forwards updatedAfter as startModifiedTime, and includeDeleted/maxResults visibly alter the request', async () => {
             commentsList.mockResolvedValueOnce({ data: { comments: [] } });
 
-            await tools.get('listComments').execute(
-                {
+            await execute('listComments', {
                     documentId: docId,
                     maxResults: 10,
                     includeDeleted: true,
                     includeQuotedText: true,
                     unansweredOnly: false,
                     updatedAfter: '2026-08-01T00:00:00.000Z',
-                },
-                { log: { info: () => {}, error: () => {} } },
-            );
+                });
 
             expect(commentsList).toHaveBeenCalledWith(expect.objectContaining({
                 fileId: docId,
@@ -192,10 +176,7 @@ describe('Docs comment tools (#86)', () => {
         it('does not send startModifiedTime when updatedAfter is omitted', async () => {
             commentsList.mockResolvedValueOnce({ data: { comments: [] } });
 
-            await tools.get('listComments').execute(
-                { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false },
-                { log: { info: () => {}, error: () => {} } },
-            );
+            await execute('listComments', { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false });
 
             expect(commentsList.mock.calls[0][0]).not.toHaveProperty('startModifiedTime');
         });
@@ -213,18 +194,12 @@ describe('Docs comment tools (#86)', () => {
                 },
             });
 
-            const firstRaw = await tools.get('listComments').execute(
-                { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false },
-                { log: { info: () => {}, error: () => {} } },
-            );
+            const firstRaw = await execute('listComments', { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false });
             const firstPage = JSON.parse(firstRaw);
             expect(firstPage.comments.map((c) => c.id)).toEqual(['c1']);
             expect(firstPage.nextPageToken).toBe('page-2-token');
 
-            const secondRaw = await tools.get('listComments').execute(
-                { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false, pageToken: firstPage.nextPageToken },
-                { log: { info: () => {}, error: () => {} } },
-            );
+            const secondRaw = await execute('listComments', { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false, pageToken: firstPage.nextPageToken });
             const secondPage = JSON.parse(secondRaw);
             expect(secondPage.comments.map((c) => c.id)).toEqual(['c2']);
             expect(secondPage.nextPageToken).toBeUndefined();
@@ -263,10 +238,7 @@ describe('Docs comment tools (#86)', () => {
         it('sends only { content } in requestBody and surfaces modifiedTime', async () => {
             commentsUpdate.mockResolvedValueOnce({ data: { id: 'c1', content: 'edited text', modifiedTime: '2026-08-05T00:00:00Z' } });
 
-            const result = await tools.get('updateComment').execute(
-                { documentId: docId, commentId: 'c1', content: 'edited text' },
-                { log: { info: () => {}, error: () => {} } },
-            );
+            const result = await execute('updateComment', { documentId: docId, commentId: 'c1', content: 'edited text' });
 
             expect(commentsUpdate).toHaveBeenCalledWith({
                 fileId: docId,
@@ -280,10 +252,7 @@ describe('Docs comment tools (#86)', () => {
         it('does not touch resolved status', async () => {
             commentsUpdate.mockResolvedValueOnce({ data: { id: 'c1', content: 'x', modifiedTime: 't' } });
 
-            await tools.get('updateComment').execute(
-                { documentId: docId, commentId: 'c1', content: 'x' },
-                { log: { info: () => {}, error: () => {} } },
-            );
+            await execute('updateComment', { documentId: docId, commentId: 'c1', content: 'x' });
 
             const body = commentsUpdate.mock.calls[0][0].requestBody;
             expect(body).not.toHaveProperty('resolved');
@@ -332,10 +301,7 @@ describe('Docs comment tools (#86)', () => {
         it('unansweredOnly keeps unresolved/no-or-other-last-reply comments and drops resolved and self-answered ones', async () => {
             commentsList.mockResolvedValueOnce({ data: { comments: baseComments() } });
 
-            const raw = await tools.get('listComments').execute(
-                { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: true },
-                { log: { info: () => {}, error: () => {} } },
-            );
+            const raw = await execute('listComments', { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: true });
             const result = JSON.parse(raw);
 
             expect(result.comments.map((c) => c.id).sort()).toEqual([
@@ -347,10 +313,7 @@ describe('Docs comment tools (#86)', () => {
         it('leaves all comments when unansweredOnly is false', async () => {
             commentsList.mockResolvedValueOnce({ data: { comments: baseComments() } });
 
-            const raw = await tools.get('listComments').execute(
-                { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false },
-                { log: { info: () => {}, error: () => {} } },
-            );
+            const raw = await execute('listComments', { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false });
             const result = JSON.parse(raw);
 
             expect(result.comments).toHaveLength(4);
@@ -379,10 +342,7 @@ describe('Docs comment tools (#86)', () => {
             ];
             commentsList.mockResolvedValueOnce({ data: { nextPageToken: 'page-2', comments: allAnswered } });
 
-            const raw = await tools.get('listComments').execute(
-                { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: true },
-                { log: { info: () => {}, error: () => {} } },
-            );
+            const raw = await execute('listComments', { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: true });
             const result = JSON.parse(raw);
 
             expect(result.comments).toHaveLength(0);
@@ -396,10 +356,7 @@ describe('Docs comment tools (#86)', () => {
         it('adds no note when unansweredOnly filters nothing out', async () => {
             commentsList.mockResolvedValueOnce({ data: { comments: baseComments() } });
 
-            const raw = await tools.get('listComments').execute(
-                { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false },
-                { log: { info: () => {}, error: () => {} } },
-            );
+            const raw = await execute('listComments', { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false });
             const result = JSON.parse(raw);
 
             expect(result.note).toBeUndefined();
@@ -408,10 +365,7 @@ describe('Docs comment tools (#86)', () => {
         it('adds no note when the fetched page was already empty', async () => {
             commentsList.mockResolvedValueOnce({ data: { comments: [] } });
 
-            const raw = await tools.get('listComments').execute(
-                { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: true },
-                { log: { info: () => {}, error: () => {} } },
-            );
+            const raw = await execute('listComments', { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: true });
             const result = JSON.parse(raw);
 
             expect(result.note).toBeUndefined();
@@ -436,10 +390,7 @@ describe('Docs comment tools (#86)', () => {
                 },
             });
 
-            const raw = await tools.get('listComments').execute(
-                { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false },
-                { log: { info: () => {}, error: () => {} } },
-            );
+            const raw = await execute('listComments', { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false });
             const result = JSON.parse(raw);
             const comment = result.comments[0];
 
@@ -465,10 +416,7 @@ describe('Docs comment tools (#86)', () => {
                 },
             });
 
-            const raw = await tools.get('listComments').execute(
-                { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: false, unansweredOnly: false },
-                { log: { info: () => {}, error: () => {} } },
-            );
+            const raw = await execute('listComments', { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: false, unansweredOnly: false });
             const result = JSON.parse(raw);
 
             expect(result.comments[0]).not.toHaveProperty('quotedText');
@@ -496,10 +444,7 @@ describe('Docs comment tools (#86)', () => {
             documentsGet.mockResolvedValueOnce({ data: { body: { content: [] } } });
             commentsCreate.mockResolvedValueOnce({ data: { id: 'new-comment' } });
 
-            await tools.get('addComment').execute(
-                { documentId: docId, startIndex: 1, endIndex: 5, content: 'note' },
-                { log: { info: () => {}, error: () => {} } },
-            );
+            await execute('addComment', { documentId: docId, startIndex: 1, endIndex: 5, content: 'note' });
 
             expect(commentsCreate).toHaveBeenCalledTimes(1);
             expect(getDriveClientCallCount).toBeGreaterThan(0);
@@ -508,10 +453,7 @@ describe('Docs comment tools (#86)', () => {
         it('getComment uses the shared getDriveClient() mock', async () => {
             commentsGet.mockResolvedValueOnce({ data: { id: 'c1', author: {}, resolved: false, replies: [] } });
 
-            await tools.get('getComment').execute(
-                { documentId: docId, commentId: 'c1' },
-                { log: { info: () => {}, error: () => {} } },
-            );
+            await execute('getComment', { documentId: docId, commentId: 'c1' });
 
             expect(commentsGet).toHaveBeenCalledTimes(1);
         });
@@ -519,10 +461,7 @@ describe('Docs comment tools (#86)', () => {
         it('replyToComment uses the shared getDriveClient() mock', async () => {
             repliesCreate.mockResolvedValueOnce({ data: { id: 'r1' } });
 
-            await tools.get('replyToComment').execute(
-                { documentId: docId, commentId: 'c1', content: 'reply text' },
-                { log: { info: () => {}, error: () => {} } },
-            );
+            await execute('replyToComment', { documentId: docId, commentId: 'c1', content: 'reply text' });
 
             expect(repliesCreate).toHaveBeenCalledTimes(1);
         });
@@ -530,10 +469,7 @@ describe('Docs comment tools (#86)', () => {
         it('deleteComment uses the shared getDriveClient() mock', async () => {
             commentsDelete.mockResolvedValueOnce({});
 
-            await tools.get('deleteComment').execute(
-                { documentId: docId, commentId: 'c1' },
-                { log: { info: () => {}, error: () => {} } },
-            );
+            await execute('deleteComment', { documentId: docId, commentId: 'c1' });
 
             expect(commentsDelete).toHaveBeenCalledTimes(1);
         });
@@ -572,67 +508,30 @@ describe('Docs comment tools (#86)', () => {
     // Error tiers
     // -------------------------------------------------------------------
     describe('error boundary', () => {
-        it('resolveComment wraps an unstructured Drive failure as an OperationError, not a raw error.message leak', async () => {
-            repliesCreate.mockRejectedValueOnce(new Error('ECONNRESET some internal detail'));
+        it.each([
+            ['resolveComment', repliesCreate, { documentId: docId, commentId: 'c1' },
+                'resolve document comment', 'ECONNRESET some internal detail', ['ECONNRESET', 'some internal detail']],
+            ['listComments', commentsList,
+                { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false },
+                'list document comments', 'raw internal stack trace text', ['raw internal stack trace text']],
+            ['updateComment', commentsUpdate, { documentId: docId, commentId: 'c1', content: 'x' },
+                'update document comment', 'raw internal stack trace text', ['raw internal stack trace text']],
+        ])('%s wraps unstructured Drive errors without exposing their contents', async (name, mock, args, operation, source, hidden) => {
+            mock.mockRejectedValueOnce(new Error(source));
 
-            let thrown;
-            try {
-                await tools.get('resolveComment').execute(
-                    { documentId: docId, commentId: 'c1' },
-                    { log: { info: () => {}, error: () => {} } },
-                );
-            } catch (err) {
-                thrown = err;
-            }
+            const failure = await execute(name, args).then(() => null, (error) => error);
 
-            expect(thrown).toBeDefined();
-            expect(thrown.message).not.toContain('ECONNRESET');
-            expect(thrown.message).not.toContain('some internal detail');
+            expect(mock).toHaveBeenCalledTimes(1);
+            expect(failure?.message).toBe(`The ${operation} operation failed.`);
+            for (const text of hidden) expect(failure.message).not.toContain(text);
         });
 
         it('resolveComment surfaces the Drive API structured error description', async () => {
             const apiError = new Error('generic');
             apiError.response = { data: { error: { message: 'Comment not found.', code: 404 } } };
             repliesCreate.mockRejectedValueOnce(apiError);
-
-            await expect(tools.get('resolveComment').execute(
-                { documentId: docId, commentId: 'missing' },
-                { log: { info: () => {}, error: () => {} } },
-            )).rejects.toThrow(/Comment not found/);
-        });
-
-        it('listComments wraps an unstructured Drive failure without leaking raw error.message', async () => {
-            commentsList.mockRejectedValueOnce(new Error('raw internal stack trace text'));
-
-            let thrown;
-            try {
-                await tools.get('listComments').execute(
-                    { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false },
-                    { log: { info: () => {}, error: () => {} } },
-                );
-            } catch (err) {
-                thrown = err;
-            }
-
-            expect(thrown).toBeDefined();
-            expect(thrown.message).not.toContain('raw internal stack trace text');
-        });
-
-        it('updateComment wraps an unstructured Drive failure without leaking raw error.message', async () => {
-            commentsUpdate.mockRejectedValueOnce(new Error('raw internal stack trace text'));
-
-            let thrown;
-            try {
-                await tools.get('updateComment').execute(
-                    { documentId: docId, commentId: 'c1', content: 'x' },
-                    { log: { info: () => {}, error: () => {} } },
-                );
-            } catch (err) {
-                thrown = err;
-            }
-
-            expect(thrown).toBeDefined();
-            expect(thrown.message).not.toContain('raw internal stack trace text');
+            await expect(execute('resolveComment', { documentId: docId, commentId: 'missing' }))
+                .rejects.toThrow(/Comment not found/);
         });
     });
 });

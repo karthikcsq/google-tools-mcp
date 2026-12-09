@@ -1,25 +1,6 @@
-// Tests for checkMarkdownFidelity — the lossy-content detector used by
-// readDocument to warn what replaceDocumentWithMarkdown will destroy.
-//
-// Scope note: this converter's rich-markdown mode (the default used by
-// readDocument) already round-trips custom text/highlight colors and
-// non-default paragraph alignment losslessly via HTML extensions
-// (`<span style="color:...">`, `<p align="...">`, table alignment markers) —
-// see docsJsonToMarkdown/markdownToDocs. So checkMarkdownFidelity does NOT
-// warn about those; only content with no markdown representation at all
-// (images, footnotes) is reported.
-//
-// These tests also pin the accuracy requirements for a correct fidelity
-// check:
-//   - warnings are derived from the exact body being replaced, so images or
-//     footnotes in OTHER tabs are never reported;
-//   - headers/footers (separate segments a body replacement never deletes) are
-//     never reported;
-//   - detection recurses into table cells.
 import { describe, it, expect } from '@jest/globals';
 import { checkMarkdownFidelity } from '../dist/markdown-transformer/docsToMarkdown.js';
 
-// --- small builders --------------------------------------------------------
 const para = (elements) => ({ paragraph: { elements } });
 const textRun = (content) => ({ textRun: { content } });
 
@@ -82,37 +63,16 @@ describe('checkMarkdownFidelity', () => {
         expect(checkMarkdownFidelity(body)).toEqual([]);
     });
 
-    it('recurses into table cells for images and footnotes', () => {
-        const body = [
-            {
-                table: {
-                    tableRows: [
-                        {
-                            tableCells: [
-                                { content: [para([{ inlineObjectElement: { inlineObjectId: 'io1' } }, textRun('\n')])] },
-                            ],
-                        },
-                    ],
-                },
-            },
-        ];
-        expect(checkMarkdownFidelity(body)).toContain('1 image(s) — will be removed');
+    const nestedTable = (elements) => ({
+        table: { tableRows: [{ tableCells: [{ content: [para(elements)] }] }] },
     });
 
-    it('finds footnotes nested inside table cells', () => {
-        const body = [
-            {
-                table: {
-                    tableRows: [
-                        { tableCells: [{ content: [para([textRun('claim'), { footnoteReference: { footnoteId: 'fn1' } }, textRun('\n')])] }] },
-                    ],
-                },
-            },
-        ];
-        expect(checkMarkdownFidelity(body)).toContain('1 footnote(s) — will be removed');
+    it.each([
+        ['image', [{ inlineObjectElement: { inlineObjectId: 'io1' } }, textRun('\n')]],
+        ['footnote', [textRun('claim'), { footnoteReference: { footnoteId: 'fn1' } }, textRun('\n')]],
+    ])('finds a nested %s inside a table cell', (type, elements) => {
+        expect(checkMarkdownFidelity([nestedTable(elements)])).toContain('1 ' + type + '(s) — will be removed');
     });
-
-    // --- scoping accuracy ----------------------------------------------------
 
     it('does NOT over-report images from a different tab (tab-scoped body)', () => {
         // Simulate two tabs. checkMarkdownFidelity is called with ONLY the body
@@ -132,72 +92,22 @@ describe('checkMarkdownFidelity', () => {
         expect(checkMarkdownFidelity(cleanBody)).toEqual([]);
     });
 
-    // --- unhandled ParagraphElement variants (deny-by-default) ---------------
-    //
-    // extractFormattedText() (docsToMarkdown.js) only ever renders `textRun`.
-    // The Docs API ParagraphElement union also defines autoText, pageBreak,
-    // columnBreak, horizontalRule, equation, person, richLink, and dateElement
-    // (https://developers.google.com/workspace/docs/api/reference/rest/v1/documents#ParagraphElement).
-    // None of those round-trips through this converter today (verified by
-    // reading extractFormattedText: its only branch is `if (element.textRun)`),
-    // so checkMarkdownFidelity must warn about every one of them.
-
-    it('warns about an autoText element with no markdown representation', () => {
-        const body = [para([textRun('page '), { autoText: { type: 'PAGE_NUMBER' } }, textRun('\n')])];
-        const w = checkMarkdownFidelity(body);
-        expect(w.some((line) => line.includes('autoText'))).toBe(true);
-    });
-
-    it('warns about a pageBreak element', () => {
-        const body = [para([{ pageBreak: {} }])];
-        expect(checkMarkdownFidelity(body).some((line) => line.includes('pageBreak'))).toBe(true);
-    });
-
-    it('warns about a columnBreak element', () => {
-        const body = [para([{ columnBreak: {} }])];
-        expect(checkMarkdownFidelity(body).some((line) => line.includes('columnBreak'))).toBe(true);
-    });
-
-    it('warns about a horizontalRule element', () => {
-        const body = [para([{ horizontalRule: {} }])];
-        expect(checkMarkdownFidelity(body).some((line) => line.includes('horizontalRule'))).toBe(true);
-    });
-
-    it('warns about an equation element', () => {
-        const body = [para([{ equation: {} }])];
-        expect(checkMarkdownFidelity(body).some((line) => line.includes('equation'))).toBe(true);
-    });
-
-    it('warns about a person element', () => {
-        const body = [para([{ person: { personId: 'p1', personProperties: { email: 'a@example.com' } } }])];
-        expect(checkMarkdownFidelity(body).some((line) => line.includes('person'))).toBe(true);
-    });
-
-    it('warns about a richLink element', () => {
-        const body = [para([{ richLink: { richLinkId: 'rl1' } }])];
-        expect(checkMarkdownFidelity(body).some((line) => line.includes('richLink'))).toBe(true);
-    });
-
-    it('warns about a dateElement', () => {
-        const body = [para([{ dateElement: { displayText: '2026-07-24' } }])];
-        expect(checkMarkdownFidelity(body).some((line) => line.includes('dateElement'))).toBe(true);
+    it.each([
+        ['autoText', [textRun('page '), { autoText: { type: 'PAGE_NUMBER' } }, textRun('\n')]],
+        ['pageBreak', [{ pageBreak: {} }]],
+        ['columnBreak', [{ columnBreak: {} }]],
+        ['horizontalRule', [{ horizontalRule: {} }]],
+        ['equation', [{ equation: {} }]],
+        ['person', [{ person: { personId: 'p1', personProperties: { email: 'a@example.com' } } }]],
+        ['richLink', [{ richLink: { richLinkId: 'rl1' } }]],
+        ['dateElement', [{ dateElement: { displayText: '2026-07-24' } }]],
+    ])('warns about unsupported %s elements', (type, elements) => {
+        expect(checkMarkdownFidelity([para(elements)]).some((warning) => warning.includes(type))).toBe(true);
     });
 
     it('warns about an unhandled variant nested inside a table cell', () => {
-        const body = [
-            {
-                table: {
-                    tableRows: [
-                        {
-                            tableCells: [
-                                { content: [para([textRun('note: '), { horizontalRule: {} }])] },
-                            ],
-                        },
-                    ],
-                },
-            },
-        ];
-        expect(checkMarkdownFidelity(body).some((line) => line.includes('horizontalRule'))).toBe(true);
+        const warnings = checkMarkdownFidelity([nestedTable([textRun('note: '), { horizontalRule: {} }])]);
+        expect(warnings.some((warning) => warning.includes('horizontalRule'))).toBe(true);
     });
 
     it('groups multiple unhandled variants into one warning rather than one line per element', () => {
