@@ -22,6 +22,11 @@ async function responseJson(response) {
     return response.json();
 }
 
+async function withFixtureHandler(run) {
+    const handler = createCompatibilityFixtureHandler();
+    try { await run(handler); } finally { await handler.close(); }
+}
+
 function defaultAliasEnvironment() {
     const previous = process.env.GOOGLE_MCP_ENABLE_LEGACY_ALIASES;
     delete process.env.GOOGLE_MCP_ENABLE_LEGACY_ALIASES;
@@ -67,8 +72,7 @@ describe('MCP SDK v2 compatibility spike', () => {
     });
 
     // The Phase 1 decision gate was a DUAL-runtime proof: all 156 schemas
-    // (pre-docs-cluster; now 160 with the 4 new docs tools added in the
-    // docs-cluster branch) registering through real FastMCP@3.34.0 AND the
+    // (pre-docs-cluster; the default surface is 164 today) registering through real FastMCP@3.34.0 AND the
     // official SDK under one root Zod v4 process, which is what authorized the
     // temporary GOOGLE_MCP_USE_SDK_V2 flag path. That result is historical and
     // is recorded in
@@ -92,13 +96,8 @@ describe('MCP SDK v2 compatibility spike', () => {
     });
 
     it('serves deterministic modern discover, list, and call traffic with private cache hints', async () => {
-        const handler = createCompatibilityFixtureHandler();
-
-        try {
-            const discoverResponse = await handler.fetch(modernRequest({
-                id: 1,
-                method: 'server/discover',
-            }));
+        await withFixtureHandler(async (handler) => {
+            const discoverResponse = await handler.fetch(modernRequest({ id: 1, method: 'server/discover' }));
             const discover = await responseJson(discoverResponse);
             expect(discoverResponse.headers.get('mcp-session-id')).toBeNull();
             expect(discover.result.supportedVersions).toContain(MODERN_PROTOCOL_VERSION);
@@ -107,10 +106,7 @@ describe('MCP SDK v2 compatibility spike', () => {
             expect(discover.result.ttlMs).toBe(60_000);
             expect(discover.result.cacheScope).toBe('private');
 
-            const listResponses = await Promise.all([2, 3].map((id) => handler.fetch(modernRequest({
-                id,
-                method: 'tools/list',
-            }))));
+            const listResponses = await Promise.all([2, 3].map((id) => handler.fetch(modernRequest({ id, method: 'tools/list' }))));
             const lists = await Promise.all(listResponses.map(responseJson));
             const expectedNames = ['alphaEcho', 'zetaEcho'];
             expect(lists.map(({ result }) => result.tools.map(({ name }) => name))).toEqual([
@@ -130,15 +126,11 @@ describe('MCP SDK v2 compatibility spike', () => {
             }));
             const call = await responseJson(callResponse);
             expect(call.result.content).toEqual([{ type: 'text', text: 'alpha:modern' }]);
-        } finally {
-            await handler.close();
-        }
+        });
     });
 
     it('keeps the official handler statelessly compatible with supported legacy HTTP traffic', async () => {
-        const handler = createCompatibilityFixtureHandler();
-
-        try {
+        await withFixtureHandler(async (handler) => {
             const initializeResponse = await handler.fetch(legacyRequest({
                 id: 1,
                 method: 'initialize',
@@ -152,10 +144,7 @@ describe('MCP SDK v2 compatibility spike', () => {
             const initialize = parseLegacySseResponse(await initializeResponse.text());
             expect(initialize.result.protocolVersion).toBe('2025-11-25');
 
-            const listResponse = await handler.fetch(legacyRequest({
-                id: 2,
-                method: 'tools/list',
-            }));
+            const listResponse = await handler.fetch(legacyRequest({ id: 2, method: 'tools/list' }));
             const list = parseLegacySseResponse(await listResponse.text());
             expect(list.result.tools.map(({ name }) => name)).toEqual(['alphaEcho', 'zetaEcho']);
 
@@ -166,43 +155,30 @@ describe('MCP SDK v2 compatibility spike', () => {
             }));
             const call = parseLegacySseResponse(await callResponse.text());
             expect(call.result.content).toEqual([{ type: 'text', text: 'zeta:legacy' }]);
-        } finally {
-            await handler.close();
-        }
+        });
     });
 
     it('records the current missing modern protocol-header defect rather than assuming it is enforced', async () => {
-        const handler = createCompatibilityFixtureHandler();
-
-        try {
-            const response = await handler.fetch(modernRequest({
-                id: 1,
-                method: 'tools/list',
-                includeProtocolHeader: false,
-            }));
+        await withFixtureHandler(async (handler) => {
+            const response = await handler.fetch(modernRequest({ id: 1, method: 'tools/list', includeProtocolHeader: false }));
             const body = await responseJson(response);
 
             // @modelcontextprotocol/server 2.0.0 accepts this modern envelope.
             // This is an observed upstream defect baseline, not intended product behavior.
             expect(response.status).toBe(200);
             expect(body.result.tools.map(({ name }) => name)).toEqual(['alphaEcho', 'zetaEcho']);
-        } finally {
-            await handler.close();
-        }
+        });
     });
 
     it('proves the empty subscriptions/listen stream needs a narrow Phase 2 close wrapper', async () => {
-        const handler = createCompatibilityFixtureHandler();
-        let reader;
-
-        try {
+        await withFixtureHandler(async (handler) => {
             const response = await handler.fetch(modernRequest({
                 id: 1,
                 method: 'subscriptions/listen',
                 params: { notifications: {} },
             }));
             expect(response.headers.get('content-type')).toContain('text/event-stream');
-            reader = response.body.getReader();
+            const reader = response.body.getReader();
 
             const firstFrame = await reader.read();
             expect(new TextDecoder().decode(firstFrame.value)).toContain('notifications/subscriptions/acknowledged');
@@ -212,10 +188,8 @@ describe('MCP SDK v2 compatibility spike', () => {
                 delay(50).then(() => 'still-open'),
             ]);
             expect(secondFrame).toBe('still-open');
-        } finally {
-            await reader?.cancel();
-            await handler.close();
-        }
+            await reader.cancel();
+        });
     });
 
     it('records explicit stdio shutdown as the available primitive and stdin EOF as not closing the transport', async () => {
