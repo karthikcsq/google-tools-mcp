@@ -18,6 +18,13 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
+## [4.0.1] - 2026-12-09
+
+PR [#229](https://github.com/karthikcsq/google-tools-mcp/pull/229) by [@ElliotDrel](https://github.com/ElliotDrel), with Codex implementation.
+
+- Give remote OAuth handoffs 60 minutes from `auth start`, include the deadline in its JSON output, and report how long ago an expired link lapsed. Fixes #216.
+- Run `auth start` and `auth complete` with the same version to preserve the pending flow.
+
 ## [4.0.0] - 2026-12-02
 
 PR [#224](https://github.com/karthikcsq/google-tools-mcp/pull/224) by [@ElliotDrel](https://github.com/ElliotDrel), with Codex implementation.
