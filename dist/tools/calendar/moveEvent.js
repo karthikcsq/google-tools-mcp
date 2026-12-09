@@ -35,17 +35,13 @@ export function register(server) {
                 });
 
                 const event = response.data;
-                return JSON.stringify(
-                    {
-                        success: true,
-                        id: event.id,
-                        summary: event.summary,
-                        movedTo: args.destination_calendar_id,
-                        htmlLink: event.htmlLink,
-                    },
-                    null,
-                    2
-                );
+                return JSON.stringify({
+                    success: true,
+                    id: event.id,
+                    summary: event.summary,
+                    movedTo: args.destination_calendar_id,
+                    htmlLink: event.htmlLink,
+                });
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error moving event:", error.message || error);
