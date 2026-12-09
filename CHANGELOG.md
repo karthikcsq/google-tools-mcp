@@ -18,6 +18,22 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
+## [4.1.1] - 2026-12-09
+
+PR [#233](https://github.com/karthikcsq/google-tools-mcp/pull/233) by [@ElliotDrel](https://github.com/ElliotDrel), with Claude Code implementation. Part of [#225](https://github.com/karthikcsq/google-tools-mcp/issues/225).
+
+### Changed
+
+- Repeated tool code now goes through shared helpers, with no behavior change. Tool names, descriptions, schemas, responses, error text and guard order are unchanged. The `dist/` runtime has 2.2% fewer JavaScript tokens (227,832 → 222,852) and `dist/tools/` 3.6% fewer; untouched code keeps its layout.
+  - Shared helpers:
+    - `toolError` for status-to-sentence catch tails
+    - `docsContentGuard` for the Docs legacy guard
+    - `requireDocumentTab` / `assertDocumentTab` for tab checks
+    - `seedCreatedDocument` for create/copy read seeding
+    - `reserveMutation` and `resolveBoundedRanges` in the Sheets leases
+    - Shared Gmail compose and trash code, Slides color builders, a Sheets cell-format builder, and the Tasks response shape
+  - Comments that only restated the next line are gone.
+
 ## [4.1.0] - 2026-12-09
 
 PR [#228](https://github.com/karthikcsq/google-tools-mcp/pull/228) by [@ElliotDrel](https://github.com/ElliotDrel), with Claude Code implementation. Part of [#225](https://github.com/karthikcsq/google-tools-mcp/issues/225).

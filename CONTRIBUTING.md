@@ -52,7 +52,7 @@ Docs file inputs must validate the HTTP handle's private workspace path before o
 When you add a Docs mutation:
 
 1. Declare `readHandle: ReadHandleParameter` (from `dist/docsHandles.js`) in the schema.
-2. Open the lease with `beginDocsMutation(documentId, { tabId, readHandle, expectedRevisionId, legacyGuard })` before any side effect.
+2. Open the lease with `beginDocsMutation(documentId, { tabId, readHandle, expectedRevisionId, legacyGuard })` before any side effect. A tool that rewrites body text passes `legacyGuard: docsContentGuard(docs, documentId)` (`dist/tools/docs/contentGuard.js`), so a legacy conflict comes back with a markdown diff.
 3. Perform the write through `lease.write(perform, extractRevision)`, which hands `perform` the authorized `WriteControl` and settles the lease from the outcome (`complete` on success, `fail` on a thrown write).
 4. Call `lease.abort()` when the tool decides not to write after taking the lease (a `dryRun`, a range that fails validation), and `lease.requireReread()` when the write's resulting revision cannot be observed. Leaving a lease unsettled leaves the handle `reserved` and the caller's corrected retry is rejected as an in-flight mutation.
 5. Add the tool to `tests/mutatingDocsToolsWriteControl.test.js` or a sibling suite so it is proven to reject an unread document and to send the tracked revision as `WriteControl`.
@@ -98,7 +98,7 @@ Tests: `tests/createAndCopyReadSeeding.test.js` and `tests/createFlowsReadSeedin
 
 The rule: **caught error text never reaches a caller-visible error or a persisted diagnostic.** Do not interpolate `error.message` into `publicError`, `UserError`, a `warnings` field, or anything written to disk. The redactor removes registered secrets and labeled credential patterns; it cannot recognize a filesystem path, a resolved host, or a project number as sensitive, so the only way those stay server-side is never to put them in a public string in the first place.
 
-The shape every catch block in `dist/tools/` follows (`dist/tools/drive/copyFile.js` is a clean example): rethrow when `isPublicError(error)`, `log.error` the caught text server-side, preserve the private cause when mapping known statuses to fixed sentences (for example, `publicError(message, error)`), and `wrapOperationError` for the rest. `tests/publicErrorBoundary.test.js` pins the rule with a path-shaped diagnostic; a new catch block that maps errors gets a case there.
+The shape every catch block in `dist/tools/` follows (`dist/tools/drive/copyFile.js` is a clean example): rethrow when `isPublicError(error)`, `log.error` the caught text server-side, preserve the private cause when mapping known statuses to fixed sentences (for example, `publicError(message, error)`), and `wrapOperationError` for the rest. `toolError(error, operation, { 404: '...' })` in `dist/tools/toolErrors.js` does the last two steps, so a tool's catch block is the rethrow, its literal-label `log.error`, and `throw toolError(...)`. `tests/publicErrorBoundary.test.js` pins the rule with a path-shaped diagnostic; a new catch block that maps errors gets a case there.
 
 Regenerate the discovery catalog with `node scripts/tool-catalog.mjs` after changing category tool names, descriptions or input schemas. The entrypoint tests check it against the handler definitions.
 
