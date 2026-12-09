@@ -85,7 +85,7 @@ export function register(server) {
                     owner: file.owners?.[0]?.displayName || null,
                     url: file.webViewLink,
                 }));
-                return JSON.stringify({ documents }, null, 2);
+                return JSON.stringify({ documents });
             }
             catch (error) {
                 if (isPublicError(error)) throw error;

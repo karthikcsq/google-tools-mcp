@@ -17,7 +17,7 @@ export function register(server) {
 
             try {
                 await tasks.tasks.delete({ tasklist: args.taskListId, task: args.taskId });
-                return JSON.stringify({ deleted: true, taskId: args.taskId, taskListId: args.taskListId }, null, 2);
+                return JSON.stringify({ deleted: true, taskId: args.taskId, taskListId: args.taskListId });
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error deleting task:", error.message || error);

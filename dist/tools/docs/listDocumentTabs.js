@@ -46,7 +46,7 @@ export function register(server) {
                     }
                     return tabObj;
                 });
-                return JSON.stringify({ documentTitle: docTitle, tabs }, null, 2);
+                return JSON.stringify({ documentTitle: docTitle, tabs });
             }
             catch (error) {
                 if (isPublicError(error)) throw error;

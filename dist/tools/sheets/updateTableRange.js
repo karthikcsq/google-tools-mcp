@@ -53,7 +53,7 @@ export function register(server) {
                     newRange: args.range,
                     columnCount: updatedTable.columnProperties?.length || 0,
                     message: `Table "${updatedTable.name}" range updated successfully.`,
-                }, null, 2);
+                });
             }
             catch (error) {
                 await lease?.abort();

@@ -218,7 +218,7 @@ export function register(server) {
                     ...(readHandle && {
                         readHandleNote: 'This document has been seeded as read. You can mutate it immediately without calling readDocument first.',
                     }),
-                }, null, 2);
+                });
             }
             catch (error) {
                 if (isPublicError(error)) throw error;

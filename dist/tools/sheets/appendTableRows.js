@@ -39,7 +39,7 @@ export function register(server) {
                     rowsAppended: result.rowsAppended,
                     updatedRange: result.updatedRange,
                     message: `Successfully appended ${result.rowsAppended} row(s) to table "${table.name}".`,
-                }, null, 2);
+                });
             }
             catch (error) {
                 log.error("Error appending table rows:", error.message || error);

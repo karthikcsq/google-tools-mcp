@@ -106,7 +106,7 @@ export function register(server) {
                 file: { id: fileMeta.id, name: fileMeta.name, mimeType: fileMeta.mimeType },
                 ...capInfo,
                 content: null,
-            }, null, 2);
+            });
         },
     });
 }
@@ -120,7 +120,7 @@ async function readGoogleDoc(args, fileMeta, log) {
 
     let content;
     if (args.format === 'json') {
-        content = JSON.stringify(res.data, null, 2);
+        content = JSON.stringify(res.data);
     } else if (args.format === 'markdown') {
         content = docsJsonToMarkdown(res.data, { plainMarkdown: args.plainMarkdown });
     } else {
@@ -152,7 +152,7 @@ async function readGoogleDoc(args, fileMeta, log) {
         file: { id: fileMeta.id, name: fileMeta.name, mimeType: fileMeta.mimeType },
         ...CAPABILITIES.googleDoc,
         content,
-    }, null, 2);
+    });
 }
 
 async function readGoogleSheet(args, fileMeta, log) {
@@ -174,7 +174,7 @@ async function readGoogleSheet(args, fileMeta, log) {
             ...CAPABILITIES.googleSheet,
             note: 'Provide a range parameter (e.g., "Sheet1!A1:C10") to read data. Available sheets listed below.',
             sheets: sheetList,
-        }, null, 2);
+        });
     }
 
     const sheets = await getSheetsClient();
@@ -187,7 +187,7 @@ async function readGoogleSheet(args, fileMeta, log) {
         ...CAPABILITIES.googleSheet,
         range: args.range,
         values: response.data.values || [],
-    }, null, 2);
+    });
 }
 
 async function tryReadBinaryFile(drive, fileId, fileMeta, log) {
@@ -207,5 +207,5 @@ async function tryReadBinaryFile(drive, fileId, fileMeta, log) {
         file: { id: fileMeta.id, name: fileMeta.name, mimeType: fileMeta.mimeType },
         ...capInfo,
         content: text,
-    }, null, 2);
+    });
 }

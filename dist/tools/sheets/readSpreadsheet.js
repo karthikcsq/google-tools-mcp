@@ -49,20 +49,20 @@ export function register(server) {
                     ));
                     const warning = 'This read uses an unbounded or named range and does not mint a readHandle. Read an explicit bounded A1 range before a mutation.';
                     setResultWarning(warning);
-                    if (args.range) return JSON.stringify({ range: args.range, values: fallback[0].values || [], warnings: [warning] }, null, 2);
+                    if (args.range) return JSON.stringify({ range: args.range, values: fallback[0].values || [], warnings: [warning] });
                     return JSON.stringify({
                         ranges: ranges.map((range, index) => ({ range, values: fallback[index].values || [] })),
                         warnings: [warning],
-                    }, null, 2);
+                    });
                 }
                 trackRead(args.spreadsheetId);
                 await mintSheetsReadHandle(args.spreadsheetId, baseline);
                 if (args.range) {
-                    return JSON.stringify({ ...baseline.displayRanges[0], range: args.range }, null, 2);
+                    return JSON.stringify({ ...baseline.displayRanges[0], range: args.range });
                 }
                 return JSON.stringify({
                     ranges: ranges.map((range, index) => ({ ...baseline.displayRanges[index], range })),
-                }, null, 2);
+                });
             }
             catch (error) {
                 log.error("Error reading spreadsheet", `${args.spreadsheetId}: ${error.message || error}`);

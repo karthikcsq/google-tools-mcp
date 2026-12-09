@@ -235,7 +235,7 @@ export function register(server) {
                     const jsonSource = args.stripInheritedStyles
                         ? stripInheritedStyleKeys(contentSource)
                         : contentSource;
-                    const jsonContent = JSON.stringify(canonicalizeDocsResponse(jsonSource), null, 2);
+                    const jsonContent = JSON.stringify(canonicalizeDocsResponse(jsonSource));
                     // Emitting a megabyte of raw document because nobody set a
                     // limit is the failure #105 exists to remove. Fail with a
                     // directive instead, naming the read mode that completes.

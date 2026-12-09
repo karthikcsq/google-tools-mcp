@@ -633,7 +633,7 @@ export async function registerAllTools(destination, { lazy = false } = {}) {
                 arch: process.arch,
             };
 
-            return JSON.stringify(report, null, 2);
+            return JSON.stringify(report);
         },
     });
 
@@ -672,7 +672,7 @@ export async function registerAllTools(destination, { lazy = false } = {}) {
                         method: 'gh-cli',
                         issueUrl: ghResult.issueUrl,
                         note: 'Issue filed successfully via GitHub CLI.',
-                    }, null, 2);
+                    });
                 }
 
                 // Fallback: open pre-filled GitHub issue URL in the user's browser
@@ -695,7 +695,7 @@ export async function registerAllTools(destination, { lazy = false } = {}) {
                         : opened
                             ? 'Opened the pre-filled GitHub issue in your browser. Click "Submit new issue" to file it.'
                             : 'Could not auto-open browser. Please open the URL manually.',
-                }, null, 2);
+                });
             }
 
             // Not publishing yet: build a fresh draft to review. Collect diagnostics
@@ -741,7 +741,7 @@ export async function registerAllTools(destination, { lazy = false } = {}) {
 
             const recent = args.includeDiagnostics ? readRecentToolCalls() : null;
             const recentDiagnostics = recent?.records?.length
-                ? `\n\n## Recent Activity (review before submitting)\n\n${JSON.stringify(recent.records.slice(-20).map(publicActivity), null, 2)}`
+                ? `\n\n## Recent Activity (review before submitting)\n\n${JSON.stringify(recent.records.slice(-20).map(publicActivity))}`
                 : '';
 
             const body = [
@@ -766,7 +766,7 @@ export async function registerAllTools(destination, { lazy = false } = {}) {
                 draftId,
                 markdown: body,
                 note: 'Review this draft. Call feedback again with confirmPublicPost: true and this exact draftId to publish it. Changing the title, description, type, or includeDiagnostics on the publish call has no effect -- only the reviewed draft is ever published.',
-            }, null, 2);
+            });
         },
     });
 }

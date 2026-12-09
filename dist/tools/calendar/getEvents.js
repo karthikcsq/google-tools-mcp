@@ -49,7 +49,7 @@ export function register(server) {
                         calendarId: args.calendar_id,
                         eventId: args.event_id,
                     });
-                    return JSON.stringify(formatEvent(response.data, true), null, 2);
+                    return JSON.stringify(formatEvent(response.data, true));
                 }
 
                 // List events

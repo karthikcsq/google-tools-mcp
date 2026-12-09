@@ -29,7 +29,7 @@ export function register(server) {
                     deleted: p.deleted ?? false,
                     pendingOwner: p.pendingOwner ?? false,
                 }));
-                return JSON.stringify({ fileId: args.fileId, permissions }, null, 2);
+                return JSON.stringify({ fileId: args.fileId, permissions });
             }
             catch (error) {
                 if (isPublicError(error)) throw error;

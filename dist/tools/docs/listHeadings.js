@@ -98,7 +98,7 @@ export function register(server) {
                 if (truncated) {
                     payload.note = `Only the first ${maxResults} of ${all.length} headings are shown. Raise maxResults to see the rest.`;
                 }
-                return JSON.stringify(payload, null, 2);
+                return JSON.stringify(payload);
             }
             catch (error) {
                 if (isPublicError(error)) throw error;

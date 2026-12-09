@@ -36,7 +36,7 @@ export function register(server) {
                     published: r.published || false,
                     sizeBytes: r.size ? parseInt(r.size, 10) : null,
                 }));
-                return JSON.stringify({ total: result.length, revisions: result }, null, 2);
+                return JSON.stringify({ total: result.length, revisions: result });
             }
             catch (error) {
                 if (isPublicError(error)) throw error;

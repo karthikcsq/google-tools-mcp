@@ -93,7 +93,7 @@ export function register(server) {
                     url: file.webViewLink,
                 }));
 
-                return JSON.stringify({ files }, null, 2);
+                return JSON.stringify({ files });
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error listing Drive files:", error.message || error);

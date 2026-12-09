@@ -33,7 +33,7 @@ export function register(server) {
                         content: r.content,
                         createdTime: r.createdTime,
                     })),
-                }, null, 2);
+                });
             }
             catch (error) {
                 if (isPublicError(error)) throw error;

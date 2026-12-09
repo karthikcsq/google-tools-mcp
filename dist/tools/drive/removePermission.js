@@ -24,7 +24,7 @@ export function register(server) {
                     fileId: args.fileId,
                     permissionId: args.permissionId,
                     removed: true,
-                }, null, 2);
+                });
             }
             catch (error) {
                 if (isPublicError(error)) throw error;

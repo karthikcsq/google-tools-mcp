@@ -25,7 +25,7 @@ export function register(server) {
             if (truncated) matches.pop();
             const payload = { documentId: args.documentId, tabId: args.tabId ?? null, revisionId: response.data?.revisionId ?? null, matches, truncated };
             log.info('Found document text matches:', matches.length, args.documentId);
-            return JSON.stringify(payload, null, 2);
+            return JSON.stringify(payload);
         },
     });
 }

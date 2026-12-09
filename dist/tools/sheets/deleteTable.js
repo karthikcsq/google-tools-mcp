@@ -87,7 +87,7 @@ export function register(server) {
                     message: args.deleteData
                         ? `Table "${table.name}" deleted and data cleared.`
                         : `Table "${table.name}" deleted. Data preserved in range.`,
-                }, null, 2);
+                });
             }
             catch (error) {
                 await lease?.abort();

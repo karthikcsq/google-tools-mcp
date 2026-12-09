@@ -45,7 +45,7 @@ export function register(server) {
                     trackRead(file.id, file.modifiedTime ?? null);
                     await mintDriveReadHandle(file.id, file);
                 }
-                return JSON.stringify(info, null, 2);
+                return JSON.stringify(info);
             }
             catch (error) {
                 if (isPublicError(error)) throw error;

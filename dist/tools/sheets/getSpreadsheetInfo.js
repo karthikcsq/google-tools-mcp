@@ -41,7 +41,7 @@ export function register(server) {
                             tables: sheet.tables.map((table) => ({ tableId: table.tableId, name: table.name, range: table.range })),
                         };
                     }),
-                }, null, 2);
+                });
             }
             catch (error) {
                 log.error("Error getting spreadsheet info", `${args.spreadsheetId}: ${error.message || error}`);

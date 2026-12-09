@@ -43,7 +43,7 @@ export function register(server) {
                         exportLinks: r.exportLinks || null,
                     } : {}),
                 };
-                return JSON.stringify(result, null, 2);
+                return JSON.stringify(result);
             }
             catch (error) {
                 if (isPublicError(error)) throw error;

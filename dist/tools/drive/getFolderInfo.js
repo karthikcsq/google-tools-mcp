@@ -34,7 +34,7 @@ export function register(server) {
                     description: file.description || null,
                     parentFolderId: file.parents?.[0] || null,
                 };
-                return JSON.stringify(info, null, 2);
+                return JSON.stringify(info);
             }
             catch (error) {
                 if (isPublicError(error)) throw error;

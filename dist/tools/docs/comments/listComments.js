@@ -117,7 +117,7 @@ export function register(server) {
                     count: comments.length,
                     nextPageToken: response.data.nextPageToken || undefined,
                     ...(note ? { note } : {}),
-                }, null, 2);
+                });
             }
             catch (error) {
                 if (isPublicError(error)) throw error;

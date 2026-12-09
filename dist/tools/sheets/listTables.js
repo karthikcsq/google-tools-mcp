@@ -25,7 +25,7 @@ export function register(server) {
                         sheetFilter: args.sheetName || 'All sheets',
                         tables: [],
                         message: 'No tables found. Use createTable to create a table.',
-                    }, null, 2);
+                    });
                 }
                 const tableList = tables.map((item) => ({
                     tableId: item.table.tableId,
@@ -41,7 +41,7 @@ export function register(server) {
                     sheetFilter: args.sheetName || 'All sheets',
                     count: tableList.length,
                     tables: tableList,
-                }, null, 2);
+                });
             }
             catch (error) {
                 log.error("Error listing tables:", error.message || error);

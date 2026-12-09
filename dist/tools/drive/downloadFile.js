@@ -231,7 +231,7 @@ export function register(server) {
                         EXPORT_FORMATS[file.mimeType].defaultFormat;
                 }
 
-                return JSON.stringify(result, null, 2);
+                return JSON.stringify(result);
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error(

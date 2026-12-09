@@ -98,7 +98,7 @@ export function register(server) {
                     const truncationReason = truncated
                         ? `maxResults (${maxResults}) single-page cap reached; raise maxResults (up to the maximum of 100) or use depth with maxItems for a bounded recursive traversal.`
                         : undefined;
-                    return JSON.stringify({ folders, files, truncated, ...(truncationReason ? { truncationReason } : {}) }, null, 2);
+                    return JSON.stringify({ folders, files, truncated, ...(truncationReason ? { truncationReason } : {}) });
                 }
 
                 const maxItems = args.maxItems ?? 500;
@@ -239,7 +239,7 @@ export function register(server) {
                     truncated = true;
                     truncationReason = `depth (${maxDepth}) reached; ${currentLevel.length} discovered folders not expanded`;
                 }
-                return JSON.stringify({ entries, count: entries.length, truncated, ...(truncationReason ? { truncationReason } : {}), unreadable, apiCalls }, null, 2);
+                return JSON.stringify({ entries, count: entries.length, truncated, ...(truncationReason ? { truncationReason } : {}), unreadable, apiCalls });
             }
             catch (error) {
                 if (isPublicError(error)) throw error;

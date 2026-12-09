@@ -111,7 +111,7 @@ export function register(server) {
                     range: args.range,
                     columnCount: table.columnProperties?.length || 0,
                     message: `Table "${args.name}" created successfully.`,
-                }, null, 2);
+                });
             }
             catch (error) {
                 await lease?.abort();

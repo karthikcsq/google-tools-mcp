@@ -63,7 +63,7 @@ export function register(server) {
                     result.createdItems = createdItems;
                 }
 
-                return JSON.stringify(result, null, 2);
+                return JSON.stringify(result);
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error batch updating form:", error.message || error);

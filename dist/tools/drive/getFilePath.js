@@ -38,7 +38,7 @@ export function register(server) {
 
                 const fullPath = pathParts.join('/');
 
-                return JSON.stringify({ fileId: args.fileId, path: fullPath }, null, 2);
+                return JSON.stringify({ fileId: args.fileId, path: fullPath });
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error getting file path:", error.message || error);

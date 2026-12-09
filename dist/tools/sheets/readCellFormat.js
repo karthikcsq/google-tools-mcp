@@ -124,7 +124,7 @@ export function register(server) {
                         ...(cell.userEnteredFormat ? { format: simplifyFormat(cell.userEnteredFormat) } : {}),
                         ...(cell.dataValidation ? { dataValidation: cell.dataValidation } : {}),
                     })).filter((cell) => cell.format || cell.userEnteredFormat || cell.dataValidation);
-                    return JSON.stringify({ range: observed.range, columnWidths: observed.columnWidths, cells }, null, 2);
+                    return JSON.stringify({ range: observed.range, columnWidths: observed.columnWidths, cells });
                 } catch (baselineError) {
                     if (!/bounded A1|read-handle range|resource read may cover|A1 column/i.test(baselineError?.message ?? '')) throw baselineError;
                 }
@@ -136,7 +136,7 @@ export function register(server) {
                 });
                 const sheetData = response.data.sheets?.[0]?.data?.[0];
                 if (!sheetData?.rowData) {
-                    return JSON.stringify({ range: args.range, cells: [] }, null, 2);
+                    return JSON.stringify({ range: args.range, cells: [] });
                 }
                 const startRow = sheetData.startRow ?? 0;
                 const startCol = sheetData.startColumn ?? 0;
@@ -160,7 +160,7 @@ export function register(server) {
                 }
                 const warning = 'This read uses an unbounded or named range and does not mint a readHandle. Read an explicit bounded A1 range before a formatting mutation.';
                 setResultWarning(warning);
-                return JSON.stringify({ range: args.range, cells, warnings: [warning] }, null, 2);
+                return JSON.stringify({ range: args.range, cells, warnings: [warning] });
             }
             catch (error) {
                 log.error("Error reading cell format for spreadsheet", `${args.spreadsheetId}: ${error.message || error}`);

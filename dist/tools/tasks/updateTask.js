@@ -48,7 +48,7 @@ export function register(server) {
                     status: t.status,
                     due: t.due || null,
                     completed: t.completed || null,
-                }, null, 2);
+                });
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error updating task:", error.message || error);

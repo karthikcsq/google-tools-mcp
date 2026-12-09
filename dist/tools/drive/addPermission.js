@@ -69,7 +69,7 @@ export function register(server) {
                     supportsAllDrives: true,
                     fields: 'id,type,role,emailAddress,domain,displayName,allowFileDiscovery,pendingOwner',
                 });
-                return JSON.stringify(response.data, null, 2);
+                return JSON.stringify(response.data);
             }
             catch (error) {
                 if (isPublicError(error)) throw error;

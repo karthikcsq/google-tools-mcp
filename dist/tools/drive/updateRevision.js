@@ -37,7 +37,7 @@ export function register(server) {
                     keepForever: r.keepForever || false,
                     published: r.published || false,
                     publishAuto: r.publishAuto || false,
-                }, null, 2);
+                });
             }
             catch (error) {
                 if (isPublicError(error)) throw error;

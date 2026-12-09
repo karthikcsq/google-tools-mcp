@@ -157,7 +157,7 @@ export function register(server) {
                     range: { startIndex, endIndex },
                     textStyles: result.textStyles,
                     paragraphStyles: result.paragraphStyles,
-                }, null, 2);
+                });
             } catch (error) {
                 log.error("Error in getFormatting for doc", `${args.documentId}: ${error.message || error}`);
                 if (isPublicError(error)) throw error;

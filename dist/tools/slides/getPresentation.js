@@ -76,7 +76,7 @@ export function register(server) {
                     }).filter(Boolean),
                 };
 
-                return JSON.stringify(result, null, 2);
+                return JSON.stringify(result);
             } catch (error) {
                 if (error instanceof UserError) throw error;
                 log.error("Error reading presentation:", error.message || error);

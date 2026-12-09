@@ -26,7 +26,7 @@ export function register(server) {
                     backgroundColor: cal.backgroundColor || null,
                 }));
 
-                return JSON.stringify(results, null, 2);
+                return JSON.stringify(results);
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error listing calendars:", error.message || error);

@@ -52,7 +52,7 @@ export function register(server) {
                     }
                 }
 
-                return JSON.stringify(results, null, 2);
+                return JSON.stringify(results);
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error querying freebusy:", error.message || error);

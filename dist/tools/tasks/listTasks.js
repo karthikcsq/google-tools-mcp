@@ -37,7 +37,7 @@ export function register(server) {
 
                 const response = await tasks.tasks.list(params);
                 const items = response.data.items || [];
-                return JSON.stringify(items.map((t) => formatTask(t, args.taskListId)), null, 2);
+                return JSON.stringify(items.map((t) => formatTask(t, args.taskListId)));
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error listing tasks:", error.message || error);

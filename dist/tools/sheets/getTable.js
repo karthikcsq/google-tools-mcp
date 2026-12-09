@@ -35,7 +35,7 @@ export function register(server) {
                     range,
                     columns,
                     columnCount: table.columnProperties?.length || 0,
-                }, null, 2);
+                });
             }
             catch (error) {
                 log.error("Error getting table details:", error.message || error);

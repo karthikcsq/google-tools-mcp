@@ -44,7 +44,7 @@ export function register(server) {
                     formId: args.formId,
                     message: 'Publish settings updated successfully.',
                     appliedSettings: body,
-                }, null, 2);
+                });
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error setting publish settings:", error.message || error);

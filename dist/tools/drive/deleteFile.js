@@ -42,7 +42,7 @@ export function register(server) {
                         fileName,
                         type: isFolder ? 'folder' : 'file',
                         message: `Permanently deleted ${isFolder ? 'folder' : 'file'} "${fileName}".`,
-                    }, null, 2);
+                    });
                 }
                 else {
                     await lease.remove(() => drive.files.update({
@@ -59,7 +59,7 @@ export function register(server) {
                         fileName,
                         type: isFolder ? 'folder' : 'file',
                         message: `Moved ${isFolder ? 'folder' : 'file'} "${fileName}" to trash. It can be restored from the trash.`,
-                    }, null, 2);
+                    });
                 }
             }
             catch (error) {

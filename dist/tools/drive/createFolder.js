@@ -34,7 +34,7 @@ export function register(server) {
                     id: folder.id,
                     name: folder.name,
                     url: folder.webViewLink,
-                }, null, 2);
+                });
             }
             catch (error) {
                 if (isPublicError(error)) throw error;

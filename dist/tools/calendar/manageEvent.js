@@ -100,7 +100,7 @@ export function register(server) {
                     };
 
                     const response = await calendar.events.insert(params);
-                    return JSON.stringify(formatResult('created', response.data), null, 2);
+                    return JSON.stringify(formatResult('created', response.data));
                 }
 
                 if (args.action === 'update') {
@@ -124,7 +124,7 @@ export function register(server) {
                     };
 
                     const response = await calendar.events.update(params);
-                    return JSON.stringify(formatResult('updated', response.data), null, 2);
+                    return JSON.stringify(formatResult('updated', response.data));
                 }
 
                 throw publicError(`Unknown action: ${args.action}`);

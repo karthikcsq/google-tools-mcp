@@ -107,7 +107,7 @@ export function register(server) {
                     ...(readHandle ? { readHandleNote: 'This spreadsheet was read after creation. The returned readHandle authorizes only its captured bounded range.' } : {}),
                     ...(observedRanges ? { observedRanges } : {}),
                     ...(readStateWarning ? { warnings: [readStateWarning] } : {}),
-                }, null, 2);
+                });
             }
             catch (error) {
                 log.error("Error creating spreadsheet:", error.message || error);

@@ -16,7 +16,7 @@ export function register(server) {
 
             try {
                 const response = await tasks.tasklists.insert({ requestBody: { title: args.title } });
-                return JSON.stringify({ id: response.data.id, title: response.data.title }, null, 2);
+                return JSON.stringify({ id: response.data.id, title: response.data.title });
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error creating task list:", error.message || error);

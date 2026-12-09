@@ -128,7 +128,7 @@ export function register(server) {
                     }),
                     ...(readStateWarning && { warnings: [readStateWarning] }),
                     ...(observedRanges ? { observedRanges } : {}),
-                }, null, 2);
+                });
             }
             catch (error) {
                 if (isPublicError(error)) throw error;

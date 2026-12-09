@@ -97,7 +97,7 @@ export function register(server) {
                     url: file.webViewLink,
                     mimeType: file.mimeType,
                     size: file.size,
-                }, null, 2);
+                });
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error uploading file:", error.message || error);

@@ -79,7 +79,7 @@ export function register(server) {
                         index: newTabProps.index,
                         parentTabId: newTabProps.parentTabId,
                         nestingLevel: newTabProps.nestingLevel,
-                    }, null, 2);
+                    });
                 }
                 return 'Tab created successfully, but could not retrieve the new tab details.';
             }
