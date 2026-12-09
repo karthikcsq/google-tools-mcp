@@ -62,8 +62,10 @@ export async function verifyPackedConsumer({
     const packageDirectory = path.join(scratch, 'packages');
     const consumerDirectory = path.join(scratch, 'consumer');
     const npm = npmInvocation(env);
+    // A shared cache keeps tarballs but must not serve stale metadata: a fresh
+    // consumer resolves the newest in-range dependency, so this check must too.
     const scopedEnv = useNpmCache
-        ? { ...env, npm_config_prefer_offline: 'true' }
+        ? { ...env, npm_config_prefer_online: 'true' }
         : { ...env, npm_config_cache: path.join(scratch, 'npm-cache') };
     try {
         await fs.mkdir(packageDirectory, { recursive: true });
