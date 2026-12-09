@@ -221,13 +221,24 @@ beforeEach(() => {
     fakeDrive = undefined;
 });
 
+/** Width of the single deleteContentRange the tool issued. */
+function deletedWidth(batches) {
+    const deletes = requestsOf(batches, 'deleteContentRange');
+    expect(deletes).toHaveLength(1);
+    const { startIndex, endIndex } = deletes[0].deleteContentRange.range;
+    return endIndex - startIndex;
+}
+
+const SECTIONS_BOUNDS = boundsOf(SECTIONS);
+// Width of the "Roadmap" section body: just after its heading to the start of "Risks".
+const ROADMAP_WIDTH = SECTIONS_BOUNDS[4].start - SECTIONS_BOUNDS[1].end;
+const LONG_HEADING = 'A deliberately long heading that runs well past any preview truncation boundary used by the structural index';
+
 describe('replaceRangeWithMarkdown — section-scoped replacement', () => {
     it('replaces exactly the section under a heading and touches nothing before it', async () => {
-        const body = buildBody(SECTIONS);
-        const bounds = boundsOf(SECTIONS);
-        const sectionStart = bounds[1].end;   // just after the "Roadmap" heading
-        const sectionEnd = bounds[4].start;   // start of the "Risks" heading
-        const { batches, replace } = useDocument(body);
+        const sectionStart = SECTIONS_BOUNDS[1].end;   // just after the "Roadmap" heading
+        const sectionEnd = SECTIONS_BOUNDS[4].start;   // start of the "Risks" heading
+        const { batches, replace } = useDocument(buildBody(SECTIONS));
 
         const output = await replace({
             target: { afterHeading: 'Roadmap' },
@@ -238,18 +249,17 @@ describe('replaceRangeWithMarkdown — section-scoped replacement', () => {
 
         // Nothing is addressed before the section start: the preceding headings
         // and the intro paragraph are untouched by construction.
-        for (const index of touchedIndices(batches)) {
+        const touched = touchedIndices(batches);
+        expect(touched.length).toBeGreaterThan(0);
+        for (const index of touched) {
             expect(index).toBeGreaterThanOrEqual(sectionStart);
         }
 
         // The old content is deleted from its shifted position, and the shift is
         // exactly the measured insert length — so the delete lands on the old
         // section and not one character into "Risks".
-        const deletes = requestsOf(batches, 'deleteContentRange');
-        expect(deletes).toHaveLength(1);
-        const { startIndex, endIndex } = deletes[0].deleteContentRange.range;
-        expect(endIndex - startIndex).toBe(sectionEnd - sectionStart);
-        const inserted = startIndex - sectionStart;
+        expect(deletedWidth(batches)).toBe(sectionEnd - sectionStart);
+        const inserted = requestsOf(batches, 'deleteContentRange')[0].deleteContentRange.range.startIndex - sectionStart;
         expect(inserted).toBeGreaterThan(0);
         // Insert first, delete second: nothing is ever missing from the document.
         const order = batches.findIndex((batch) => batch.requests.some((r) => 'insertText' in r));
@@ -258,10 +268,7 @@ describe('replaceRangeWithMarkdown — section-scoped replacement', () => {
     });
 
     it('neutralizes the range\'s own first paragraph so inserted content inherits no list membership', async () => {
-        const body = buildBody(SECTIONS);
-        const bounds = boundsOf(SECTIONS);
-        const sectionStart = bounds[1].end;
-        const { batches, replace } = useDocument(body);
+        const { batches, replace } = useDocument(buildBody(SECTIONS));
 
         await replace({
             target: { afterHeading: 'Roadmap' },
@@ -272,8 +279,8 @@ describe('replaceRangeWithMarkdown — section-scoped replacement', () => {
         expect(cleanup).toHaveLength(1);
         // Scoped to the first paragraph OF THE RANGE (a list item we delete
         // anyway), never to the surviving paragraph that follows the range.
-        expect(cleanup[0].deleteParagraphBullets.range.startIndex).toBe(sectionStart);
-        expect(cleanup[0].deleteParagraphBullets.range.endIndex).toBe(bounds[2].end);
+        expect(cleanup[0].deleteParagraphBullets.range.startIndex).toBe(SECTIONS_BOUNDS[1].end);
+        expect(cleanup[0].deleteParagraphBullets.range.endIndex).toBe(SECTIONS_BOUNDS[2].end);
         const styleReset = requestsOf(batches, 'updateParagraphStyle')
             .find((r) => r.updateParagraphStyle.paragraphStyle.namedStyleType === 'NORMAL_TEXT');
         expect(styleReset).toBeDefined();
@@ -281,97 +288,71 @@ describe('replaceRangeWithMarkdown — section-scoped replacement', () => {
         expect(batches[0].requests.some((r) => 'deleteParagraphBullets' in r)).toBe(true);
         expect(batches[0].requests.some((r) => 'insertText' in r)).toBe(false);
     });
+});
 
-    it('preserveHeading:false moves the start boundary onto the heading paragraph', async () => {
-        const bounds = boundsOf(SECTIONS);
-        const { replace } = useDocument(buildBody(SECTIONS));
-
-        const output = await replace({
-            target: { afterHeading: 'Roadmap' },
-            preserveHeading: false,
-            markdown: '## Roadmap (revised)\n\n- one\n',
-            dryRun: true,
-        });
-
-        expect(output).toContain(`Resolved range: ${bounds[1].start}-${bounds[4].start}`);
-    });
-
-    it('resolves a section by headingId and runs it to the end of the body when no heading follows', async () => {
-        const specs = [
-            { text: 'Intro', style: 'HEADING_1' },
-            { text: 'Notes', style: 'HEADING_2', headingId: 'h.notes' },
-            { text: 'old note' },
-        ];
-        const bounds = boundsOf(specs);
-        const bodyEnd = bounds[bounds.length - 1].end;
-        const { replace } = useDocument(buildBody(specs));
-
-        const output = await replace({
-            target: { headingId: 'h.notes' },
-            markdown: 'new note\n',
-            dryRun: true,
-        });
-
-        expect(output).toContain(`Resolved range: ${bounds[1].end}-${bodyEnd - 1}`);
-    });
-
-    it('includes deeper sub-headings in the section and stops at the next same-level heading', async () => {
-        const specs = [
-            { text: 'Part one', style: 'HEADING_2' },
-            { text: 'Detail', style: 'HEADING_3' },
-            { text: 'body text' },
-            { text: 'Part two', style: 'HEADING_2' },
-            { text: 'more' },
-        ];
-        const bounds = boundsOf(specs);
-        const { replace } = useDocument(buildBody(specs));
-
-        const output = await replace({
-            target: { afterHeading: 'Part one' },
-            markdown: 'replacement\n',
-            dryRun: true,
-        });
-
-        expect(output).toContain(`Resolved range: ${bounds[0].end}-${bounds[3].start}`);
-        expect(output).toContain('heading (level 3)');
-    });
-
-    it('matches a heading longer than the 60/80-character index preview', async () => {
-        const longHeading = 'A deliberately long heading that runs well past any preview truncation boundary used by the structural index';
-        const specs = [
-            { text: longHeading, style: 'HEADING_2' },
-            { text: 'section body' },
-        ];
-        const bounds = boundsOf(specs);
-        const { replace } = useDocument(buildBody(specs));
-
-        const output = await replace({
-            // Whitespace-normalized, case-insensitive full-text match.
-            target: { afterHeading: `  ${longHeading.toUpperCase()}  ` },
-            markdown: 'replacement\n',
-            dryRun: true,
-        });
-
-        expect(output).toContain(`Resolved range: ${bounds[0].end}-${bounds[1].end - 1}`);
+describe('replaceRangeWithMarkdown — dryRun range resolution', () => {
+    // Each row: document specs, extra tool args, and the exact report fragments
+    // (built from the recomputed bounds) the dry run must contain.
+    it.each([
+        ['preserveHeading:false moves the start boundary onto the heading paragraph',
+            SECTIONS, { target: { afterHeading: 'Roadmap' }, preserveHeading: false, markdown: '## Roadmap (revised)\n\n- one\n' },
+            (b) => [`Resolved range: ${b[1].start}-${b[4].start}`]],
+        ['resolves a section by headingId and runs it to the end of the body when no heading follows',
+            [{ text: 'Intro', style: 'HEADING_1' }, { text: 'Notes', style: 'HEADING_2', headingId: 'h.notes' }, { text: 'old note' }],
+            { target: { headingId: 'h.notes' }, markdown: 'new note\n' },
+            (b) => [`Resolved range: ${b[1].end}-${b[2].end - 1}`]],
+        ['includes deeper sub-headings in the section and stops at the next same-level heading',
+            [
+                { text: 'Part one', style: 'HEADING_2' },
+                { text: 'Detail', style: 'HEADING_3' },
+                { text: 'body text' },
+                { text: 'Part two', style: 'HEADING_2' },
+                { text: 'more' },
+            ],
+            { target: { afterHeading: 'Part one' }, markdown: 'replacement\n' },
+            (b) => [`Resolved range: ${b[0].end}-${b[3].start}`, 'heading (level 3)']],
+        // Whitespace-normalized, case-insensitive full-text match on a heading
+        // longer than the 60/80-character index preview.
+        ['matches a heading longer than the 60/80-character index preview',
+            [{ text: LONG_HEADING, style: 'HEADING_2' }, { text: 'section body' }],
+            { target: { afterHeading: `  ${LONG_HEADING.toUpperCase()}  ` }, markdown: 'replacement\n' },
+            (b) => [`Resolved range: ${b[0].end}-${b[1].end - 1}`]],
+        ['treats a trailing heading with nothing under it as an append, not a backwards range',
+            [{ text: 'Body text' }, { text: 'Appendix', style: 'HEADING_2' }],
+            { target: { afterHeading: 'Appendix' }, markdown: '- added\n' },
+            (b) => [`Resolved range: ${b[1].end - 1}-${b[1].end - 1}`, 'Would INSERT']],
+        ['allows a mid-paragraph range when the caller passes explicit indices',
+            [{ text: 'Alpha beta gamma' }, { text: 'next' }],
+            { target: { startIndex: 7, endIndex: 11 }, markdown: 'delta\n' },
+            () => ['Resolved range: 7-11', 'starts mid-paragraph']],
+        ['dryRun resolves and reports without issuing a single write',
+            SECTIONS, { target: { afterHeading: 'Roadmap' }, markdown: '- x\n' },
+            () => ['DRY RUN — nothing was written.', 'Covered elements:']],
+    ])('%s', async (_label, specs, args, fragments) => {
+        const { batchUpdate, replace } = useDocument(buildBody(specs));
+        const output = await replace({ ...args, dryRun: true });
+        for (const fragment of fragments(boundsOf(specs))) expect(output).toContain(fragment);
+        expect(batchUpdate).not.toHaveBeenCalled();
     });
 });
 
 describe('replaceRangeWithMarkdown — list nesting inside a range (#104)', () => {
+    const expectNestedList = (batches) => {
+        expect(requestsOf(batches, 'insertText').filter((r) => r.insertText.text === '\t')).toHaveLength(2);
+        const bullets = requestsOf(batches, 'createParagraphBullets');
+        expect(bullets).toHaveLength(1);
+        expect(bullets[0].createParagraphBullets.bulletPreset).toBe('NUMBERED_DECIMAL_ALPHA_ROMAN');
+    };
+
     it('emits per-level tabs and createParagraphBullets for a nested ordered list', async () => {
-        const body = buildBody(SECTIONS);
-        const { batches, replace } = useDocument(body);
+        const { batches, replace } = useDocument(buildBody(SECTIONS));
 
         await replace({
             target: { afterHeading: 'Roadmap' },
             markdown: '1. one\n   1. nested a\n   2. nested b\n2. two\n',
         });
 
-        const tabInserts = requestsOf(batches, 'insertText')
-            .filter((r) => r.insertText.text === '\t');
-        expect(tabInserts).toHaveLength(2);
-        const bullets = requestsOf(batches, 'createParagraphBullets');
-        expect(bullets).toHaveLength(1);
-        expect(bullets[0].createParagraphBullets.bulletPreset).toBe('NUMBERED_DECIMAL_ALPHA_ROMAN');
+        expectNestedList(batches);
     });
 
     it('round-trips a nested ordered list exported by readDocument back into the same range', async () => {
@@ -401,83 +382,38 @@ describe('replaceRangeWithMarkdown — list nesting inside a range (#104)', () =
 
         // Two nested items go back in as two tab-indented paragraphs under one
         // merged bullet range: the nesting survived the round trip.
-        expect(requestsOf(batches, 'insertText').filter((r) => r.insertText.text === '\t')).toHaveLength(2);
-        expect(requestsOf(batches, 'createParagraphBullets')).toHaveLength(1);
+        expectNestedList(batches);
     });
 });
 
-describe('replaceRangeWithMarkdown — insertion mode', () => {
-    it('startIndex == endIndex inserts through an owned seam paragraph and removes it', async () => {
-        const specs = [
-            { text: 'first', bullet: { listId: 'list-1', nestingLevel: 0 } },
-            { text: 'second', bullet: { listId: 'list-1', nestingLevel: 0 } },
-        ];
-        const bounds = boundsOf(specs);
-        const at = bounds[1].start;
-        const { batches, replace } = useDocument(buildBody(specs));
-
-        const output = await replace({
-            target: { startIndex: at, endIndex: at },
-            markdown: '## A heading in the middle\n',
-        });
-
-        expect(output).toContain(`Inserted `);
-        // A one-character seam paragraph is created and neutralized first, so the
-        // inserted heading does not join the existing bulleted list...
-        const seam = batches[0].requests[0];
-        expect(seam.insertText).toEqual({ location: { index: at }, text: '\n' });
-        expect(batches[0].requests.some((r) => 'deleteParagraphBullets' in r)).toBe(true);
-        // ...and the seam is removed afterwards, exactly one character wide.
-        const deletes = requestsOf(batches, 'deleteContentRange');
-        expect(deletes).toHaveLength(1);
-        const range = deletes[0].deleteContentRange.range;
-        expect(range.endIndex - range.startIndex).toBe(1);
-    });
-});
-
-describe('replaceRangeWithMarkdown — empty sections', () => {
-    it('fills an empty section between two headings through the seam, deleting nothing', async () => {
-        const specs = [
-            { text: 'Roadmap', style: 'HEADING_2' },
-            { text: 'Risks', style: 'HEADING_2' },
-            { text: 'none' },
-        ];
+describe('replaceRangeWithMarkdown — insertion through an owned seam paragraph', () => {
+    // A one-character seam paragraph is created and neutralized first, so the
+    // inserted content does not join a neighbouring list, and the seam is
+    // removed afterwards, exactly one character wide; nothing else is deleted.
+    it.each([
+        ['startIndex == endIndex inserts between two list items',
+            [{ text: 'first', bullet: { listId: 'list-1', nestingLevel: 0 } }, { text: 'second', bullet: { listId: 'list-1', nestingLevel: 0 } }],
+            (b) => ({ startIndex: b[1].start, endIndex: b[1].start }), '## A heading in the middle\n'],
+        // Only the seam is removed; the "Risks" section is untouched.
+        ['an empty section between two headings is filled',
+            [{ text: 'Roadmap', style: 'HEADING_2' }, { text: 'Risks', style: 'HEADING_2' }, { text: 'none' }],
+            () => ({ afterHeading: 'Roadmap' }), '- first item\n'],
+    ])('%s', async (_label, specs, target, markdown) => {
         const bounds = boundsOf(specs);
         const { batches, replace } = useDocument(buildBody(specs));
 
-        const output = await replace({
-            target: { afterHeading: 'Roadmap' }, markdown: '- first item\n',
-        });
+        const output = await replace({ target: target(bounds), markdown });
 
         expect(output).toContain(`Inserted `);
         expect(batches[0].requests[0].insertText).toEqual({ location: { index: bounds[1].start }, text: '\n' });
-        const deletes = requestsOf(batches, 'deleteContentRange');
-        expect(deletes).toHaveLength(1);
-        // Only the seam is removed; the "Risks" section is untouched.
-        const range = deletes[0].deleteContentRange.range;
-        expect(range.endIndex - range.startIndex).toBe(1);
-    });
-
-    it('treats a trailing heading with nothing under it as an append, not a backwards range', async () => {
-        const specs = [{ text: 'Body text' }, { text: 'Appendix', style: 'HEADING_2' }];
-        const bounds = boundsOf(specs);
-        const maxIndex = bounds[1].end - 1;
-        const { replace } = useDocument(buildBody(specs));
-
-        const output = await replace({
-            target: { afterHeading: 'Appendix' }, markdown: '- added\n', dryRun: true,
-        });
-
-        expect(output).toContain(`Resolved range: ${maxIndex}-${maxIndex}`);
-        expect(output).toContain(`Would INSERT`);
+        expect(batches[0].requests.some((r) => 'deleteParagraphBullets' in r)).toBe(true);
+        expect(deletedWidth(batches)).toBe(1);
     });
 });
 
 describe('replaceRangeWithMarkdown — tab-scoped ranges', () => {
     it('resolves the range inside the named tab and stamps tabId on every request', async () => {
-        const body = buildBody(SECTIONS);
-        const bounds = boundsOf(SECTIONS);
-        const { batches, replace } = useDocument(body, { tabId: 'tab-42' });
+        const { batches, replace } = useDocument(buildBody(SECTIONS), { tabId: 'tab-42' });
 
         await replace({
             tabId: 'tab-42',
@@ -490,105 +426,17 @@ describe('replaceRangeWithMarkdown — tab-scoped ranges', () => {
             const target = value.range ?? value.location;
             if (target) expect(target.tabId).toBe('tab-42');
         }
-        const deletes = requestsOf(batches, 'deleteContentRange');
-        expect(deletes[0].deleteContentRange.range.endIndex
-            - deletes[0].deleteContentRange.range.startIndex).toBe(bounds[4].start - bounds[1].end);
-    });
-
-    it('rejects an unknown tab before touching the document', async () => {
-        const { batchUpdate, replace } = useDocument(buildBody(SECTIONS), { tabId: 'tab-42' });
-
-        await expect(replace({
-            tabId: 'nope',
-            target: { afterHeading: 'Roadmap' },
-            markdown: 'x\n',
-        })).rejects.toThrow(/Tab with ID "nope" not found/);
-        expect(batchUpdate).not.toHaveBeenCalled();
+        expect(deletedWidth(batches)).toBe(ROADMAP_WIDTH);
     });
 });
 
-describe('replaceRangeWithMarkdown — error tiers', () => {
-    it('refuses an empty replacement and points at deleteRange', async () => {
-        const { replace } = useDocument(buildBody(SECTIONS));
-        await expect(replace({
-            target: { startIndex: 2, endIndex: 5 }, markdown: '   \n',
-        })).rejects.toThrow(/deleteRange/);
-    });
-
-    it('rejects a range that runs past the end of the body and names the index read', async () => {
-        const { batchUpdate, replace } = useDocument(buildBody(SECTIONS));
-        const bounds = boundsOf(SECTIONS);
-        const past = bounds[bounds.length - 1].end + 50;
-        await expect(replace({
-            target: { startIndex: 2, endIndex: past }, markdown: 'x\n',
-        })).rejects.toThrow(/runs past the end.*format='index'/s);
-        expect(batchUpdate).not.toHaveBeenCalled();
-    });
-
-    it('rejects a range whose boundary falls inside a table, naming the table', async () => {
-        const specs = [
-            { text: 'Before' },
-            { table: { rows: 2, columns: 3, length: 30 } },
-            { text: 'After' },
-        ];
-        const bounds = boundsOf(specs);
-        const { replace } = useDocument(buildBody(specs));
-        await expect(replace({
-            target: { startIndex: bounds[1].start + 5, endIndex: bounds[2].start },
-            markdown: 'x\n',
-        })).rejects.toThrow(/2x3 table at/);
-    });
-
-    it('lists the available headings when the heading is not found', async () => {
-        const { replace } = useDocument(buildBody(SECTIONS));
-        await expect(replace({
-            target: { afterHeading: 'Nonexistent' }, markdown: 'x\n',
-        })).rejects.toThrow(/Headings present:[\s\S]*Roadmap/);
-    });
-
-    it('lists candidates when the heading text is ambiguous', async () => {
-        const specs = [
-            { text: 'Notes', style: 'HEADING_2', headingId: 'h.a' },
-            { text: 'a' },
-            { text: 'Notes', style: 'HEADING_2', headingId: 'h.b' },
-            { text: 'b' },
-        ];
-        const { replace } = useDocument(buildBody(specs));
-        await expect(replace({
-            target: { afterHeading: 'Notes' }, markdown: 'x\n',
-        })).rejects.toThrow(/Found 2 headings matching heading "Notes"[\s\S]*headingId/);
-    });
-
-    it('rejects a text-located range that splits a paragraph, and names the whole paragraph', async () => {
-        const specs = [{ text: 'Alpha beta gamma' }, { text: 'next' }];
-        const bounds = boundsOf(specs);
-        const { replace } = useDocument(buildBody(specs));
-        await expect(replace({
-            target: { textToFind: 'beta' }, markdown: '- x\n',
-        })).rejects.toThrow(
-            new RegExp(`splits a paragraph[\\s\\S]*${bounds[0].start}-${bounds[0].end}`),
-        );
-    });
-
-    it('allows the same mid-paragraph range when the caller passes explicit indices', async () => {
-        const specs = [{ text: 'Alpha beta gamma' }, { text: 'next' }];
-        const { replace } = useDocument(buildBody(specs));
-        const output = await replace({
-            target: { startIndex: 7, endIndex: 11 }, markdown: 'delta\n', dryRun: true,
-        });
-        expect(output).toContain('Resolved range: 7-11');
-        expect(output).toContain('starts mid-paragraph');
-    });
-
-    it('reports a text search miss with the diagnosis, not a bare "not found"', async () => {
-        const { replace } = useDocument(buildBody(SECTIONS));
-        await expect(replace({
-            target: { textToFind: 'nowhere in this document at all' }, markdown: 'x\n',
-        })).rejects.toThrow(/Could not find/);
-    });
-});
-
-describe('replaceRangeWithMarkdown — fidelity is scoped to the range', () => {
+describe('replaceRangeWithMarkdown — rejected before any write', () => {
+    const TABLE_SPECS = [
+        { text: 'Before' },
+        { table: { rows: 2, columns: 3, length: 30 } },
+        { text: 'After' },
+    ];
+    const SPLIT_SPECS = [{ text: 'Alpha beta gamma' }, { text: 'next' }];
     const WITH_IMAGES = [
         { text: 'Title', style: 'HEADING_1' },
         { text: 'diagram', image: 'img-1' },
@@ -598,46 +446,56 @@ describe('replaceRangeWithMarkdown — fidelity is scoped to the range', () => {
         { text: 'another diagram', image: 'img-2' },
     ];
 
-    it('proceeds silently when the range is clean even though the rest of the document is not', async () => {
-        const { batchUpdate, replace } = useDocument(buildBody(WITH_IMAGES));
-        const output = await replace({
-            target: { afterHeading: 'Roadmap' }, markdown: '- rewritten\n',
-        });
-        expect(output).not.toMatch(/Fidelity warnings/);
-        expect(batchUpdate).toHaveBeenCalled();
-    });
-
-    it('blocks by default when the range itself holds an image, naming what would be lost', async () => {
-        const { batchUpdate, replace } = useDocument(buildBody(WITH_IMAGES));
-        await expect(replace({
-            target: { afterHeading: 'Risks' }, markdown: '- rewritten\n',
-        })).rejects.toThrow(/cannot represent[\s\S]*image\(s\)/);
+    it.each([
+        ['an unknown tab', SECTIONS, { tabId: 'tab-42' }, { tabId: 'nope', target: { afterHeading: 'Roadmap' }, markdown: 'x\n' },
+            () => /Tab with ID "nope" not found/],
+        ['an empty replacement, pointing at deleteRange', SECTIONS, {}, { target: { startIndex: 2, endIndex: 5 }, markdown: '   \n' },
+            () => /deleteRange/],
+        ['a range that runs past the end of the body, naming the index read', SECTIONS, {},
+            { target: { startIndex: 2, endIndex: SECTIONS_BOUNDS[5].end + 50 }, markdown: 'x\n' },
+            () => /runs past the end.*format='index'/s],
+        ['a range whose boundary falls inside a table, naming the table', TABLE_SPECS, {},
+            { target: { startIndex: boundsOf(TABLE_SPECS)[1].start + 5, endIndex: boundsOf(TABLE_SPECS)[2].start }, markdown: 'x\n' },
+            () => /2x3 table at/],
+        ['a missing heading, listing the available headings', SECTIONS, {}, { target: { afterHeading: 'Nonexistent' }, markdown: 'x\n' },
+            () => /Headings present:[\s\S]*Roadmap/],
+        ['an ambiguous heading, listing candidates', [
+            { text: 'Notes', style: 'HEADING_2', headingId: 'h.a' },
+            { text: 'a' },
+            { text: 'Notes', style: 'HEADING_2', headingId: 'h.b' },
+            { text: 'b' },
+        ], {}, { target: { afterHeading: 'Notes' }, markdown: 'x\n' },
+        () => /Found 2 headings matching heading "Notes"[\s\S]*headingId/],
+        ['a text-located range that splits a paragraph, naming the whole paragraph', SPLIT_SPECS, {},
+            { target: { textToFind: 'beta' }, markdown: '- x\n' },
+            (b) => new RegExp(`splits a paragraph[\\s\\S]*${b[0].start}-${b[0].end}`)],
+        // A text search miss carries the diagnosis, not a bare "not found".
+        ['a text search miss', SECTIONS, {}, { target: { textToFind: 'nowhere in this document at all' }, markdown: 'x\n' },
+            () => /Could not find/],
+        // Fidelity is scoped to the range: blocks by default when the range
+        // itself holds an image, naming what would be lost.
+        ['a range holding an image (fidelity loss)', WITH_IMAGES, {}, { target: { afterHeading: 'Risks' }, markdown: '- rewritten\n' },
+            () => /cannot represent[\s\S]*image\(s\)/],
+    ])('rejects %s', async (_label, specs, options, args, message) => {
+        const { batchUpdate, replace } = useDocument(buildBody(specs), options);
+        await expect(replace(args)).rejects.toThrow(message(boundsOf(specs)));
         expect(batchUpdate).not.toHaveBeenCalled();
     });
 
-    it("onFidelityLoss:'warn' proceeds and reports the loss", async () => {
+    it.each([
+        ['proceeds silently when the range is clean even though the rest of the document is not', 'Roadmap', {},
+            (output) => expect(output).not.toMatch(/Fidelity warnings/)],
+        ["onFidelityLoss:'warn' proceeds and reports the loss", 'Risks', { onFidelityLoss: 'warn' },
+            (output) => expect(output).toMatch(/Fidelity warnings[\s\S]*image\(s\)/)],
+    ])('fidelity: %s', async (_label, afterHeading, extra, expectReport) => {
         const { batchUpdate, replace } = useDocument(buildBody(WITH_IMAGES));
-        const output = await replace({
-            target: { afterHeading: 'Risks' }, markdown: '- rewritten\n', onFidelityLoss: 'warn',
-        });
-        expect(output).toMatch(/Fidelity warnings[\s\S]*image\(s\)/);
+        expectReport(await replace({ target: { afterHeading }, markdown: '- rewritten\n', ...extra }));
         expect(batchUpdate).toHaveBeenCalled();
     });
 });
 
-describe('replaceRangeWithMarkdown — dryRun and partial-failure reporting', () => {
-    it('dryRun resolves and reports without issuing a single write', async () => {
-        const { batchUpdate, replace } = useDocument(buildBody(SECTIONS));
-        const output = await replace({
-            target: { afterHeading: 'Roadmap' }, markdown: '- x\n', dryRun: true,
-        });
-        expect(output).toContain('DRY RUN — nothing was written.');
-        expect(output).toContain('Covered elements:');
-        expect(batchUpdate).not.toHaveBeenCalled();
-    });
-
+describe('replaceRangeWithMarkdown — partial-failure reporting', () => {
     it('reports both copies and the exact leftover range after a non-revision delete failure', async () => {
-        const bounds = boundsOf(SECTIONS);
         const { documentId, batches, replace } = useDocument(buildBody(SECTIONS), { failDelete: true });
         const { toolFailure } = await import('../dist/mcpServer.js');
 
@@ -649,8 +507,8 @@ describe('replaceRangeWithMarkdown — dryRun and partial-failure reporting', ()
         expect(diagnostic).toContain('HTTP 500');
         expect(diagnostic).toMatch(/contains BOTH copies[\s\S]*deleteRange/);
 
+        expect(deletedWidth(batches)).toBe(ROADMAP_WIDTH);
         const attempted = requestsOf(batches, 'deleteContentRange')[0].deleteContentRange.range;
-        expect(attempted.endIndex - attempted.startIndex).toBe(bounds[4].start - bounds[1].end);
         expect(failure.message).toContain('old content is at ' + attempted.startIndex + '-' + attempted.endIndex);
         expect(failure.message).not.toMatch(/do NOT delete a numeric range/i);
     });
@@ -690,7 +548,6 @@ describe('replaceRangeWithMarkdown — dryRun and partial-failure reporting', ()
         expect(failure.message).not.toContain(`${attempted.startIndex}-${attempted.endIndex}`);
         expect(failure.message).not.toMatch(/old content is at \d+-\d+/);
     });
-
 });
 
 describe('replaceRangeWithMarkdown — WriteControl chain', () => {
@@ -701,10 +558,11 @@ describe('replaceRangeWithMarkdown — WriteControl chain', () => {
             target: { afterHeading: 'Roadmap' }, markdown: '- one\n- two\n',
         });
 
-        expect(batches[0].writeControl).toEqual({ requiredRevisionId: 'rev-read' });
-        // Every subsequent batch requires the revision the previous one produced.
-        for (let i = 1; i < batches.length; i += 1) {
-            expect(batches[i].writeControl).toEqual({ requiredRevisionId: `rev-${i}` });
-        }
+        // The first batch requires the read revision; every subsequent batch
+        // requires the revision the previous one produced.
+        expect(batches.length).toBeGreaterThan(1);
+        expect(batches.map((batch) => batch.writeControl)).toEqual(
+            batches.map((_, i) => ({ requiredRevisionId: i === 0 ? 'rev-read' : `rev-${i}` })),
+        );
     });
 });
