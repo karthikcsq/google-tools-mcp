@@ -39,42 +39,19 @@ function read(documentId, args = {}) {
 }
 
 function tabDoc(tabId, content, lists) {
-    return {
-        data: {
-            tabs: [{
-                tabProperties: { tabId, title: tabId },
-                documentTab: { body: { content }, lists },
-            }],
-        },
-    };
+    return { data: { tabs: [{ tabProperties: { tabId, title: tabId }, documentTab: { body: { content }, lists } }] } };
 }
 
 describe('readDocument local workspace and fidelity warnings', () => {
     it('allows a title-only modifiedTime change after a text read with structured body content (#108)', async () => {
         const documentId = 'read-title-change';
-        const fullDoc = {
-            data: {
-                body: {
-                    content: [
-                        {
-                            paragraph: {
-                                paragraphStyle: { namedStyleType: 'HEADING_1' },
-                                elements: [{ textRun: { content: 'Run of show\n' } }],
-                            },
-                        },
-                        {
-                            paragraph: {
-                                bullet: { listId: 'agenda-list', nestingLevel: 0 },
-                                elements: [{ textRun: { content: 'Doors open at six.\n' } }],
-                            },
-                        },
-                    ],
-                },
-                lists: {
-                    'agenda-list': { listProperties: { nestingLevels: [{ glyphSymbol: '•' }] } },
-                },
-            },
-        };
+        const fullDoc = { data: {
+            body: { content: [
+                paragraph([textRun('Run of show\n')], { paragraphStyle: { namedStyleType: 'HEADING_1' } }),
+                paragraph([textRun('Doors open at six.\n')], { bullet: { listId: 'agenda-list', nestingLevel: 0 } }),
+            ] },
+            lists: { 'agenda-list': { listProperties: { nestingLevels: [{ glyphSymbol: '•' }] } } },
+        } };
         const textOnlyDoc = docWithBody(fullDoc.data.body.content.map((element) => ({
             paragraph: { elements: element.paragraph.elements },
         })));
