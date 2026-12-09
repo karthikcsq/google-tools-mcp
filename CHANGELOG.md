@@ -23,6 +23,7 @@ into one release.
 PR [#229](https://github.com/karthikcsq/google-tools-mcp/pull/229) by [@ElliotDrel](https://github.com/ElliotDrel), with Codex implementation.
 
 - Give remote OAuth handoffs 60 minutes from `auth start`, include the deadline in its JSON output, and report how long ago an expired link lapsed. Fixes #216.
+- Run `auth start` and `auth complete` with the same version to preserve the pending flow.
 
 ## [4.0.0] - 2026-12-02
 

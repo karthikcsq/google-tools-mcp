@@ -100,6 +100,39 @@ test('split consent enforces the reported one-hour deadline and sweeps expired f
     expect(await readdir(profile)).not.toContain(path.basename(stale.file));
 }, 90000);
 
+test.each([
+    [10, -1, null],
+    [10, 1, 'expired less than a minute ago'],
+    [60, 0, 'expired less than a minute ago'],
+    [60, 59_999, 'expired less than a minute ago'],
+    [60, 60_000, 'expired 1 minute ago'],
+])('honors a %i-minute record at deadline offset %i ms', async (minutes, offset, error) => {
+    const now = Date.UTC(2030, 0, 1);
+    const flow = await start({ FAKE_NOW: String(now) });
+    const deadline = now + minutes * 60_000;
+    if (minutes === 10) {
+        // Older clients persisted their ten-minute deadline in the same record format.
+        await writeFile(flow.file, JSON.stringify({ ...flow.record, expiresAt: deadline }));
+    }
+    const result = cli(['complete', flow.flowId], flow.callback, {
+        FAKE_NOW: String(deadline + offset), EXPECT_VERIFIER: flow.record.verifier, EXPECT_REDIRECT: flow.record.redirectUri,
+    });
+    expect(result.status).toBe(error ? 1 : 0);
+    if (error) expect(result.stderr).toContain(error);
+    expect(await readdir(profile)).not.toContain(path.basename(flow.file));
+}, 30000);
+
+test('rejects a record with a deadline more than one hour ahead', async () => {
+    const now = Date.UTC(2030, 0, 1);
+    const clock = { FAKE_NOW: String(now) };
+    const flow = await start(clock);
+    await writeFile(flow.file, JSON.stringify({ ...flow.record, expiresAt: now + 60 * 60_000 + 1 }));
+    const result = cli(['complete', flow.flowId], flow.callback, clock);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('Invalid pending record');
+    expect(await readdir(profile)).not.toContain(path.basename(flow.file));
+}, 30000);
+
 test('expired records are removed and exchange diagnostics cannot expose credentials', async () => {
     const first = await start();
     await writeFile(first.file, JSON.stringify({ ...first.record, expiresAt: Date.now() - 12 * 60_000 }));

@@ -32,7 +32,7 @@ export GOOGLE_MCP_PROFILE=work
 google-tools-mcp auth start
 ```
 
-Give the account owner the returned `authorizationUrl` and `expiresAt` deadline. The flow expires 60 minutes after start. They sign in, review the scopes, and save the full redirect URL to a private file. Complete the flow on the original host with the returned flow ID. Treat the redirect as a secret.
+Give the account owner the returned `authorizationUrl` and `expiresAt` deadline. Approve within 60 minutes of `auth start` and run `auth complete` promptly before `expiresAt`, because Google's short-lived authorization code can expire earlier with `invalid_grant`. Use the same version for `auth start` and `auth complete` (pin it when using `npx -y`), because 4.0.0 can reject and delete a 60-minute record as invalid. They sign in, review the scopes, and save the full redirect URL to a private file. Complete the flow on the original host with the returned flow ID. Treat the redirect as a secret.
 
 ```sh
 google-tools-mcp auth complete FLOW_ID --file /private/redirect.txt
