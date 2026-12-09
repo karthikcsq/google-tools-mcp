@@ -117,13 +117,19 @@ npm run test:ci       # same, with --ci --coverage
 
 `--experimental-vm-modules` is required; a bare `npx jest` fails on `import` syntax. Config is `jest.config.js` (`testTimeout` is 30s because four suites dynamically import all 12 tool categories).
 
-The `broker` Jest project runs the agent-test integration, runtime and offline backend suites serially, in a separate runner from the parallel suites. These tests launch real processes whose startup, discovery and cancellation deadlines can expire when Jest saturates a Windows host. Include new suites that exercise those deadlines in `brokerSuites` in `jest.config.js`.
+The `broker` Jest project runs the agent-test integration, runtime and offline backend suites one file at a time, in a separate runner phase from the parallel suites (Jest runs the two runners one after the other). These tests launch real processes whose startup, discovery and cancellation deadlines can expire when Jest saturates a Windows host. Include new suites that exercise those deadlines in `brokerSuites` in `jest.config.js`.
+
+CI runs the full suite across three Jest shards per Windows Node version and two shards on Ubuntu Node 20 and 24. Ubuntu Node 22 runs three shards with Babel coverage. Jest assigns whole suite files to shards and keeps the serial broker runner within each shard. The `coverage` job merges the three Ubuntu Node 22 reports with `scripts/merge-coverage.mjs` and uploads `coverage-report`. The `consumer` job packs the tarball and installs it into a fresh directory on Ubuntu and Windows, in parallel with the tests.
+
+Babel gives each shard the same instrumented branch locations, so merging their hit counts reproduces the full-run report. At 4.0.2 the unsharded run on `main` and the merged shards both report 71.32% statements, 61.56% branches, 82% functions and 73.10% lines.
+
+Tests that launch real processes spend most of their time waiting on them. When such cases are independent, mark them `test.concurrent` and give each its own temp directory, profile, port and cleanup (see `tests/remoteAuth.test.js` and `tests/agentTestRuntime.test.js`); hooks such as `afterEach` do not wrap concurrent bodies, so a shared cleanup belongs in `afterAll`. A case that picks a port by closing a probe listener before its child binds it stays serial: Jest runs a block's concurrent cases as one group, so a serial case never races their port-0 listeners (`tests/httpOperations.test.js`). A child process that does not need the host's tools gets `PATH: ''`, so setup and doctor code paths do not launch the installed `npm`, `claude` or `codex`.
 
 **Read the `Test Suites:` line, not `Tests:`.** A suite that fails to link, most often `SyntaxError: The requested module './x.js' does not provide an export named 'y'` after a `jest.unstable_mockModule` factory stopped exporting a name the module under test now imports, counts as a failed suite while registering zero failed tests. `Tests:` alone can read fully green for a broken run. Both lines go in a PR description, verbatim. A fully green run looks like:
 
 ```
-Test Suites: 96 passed, 96 total
-Tests:       2 skipped, 1419 passed, 1421 total
+Test Suites: 119 passed, 119 total
+Tests:       4 skipped, 1752 passed, 1756 total
 ```
 
 Mocking pattern: `jest.unstable_mockModule('../dist/x.js', factory)` before the `await import()` of the module under test, and the factory must export every name the real module's importers use.

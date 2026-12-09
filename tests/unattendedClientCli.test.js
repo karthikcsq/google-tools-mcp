@@ -3,6 +3,19 @@ import { spawnSync } from 'node:child_process';
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
+// Below the 120s scenario budget, so a hung child fails its own step with a
+// clear message instead of an opaque Jest timeout that cannot interrupt it.
+const CHILD_TIMEOUT_MS = 40_000;
+
+function cli(args, env) {
+    const result = spawnSync(process.execPath, ['dist/index.js', ...args], { env, encoding: 'utf8', timeout: CHILD_TIMEOUT_MS });
+    if (result.error) {
+        const reason = result.error.code === 'ETIMEDOUT' ? `timed out after ${CHILD_TIMEOUT_MS / 1000}s` : result.error.message;
+        throw new Error(`google-tools-mcp ${args.join(' ')} ${reason}.\nstdout: ${result.stdout}\nstderr: ${result.stderr}`);
+    }
+    return result;
+}
+
 it('reconciles both client CLIs, reports partial failures and refuses a live port change before writing', async () => {
     const root = process.env.CODEX_HOME;
     await mkdir(root, { recursive: true });
@@ -28,7 +41,7 @@ it('reconciles both client CLIs, reports partial failures and refuses a live por
             if(name==='claude') fs.writeFileSync(path.join(process.env.CLAUDE_CONFIG_DIR,'.claude.json'),JSON.stringify({mcpServers:{google:entry}}));
         }`);
     const env = { ...process.env, PATH: bin, CLAUDE_CONFIG_DIR: root, GOOGLE_CLIENT_ID: 'fixture', GOOGLE_CLIENT_SECRET: 'fixture-secret' };
-    const run = (args, override = {}) => spawnSync(process.execPath, ['dist/index.js', 'setup', '--json', '--transport', 'stdio', '--profile', 'fixture', ...args], { env: { ...env, ...override }, encoding: 'utf8' });
+    const run = (args, override = {}) => cli(['setup', '--json', '--transport', 'stdio', '--profile', 'fixture', ...args], { ...env, ...override });
     expect(JSON.parse(run(['--client', 'claude']).stderr).error).toMatch(/Install/);
     for (const name of ['claude', 'codex']) {
         const win = process.platform === 'win32';
@@ -69,7 +82,7 @@ it('reconciles both client CLIs, reports partial failures and refuses a live por
         expect(await readFile(config, 'utf8')).toBe(previous);
         const statePath = path.join(profileDir, 'http-server.json');
         const stale = JSON.parse(await readFile(statePath, 'utf8'));
-        const stop = spawnSync(process.execPath, ['dist/index.js', 'stop'], { env: { ...env, GOOGLE_MCP_PROFILE: 'fixture' } });
+        const stop = cli(['stop'], { ...env, GOOGLE_MCP_PROFILE: 'fixture' });
         expect(stop.status).toBe(0);
         stale.port = port === 65535 ? 65534 : port + 1;
         await writeFile(statePath, JSON.stringify(stale), { mode: 0o600 });
@@ -77,7 +90,10 @@ it('reconciles both client CLIs, reports partial failures and refuses a live por
         expect(restarted.stderr).toBe('');
         expect(JSON.parse(restarted.stdout).ok).toBe(true);
     } finally {
-        spawnSync(process.execPath, ['dist/index.js', 'stop'], { env: { ...env, GOOGLE_MCP_PROFILE: 'fixture' } });
+        // Best-effort cleanup: a failure here must not mask the scenario's error.
+        spawnSync(process.execPath, ['dist/index.js', 'stop'], { env: { ...env, GOOGLE_MCP_PROFILE: 'fixture' }, timeout: CHILD_TIMEOUT_MS });
     }
-
-});
+// One stateful scenario: seven real `setup` runs (each launching the fixture
+// client CLIs) plus a shared HTTP service start and stop. About 14s on an idle
+// machine, so it needs more than the 30s module-loading budget on a busy one.
+}, 120_000);

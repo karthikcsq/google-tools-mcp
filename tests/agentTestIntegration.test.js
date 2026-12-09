@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from '@jest/globals';
+import { afterAll, describe, expect, test } from '@jest/globals';
 import { spawn } from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import os from 'node:os';
@@ -8,6 +8,13 @@ import { fileURLToPath } from 'node:url';
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cli = path.join(repositoryRoot, 'scripts', 'agent-test.mjs');
 const ownedSessions = new Map();
+// Session expiry and broker startup budgets for the concurrent cases. They are
+// hang guards, not assertions; the CLI defaults (30s each) left no headroom
+// when several brokers start at once on a saturated Windows host.
+const SESSION_TIMEOUT_MS = 120_000;
+const STARTUP_TIMEOUT_MS = 120_000;
+// The startup-deadline case needs an allowance distinct from STARTUP_TIMEOUT_MS.
+const LONG_STARTUP_TIMEOUT_MS = 180_000;
 
 function textFromEnvelope(envelope) {
     return envelope?.result?.content?.map((item) => item?.text ?? '').join('\n') ?? '';
@@ -42,7 +49,8 @@ function cliJson(result) {
 async function startSession(transport, goal = `CLI ${transport} integration`, extraArgs = []) {
     const result = await runCli([
         'start', '--backend', 'offline', '--transport', transport,
-        '--goal', goal, '--timeout-ms', '30000', ...extraArgs,
+        '--goal', goal, '--timeout-ms', String(SESSION_TIMEOUT_MS),
+        '--startup-timeout-ms', String(STARTUP_TIMEOUT_MS), ...extraArgs,
     ]);
     expect(result).toMatchObject({ code: 0, signal: null });
     const started = cliJson(result);
@@ -103,23 +111,31 @@ async function nativeRequest(session, body, authorization = `Bearer ${session.ma
     });
 }
 
-afterEach(async () => {
-    for (const [manifestPath, manifest] of ownedSessions) {
+// Safety net only: every case finishes its own sessions in `finally`. This runs
+// after all cases because the cases are concurrent, so an afterEach would
+// finish sessions that other cases still own.
+afterAll(async () => {
+    for (const [manifestPath] of ownedSessions) {
         await runCli(['finish', '--session', manifestPath, '--outcome', 'blocked', '--summary', 'Jest cleanup after assertion failure.']).catch(() => {});
         ownedSessions.delete(manifestPath);
     }
 });
 
 describe('agent-test CLI integration', () => {
-    test('passes the configured startup deadline to the broker independently of session expiry', async () => {
+    test.concurrent('passes the configured startup deadline to the broker independently of session expiry', async () => {
         const before = Date.now();
-        const session = await startSession('stdio', 'startup budget', ['--startup-timeout-ms', '180000']);
-        const config = JSON.parse(await fs.readFile(path.join(path.dirname(session.manifestPath), 'broker-config.json'), 'utf8'));
-        expect(config.sessionTimeoutMs).toBe(30_000);
-        expect(config.startupDeadlineAt).toBeGreaterThanOrEqual(before + 180_000);
-        expect(config.startupDeadlineAt).toBeLessThanOrEqual(Date.now() + 180_000);
-    });
-    test.each(['stdio', 'http'])('starts an offline %s session and runs a complete Docs lifecycle', async (transport) => {
+        const session = await startSession('stdio', 'startup budget', ['--startup-timeout-ms', String(LONG_STARTUP_TIMEOUT_MS)]);
+        try {
+            const config = JSON.parse(await fs.readFile(path.join(path.dirname(session.manifestPath), 'broker-config.json'), 'utf8'));
+            expect(config.sessionTimeoutMs).toBe(SESSION_TIMEOUT_MS);
+            expect(config.startupDeadlineAt).toBeGreaterThanOrEqual(before + LONG_STARTUP_TIMEOUT_MS);
+            expect(config.startupDeadlineAt).toBeLessThanOrEqual(Date.now() + LONG_STARTUP_TIMEOUT_MS);
+        } finally {
+            await finish(session, 'blocked', 'Startup-deadline case exercises no tools.');
+        }
+    // The broker may use its whole startup allowance, then the finish must run.
+    }, LONG_STARTUP_TIMEOUT_MS + 60_000);
+    test.concurrent.each(['stdio', 'http'])('starts an offline %s session and runs a complete Docs lifecycle', async (transport) => {
         const help = await runCli(['help']);
         expect(help).toMatchObject({ code: 0, signal: null });
         expect(cliJson(help).usage).toContain('start --backend offline|live --transport stdio|http');
@@ -169,7 +185,7 @@ describe('agent-test CLI integration', () => {
         }
     }, 120_000);
 
-    test('accepts a UTF-8 BOM args file and keeps independent session fixtures isolated', async () => {
+    test.concurrent('accepts a UTF-8 BOM args file and keeps independent session fixtures isolated', async () => {
         const argsDir = await fs.mkdtemp(path.join(os.tmpdir(), 'google-tools-mcp-agent-test-'));
         const argsFile = path.join(argsDir, 'document.json');
         const first = await startSession('stdio', 'fixture A');
@@ -202,7 +218,7 @@ describe('agent-test CLI integration', () => {
         }
     }, 120_000);
 
-    test('records expected, unexpected, blocked, and friction outcomes without falsely reporting strict pass', async () => {
+    test.concurrent('records expected, unexpected, blocked, and friction outcomes without falsely reporting strict pass', async () => {
         const expected = await startSession('stdio', 'expected schema failure');
         try {
             const negative = await call(expected, 'createDocument', {}, 'Missing required title is an intentional schema check.');
@@ -248,7 +264,7 @@ describe('agent-test CLI integration', () => {
         }
     }, 120_000);
 
-    test('rejects invalid broker authentication and accounts for direct native HTTP schema failures', async () => {
+    test.concurrent('rejects invalid broker authentication and accounts for direct native HTTP schema failures', async () => {
         const session = await startSession('http', 'native HTTP accounting');
         try {
             const missingControlAuth = await fetch(session.manifest.controlUrl, {
@@ -293,7 +309,7 @@ describe('agent-test CLI integration', () => {
             if (ownedSessions.has(session.manifestPath)) await finish(session, 'blocked', 'Test cleanup.');
         }
     }, 120_000);
-    test('cleans a created spreadsheet when unsupported optional initialization rejects the call', async () => {
+    test.concurrent('cleans a created spreadsheet when unsupported optional initialization rejects the call', async () => {
         const session = await startSession('stdio', 'Unsupported initialization ownership');
         try {
             const created = await call(session, 'createSpreadsheet', {

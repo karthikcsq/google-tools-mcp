@@ -19,6 +19,15 @@ import { createRequire } from 'node:module';
 const PACKAGE_VERSION = createRequire(import.meta.url)('../package.json').version;
 
 jest.setTimeout(60_000);
+// The it.concurrent cases each launch real entrypoint processes (the CLI and the
+// detached service are what they test) and spend most of their time waiting on
+// them, including the 15s readiness window the `start` collision case must
+// exhaust. They own separate config directories and ports, so they overlap
+// instead of queueing behind one another.
+//
+// The two cases that bind a freePort() stay serial. freePort() releases its
+// port before the child binds it, and Jest runs a describe block's concurrent
+// cases as one group, so a serial case never overlaps their port-0 listeners.
 const execFileAsync = promisify(execFile);
 const ENTRYPOINT = fileURLToPath(new URL('../dist/index.js', import.meta.url));
 
@@ -194,7 +203,7 @@ describe('shared HTTP lifecycle operations', () => {
         finally { await runtime.close(); await fs.rm(configDir, { recursive: true, force: true }); }
     });
 
-    it('direct serve refuses to attach a healthy service with different resolved configuration', async () => {
+    it.concurrent('direct serve refuses to attach a healthy service with different resolved configuration', async () => {
         const xdgRoot = await tempConfig();
         const configDir = path.join(xdgRoot, 'google-tools-mcp');
         await fs.mkdir(configDir, { recursive: true });
@@ -249,7 +258,7 @@ describe('shared HTTP lifecycle operations', () => {
         }
     });
 
-    it('makes a foreign port collision actionable without negotiating a hidden URL', async () => {
+    it.concurrent('makes a foreign port collision actionable without negotiating a hidden URL', async () => {
         const configDir = await tempConfig();
         const occupied = http.createServer((_req, res) => { res.writeHead(200); res.end('foreign'); });
         await new Promise((resolve) => occupied.listen(0, '127.0.0.1', resolve));
@@ -274,7 +283,7 @@ describe('shared HTTP lifecycle operations', () => {
     // documented, normal `start` command -- only a generic readiness-timeout
     // error did. startHttpService() now redirects the child's stderr to a
     // temp file it reads back on a readiness failure.
-    it('makes a foreign port collision actionable through the documented `start` command too', async () => {
+    it.concurrent('makes a foreign port collision actionable through the documented `start` command too', async () => {
         const configDir = await tempConfig();
         const occupied = http.createServer((_req, res) => { res.writeHead(200); res.end('foreign'); });
         await new Promise((resolve) => occupied.listen(0, '127.0.0.1', resolve));
@@ -351,7 +360,7 @@ describe('shared HTTP lifecycle operations', () => {
         } finally { await fs.rm(configDir, { recursive: true, force: true }); }
     });
 
-    it('exits non-zero from the stop subcommand when the recorded process was not actually stopped', async () => {
+    it.concurrent('exits non-zero from the stop subcommand when the recorded process was not actually stopped', async () => {
         // Finding 11: 'foreign-or-unverified' means the requested stop did not
         // happen. A shell script or service manager reading only the exit code
         // must be able to tell that apart from a real stop.

@@ -54,6 +54,7 @@ function run(command, args, { cwd, env = process.env } = {}) {
 export async function verifyPackedConsumer({
     root = repoRoot,
     env = process.env,
+    useNpmCache = false,
 } = {}) {
     const scratch = await fs.mkdtemp(
         path.join(os.tmpdir(), 'google-tools-mcp-consumer-'),
@@ -61,10 +62,11 @@ export async function verifyPackedConsumer({
     const packageDirectory = path.join(scratch, 'packages');
     const consumerDirectory = path.join(scratch, 'consumer');
     const npm = npmInvocation(env);
-    const scopedEnv = {
-        ...env,
-        npm_config_cache: path.join(scratch, 'npm-cache'),
-    };
+    // A shared cache keeps tarballs but must not serve stale metadata: a fresh
+    // consumer resolves the newest in-range dependency, so this check must too.
+    const scopedEnv = useNpmCache
+        ? { ...env, npm_config_prefer_online: 'true' }
+        : { ...env, npm_config_cache: path.join(scratch, 'npm-cache') };
     try {
         await fs.mkdir(packageDirectory, { recursive: true });
         await fs.mkdir(consumerDirectory, { recursive: true });
@@ -92,10 +94,10 @@ export async function verifyPackedConsumer({
         if (!filename)
             throw new Error('npm pack did not return a tarball filename.');
         const tarball = path.join(packageDirectory, filename);
-        await run(npm.command, [...npm.prefix, 'init', '-y'], {
-            cwd: consumerDirectory,
-            env: { ...scopedEnv, HUSKY: '1' },
-        });
+        await fs.writeFile(
+            path.join(consumerDirectory, 'package.json'),
+            '{"private":true}\n',
+        );
         await run(
             npm.command,
             [...npm.prefix, 'install', '--omit=dev', tarball],
@@ -146,7 +148,9 @@ export async function verifyPackedConsumer({
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-    verifyPackedConsumer()
+    verifyPackedConsumer({
+        useNpmCache: process.argv.includes('--use-npm-cache'),
+    })
         .then((result) => {
             process.stdout.write(`${JSON.stringify(result)}\n`);
         })
