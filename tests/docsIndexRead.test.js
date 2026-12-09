@@ -46,58 +46,31 @@ function readDocument(args) {
 
 // --- fixtures ---------------------------------------------------------------
 
-function cellContent(text, start, end) {
-    return [{
+const INLINE_TYPES = ['footnoteReference', 'columnBreak', 'equation', 'richLink', 'person', 'autoText'];
+
+function textParagraph(text, start, end, paragraphProps = {}) {
+    return {
         startIndex: start,
         endIndex: end,
-        paragraph: { elements: [{ startIndex: start, endIndex: end, textRun: { content: text } }] },
-    }];
+        paragraph: { ...paragraphProps, elements: [{ startIndex: start, endIndex: end, textRun: { content: text } }] },
+    };
 }
 
 function bodyFixture() {
+    const cell = (text, start, end) => ({ startIndex: start, endIndex: end, content: [textParagraph(text, start, end)] });
     return {
         content: [
-            {
-                startIndex: 1, endIndex: 12,
-                paragraph: {
-                    paragraphStyle: { namedStyleType: 'HEADING_1' },
-                    elements: [{ startIndex: 1, endIndex: 12, textRun: { content: 'To Do List\n' } }],
-                },
-            },
-            {
-                startIndex: 12, endIndex: 25,
-                paragraph: {
-                    bullet: { listId: 'ol', nestingLevel: 0 },
-                    elements: [{ startIndex: 12, endIndex: 25, textRun: { content: 'Follow up now\n' } }],
-                },
-            },
-            {
-                startIndex: 25, endIndex: 40,
-                paragraph: {
-                    bullet: { listId: 'ul', nestingLevel: 1 },
-                    elements: [{ startIndex: 25, endIndex: 40, textRun: { content: 'A sub bullet\n' } }],
-                },
-            },
+            textParagraph('To Do List\n', 1, 12, { paragraphStyle: { namedStyleType: 'HEADING_1' } }),
+            textParagraph('Follow up now\n', 12, 25, { bullet: { listId: 'ol', nestingLevel: 0 } }),
+            textParagraph('A sub bullet\n', 25, 40, { bullet: { listId: 'ul', nestingLevel: 1 } }),
             {
                 startIndex: 40, endIndex: 80,
                 table: {
                     rows: 2,
                     columns: 2,
                     tableRows: [
-                        {
-                            startIndex: 41, endIndex: 60,
-                            tableCells: [
-                                { startIndex: 42, endIndex: 50, content: cellContent('Name\n', 42, 50) },
-                                { startIndex: 50, endIndex: 60, content: cellContent('Age\n', 50, 60) },
-                            ],
-                        },
-                        {
-                            startIndex: 60, endIndex: 79,
-                            tableCells: [
-                                { startIndex: 61, endIndex: 70, content: cellContent('Alice\n', 61, 70) },
-                                { startIndex: 70, endIndex: 79, content: cellContent('30\n', 70, 79) },
-                            ],
-                        },
+                        { startIndex: 41, endIndex: 60, tableCells: [cell('Name\n', 42, 50), cell('Age\n', 50, 60)] },
+                        { startIndex: 60, endIndex: 79, tableCells: [cell('Alice\n', 61, 70), cell('30\n', 70, 79)] },
                     ],
                 },
             },
@@ -132,33 +105,28 @@ function tabbedDoc() {
     return {
         revisionId: 'rev-index-tabs',
         tabs: [
-            {
-                tabProperties: { tabId: 'tab-1' },
-                documentTab: { body: bodyFixture(), lists: LISTS },
-            },
-            {
-                tabProperties: { tabId: 'tab-2' },
-                documentTab: {
-                    body: { content: [{ startIndex: 1, endIndex: 8, paragraph: { elements: [{ startIndex: 1, endIndex: 8, textRun: { content: 'Other\n' } }] } }] },
-                    lists: {},
-                },
-            },
+            { tabProperties: { tabId: 'tab-1' }, documentTab: { body: bodyFixture(), lists: LISTS } },
+            { tabProperties: { tabId: 'tab-2' }, documentTab: { body: { content: [textParagraph('Other\n', 1, 8)] }, lists: {} } },
         ],
     };
 }
 
 function inlineTypesDoc() {
-    const types = ['footnoteReference', 'columnBreak', 'equation', 'richLink', 'person', 'autoText'];
     return {
         revisionId: 'rev-inline-types',
         body: {
-            content: types.map((type, index) => ({
+            content: INLINE_TYPES.map((type, index) => ({
                 startIndex: index + 1,
                 endIndex: index + 2,
                 paragraph: { elements: [{ startIndex: index + 1, endIndex: index + 2, [type]: {} }] },
             })),
         },
     };
+}
+
+async function readIndex(doc, args = {}) {
+    documentsGet.mockResolvedValue({ data: doc });
+    return JSON.parse(await readDocument({ documentId: 'doc-1', format: 'index', ...args }));
 }
 
 beforeEach(() => {
@@ -169,9 +137,10 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 
 describe('readDocument format=index: output shape', () => {
+    // The exact [start, end] list equals the raw startIndex/endIndex of every
+    // top-level element, so it also pins the ranges as contiguous and non-overlapping.
     it('classifies every element with its raw start/end, heading level, list nesting and orderedness', async () => {
-        documentsGet.mockResolvedValue({ data: legacyDoc() });
-        const payload = JSON.parse(await readDocument({ documentId: 'doc-1', format: 'index' }));
+        const payload = await readIndex(legacyDoc());
 
         expect(payload.format).toBe('index');
         expect(payload.documentId).toBe('doc-1');
@@ -188,6 +157,8 @@ describe('readDocument format=index: output shape', () => {
         expect(payload.elements.map((e) => [e.start, e.end])).toEqual([
             [1, 12], [12, 25], [25, 40], [40, 80], [80, 82], [82, 83], [83, 84],
         ]);
+        expect(payload.elements.map((e) => [e.start, e.end]))
+            .toEqual(legacyDoc().body.content.map((raw) => [raw.startIndex, raw.endIndex]));
 
         const [heading, ordered, unordered] = payload.elements;
         expect(heading).toMatchObject({ type: 'heading', level: 1, nesting: null, preview: 'To Do List' });
@@ -199,8 +170,7 @@ describe('readDocument format=index: output shape', () => {
     });
 
     it('nests table cells with their own indices, row and column addresses', async () => {
-        documentsGet.mockResolvedValue({ data: legacyDoc() });
-        const payload = JSON.parse(await readDocument({ documentId: 'doc-1', format: 'index' }));
+        const payload = await readIndex(legacyDoc());
         const table = payload.elements.find((e) => e.type === 'table');
 
         expect(table).toMatchObject({ start: 40, end: 80, rows: 2, columns: 2 });
@@ -212,37 +182,16 @@ describe('readDocument format=index: output shape', () => {
         ]);
     });
 
-    it('keeps top-level element ranges non-overlapping and contiguous with the raw document', async () => {
-        documentsGet.mockResolvedValue({ data: legacyDoc() });
-        const payload = JSON.parse(await readDocument({ documentId: 'doc-1', format: 'index' }));
-        const raw = legacyDoc().body.content;
-        payload.elements.forEach((element, i) => {
-            expect(element.start).toBe(raw[i].startIndex);
-            expect(element.end).toBe(raw[i].endIndex);
-        });
-        for (let i = 1; i < payload.elements.length; i += 1) {
-            expect(payload.elements[i].start).toBeGreaterThanOrEqual(payload.elements[i - 1].end);
-        }
-    });
-
     it('reports 1-based, end-exclusive ranges the mutating tools can consume as-is', async () => {
         // Index-accurate fixture: Docs indices start at 1 and end exclusive, so
         // "Alpha\n" occupies [1,7) and "Beta\n" occupies [7,12). A range taken
         // from the index and handed to deleteRange/modifyText must select
         // exactly that element and nothing of its neighbour.
         const text = 'Alpha\nBeta\n';
-        documentsGet.mockResolvedValue({
-            data: {
-                revisionId: 'rev-exact',
-                body: {
-                    content: [
-                        { startIndex: 1, endIndex: 7, paragraph: { elements: [{ startIndex: 1, endIndex: 7, textRun: { content: 'Alpha\n' } }] } },
-                        { startIndex: 7, endIndex: 12, paragraph: { elements: [{ startIndex: 7, endIndex: 12, textRun: { content: 'Beta\n' } }] } },
-                    ],
-                },
-            },
+        const payload = await readIndex({
+            revisionId: 'rev-exact',
+            body: { content: [textParagraph('Alpha\n', 1, 7), textParagraph('Beta\n', 7, 12)] },
         });
-        const payload = JSON.parse(await readDocument({ documentId: 'doc-1', format: 'index' }));
         const [first, second] = payload.elements;
 
         expect(text.slice(first.start - 1, first.end - 1)).toBe('Alpha\n');
@@ -260,12 +209,8 @@ describe('readDocument format=index: output shape', () => {
     });
 
     it('indexes every documented inline element type the index mask requests', async () => {
-        documentsGet.mockResolvedValue({ data: inlineTypesDoc() });
-        const payload = JSON.parse(await readDocument({ documentId: 'doc-inline-types', format: 'index' }));
-
-        expect(payload.elements.map((element) => element.type)).toEqual([
-            'footnoteReference', 'columnBreak', 'equation', 'richLink', 'person', 'autoText',
-        ]);
+        const payload = await readIndex(inlineTypesDoc(), { documentId: 'doc-inline-types' });
+        expect(payload.elements.map((element) => element.type)).toEqual(INLINE_TYPES);
     });
 });
 
@@ -283,10 +228,9 @@ describe('readDocument format=index: field masks', () => {
     // expensive part is live/missions/verify-index-format.mjs, which actually
     // calls the API. Keep both.
     it.each([
-        ['INDEX_BODY_FIELDS', () => INDEX_BODY_FIELDS],
-        ['INDEX_TABS_FIELDS', () => INDEX_TABS_FIELDS],
-    ])('%s names lists without sub-selecting into the map (the API rejects that)', (_label, get) => {
-        const mask = get();
+        ['INDEX_BODY_FIELDS', INDEX_BODY_FIELDS],
+        ['INDEX_TABS_FIELDS', INDEX_TABS_FIELDS],
+    ])('%s names lists without sub-selecting into the map (the API rejects that)', (_label, mask) => {
         expect(mask).toContain('lists');
         // `lists(` anywhere means we are trying to descend into map values.
         expect(mask).not.toMatch(/lists\(/);
@@ -294,42 +238,25 @@ describe('readDocument format=index: field masks', () => {
         expect(mask).not.toContain('glyphType');
     });
 
-    it('requests the narrow body mask, never "*", for a legacy document', async () => {
-        documentsGet.mockResolvedValue({ data: legacyDoc() });
-        await readDocument({ documentId: 'doc-1', format: 'index' });
+    it.each([
+        ['a legacy document', legacyDoc, {}, INDEX_BODY_FIELDS, false, []],
+        ['a tab-scoped read', tabbedDoc, { tabId: 'tab-1' }, INDEX_TABS_FIELDS, true, ['tabProperties(tabId)']],
+    ])('requests the narrow mask, never "*", for %s', async (_label, doc, args, mask, includeTabsContent, extraFields) => {
+        await readIndex(doc(), args);
 
         const request = documentsGet.mock.calls[0][0];
-        expect(request.fields).toBe(INDEX_BODY_FIELDS);
+        expect(request.fields).toBe(mask);
         expect(request.fields).not.toContain('*');
-        expect(request.includeTabsContent).toBe(false);
+        expect(request.includeTabsContent).toBe(includeTabsContent);
         // The affordability claim is about the fetch: nothing inherited comes back.
         expect(request.fields).not.toContain('textStyle');
-        expect(request.fields).toContain('namedStyleType');
-        expect(request.fields).toContain('nestingLevel');
-        expect(request.fields).toContain('revisionId');
-        for (const field of ['footnoteReference', 'columnBreak', 'equation', 'richLink', 'person', 'autoText']) {
-            expect(request.fields).toContain(field);
-        }
-    });
-
-    it('requests the narrow tab mask, never "*", for a tab-scoped read', async () => {
-        documentsGet.mockResolvedValue({ data: tabbedDoc() });
-        await readDocument({ documentId: 'doc-1', format: 'index', tabId: 'tab-1' });
-
-        const request = documentsGet.mock.calls[0][0];
-        expect(request.fields).toBe(INDEX_TABS_FIELDS);
-        expect(request.fields).not.toContain('*');
-        expect(request.includeTabsContent).toBe(true);
-        expect(request.fields).toContain('tabProperties(tabId)');
-        expect(request.fields).toContain('revisionId');
-        for (const field of ['footnoteReference', 'columnBreak', 'equation', 'richLink', 'person', 'autoText']) {
+        for (const field of ['namedStyleType', 'nestingLevel', 'revisionId', ...extraFields, ...INLINE_TYPES]) {
             expect(request.fields).toContain(field);
         }
     });
 
     it('returns tab-local indices and labels every element with its tab', async () => {
-        documentsGet.mockResolvedValue({ data: tabbedDoc() });
-        const payload = JSON.parse(await readDocument({ documentId: 'doc-1', format: 'index', tabId: 'tab-1' }));
+        const payload = await readIndex(tabbedDoc(), { tabId: 'tab-1' });
 
         expect(payload.tabId).toBe('tab-1');
         expect(payload.revisionId).toBe('rev-index-tabs');
@@ -340,8 +267,7 @@ describe('readDocument format=index: field masks', () => {
     });
 
     it('serves a legacy body-only document with no tabs array at all', async () => {
-        documentsGet.mockResolvedValue({ data: { revisionId: 'rev-legacy', body: bodyFixture() } });
-        const payload = JSON.parse(await readDocument({ documentId: 'doc-legacy', format: 'index' }));
+        const payload = await readIndex({ revisionId: 'rev-legacy', body: bodyFixture() }, { documentId: 'doc-legacy' });
         expect(payload.tabId).toBeNull();
         expect(payload.elements[0].tabId).toBeNull();
         expect(payload.elements).toHaveLength(7);
@@ -367,11 +293,8 @@ describe('readDocument format=index: budget and pagination', () => {
     });
 
     it('round-trips nextFromIndex with no gap and no overlap', async () => {
-        documentsGet.mockResolvedValue({ data: legacyDoc() });
-        const first = JSON.parse(await readDocument({ documentId: 'doc-1', format: 'index', maxResponseChars: 700 }));
-        const second = JSON.parse(await readDocument({
-            documentId: 'doc-1', format: 'index', maxResponseChars: 700, fromIndex: first.nextFromIndex,
-        }));
+        const first = await readIndex(legacyDoc(), { maxResponseChars: 700 });
+        const second = await readIndex(legacyDoc(), { maxResponseChars: 700, fromIndex: first.nextFromIndex });
 
         expect(second.fromIndex).toBe(first.nextFromIndex);
         expect(second.elements[0].start).toBeGreaterThanOrEqual(first.nextFromIndex);
@@ -381,22 +304,18 @@ describe('readDocument format=index: budget and pagination', () => {
         let cursor = 0;
         for (let page = 0; page < 20; page += 1) {
             // eslint-disable-next-line no-await-in-loop
-            const p = JSON.parse(await readDocument({
-                documentId: 'doc-1', format: 'index', maxResponseChars: 700, fromIndex: cursor,
-            }));
+            const p = await readIndex(legacyDoc(), { maxResponseChars: 700, fromIndex: cursor });
             seen.push(...p.elements);
             if (!p.truncated) break;
             cursor = p.nextFromIndex;
         }
-        documentsGet.mockResolvedValue({ data: legacyDoc() });
-        const whole = JSON.parse(await readDocument({ documentId: 'doc-1', format: 'index' }));
+        const whole = await readIndex(legacyDoc());
         expect(seen.map((e) => [e.start, e.end, e.type]))
             .toEqual(whole.elements.map((e) => [e.start, e.end, e.type]));
     });
 
     it('fromIndex drops only elements wholly behind the cursor', async () => {
-        documentsGet.mockResolvedValue({ data: legacyDoc() });
-        const payload = JSON.parse(await readDocument({ documentId: 'doc-1', format: 'index', fromIndex: 40 }));
+        const payload = await readIndex(legacyDoc(), { fromIndex: 40 });
         expect(payload.fromIndex).toBe(40);
         expect(payload.totalElementCount).toBe(7);
         expect(payload.elements.map((e) => e.type))
@@ -414,8 +333,7 @@ describe('readDocument format=index: budget and pagination', () => {
     });
 
     it('maxResponseChars=0 disables the budget', async () => {
-        documentsGet.mockResolvedValue({ data: legacyDoc() });
-        const payload = JSON.parse(await readDocument({ documentId: 'doc-1', format: 'index', maxResponseChars: 0 }));
+        const payload = await readIndex(legacyDoc(), { maxResponseChars: 0 });
         expect(payload.truncated).toBe(false);
         expect(payload.elementCount).toBe(7);
     });
@@ -439,8 +357,7 @@ describe('readDocument format=index: read handle', () => {
     });
 
     it('binds the handle to the tab a tab-scoped index read saw', async () => {
-        documentsGet.mockResolvedValue({ data: tabbedDoc() });
-        await readDocument({ documentId: 'doc-1', format: 'index', tabId: 'tab-1' });
+        await readIndex(tabbedDoc(), { tabId: 'tab-1' });
         expect(mintDocsReadHandle.mock.calls[0][0].tabId).toBe('tab-1');
     });
 });
