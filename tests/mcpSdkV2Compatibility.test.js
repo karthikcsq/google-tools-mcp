@@ -179,16 +179,19 @@ describe('MCP SDK v2 compatibility spike', () => {
             }));
             expect(response.headers.get('content-type')).toContain('text/event-stream');
             const reader = response.body.getReader();
+            try {
+                const firstFrame = await reader.read();
+                expect(new TextDecoder().decode(firstFrame.value)).toContain('notifications/subscriptions/acknowledged');
 
-            const firstFrame = await reader.read();
-            expect(new TextDecoder().decode(firstFrame.value)).toContain('notifications/subscriptions/acknowledged');
-
-            const secondFrame = await Promise.race([
-                reader.read(),
-                delay(50).then(() => 'still-open'),
-            ]);
-            expect(secondFrame).toBe('still-open');
-            await reader.cancel();
+                const secondFrame = await Promise.race([
+                    reader.read(),
+                    delay(50).then(() => 'still-open'),
+                ]);
+                expect(secondFrame).toBe('still-open');
+            } finally {
+                // A failed assertion must still release the stream, or closing the handler hangs into a timeout.
+                await reader.cancel();
+            }
         });
     });
 

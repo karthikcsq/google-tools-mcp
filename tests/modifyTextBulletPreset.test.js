@@ -110,6 +110,7 @@ describe('modifyText — bulletPreset list control (#120)', () => {
         const { batchUpdate } = setUpGoogleMocks();
         const result = await modifyPlaceholder({ text: 'x\n', paragraphStyle: { bulletPreset: 'NOT_A_REAL_PRESET' } });
         expect(result.isError).toBeTruthy();
+        expect(result.content[0].text).toMatch(/bulletPreset|NOT_A_REAL_PRESET/);
         expect(batchUpdate).not.toHaveBeenCalled();
     });
 });
