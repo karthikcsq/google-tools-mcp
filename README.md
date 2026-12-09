@@ -442,6 +442,10 @@ These tools require `GOOGLE_MAPS_API_KEY`, a Google Maps Platform API key, separ
 
 The categories above contain 160 service-specific tools. Four general utilities — `help`, `logout`, `troubleshoot`, and `feedback` — bring the default server surface to 164 tools. See [Common Workflows](docs/workflows.md) for practical examples.
 
+### Loading only some categories
+
+Every tool's description and schema is loaded into the agent's context before its first call. Set `GOOGLE_MCP_TOOLS` to a comma-separated list to publish only what a client needs, for example `GOOGLE_MCP_TOOLS=docs,gmail`. Each entry is a category name above or a service name: `drive` (`files`), `docs` (`documents`), `sheets` (`spreadsheets`), or `gmail` (all four `email*` categories). The four utilities are always registered. Unset loads every category; unknown names are ignored with a warning, and a value that names no category loads every category.
+
 `help` with no arguments returns this whole manual. `help` with `tool: "<name>"` returns just that tool's description and the JSON Schema for its arguments, exactly as `tools/list` publishes it, and `help` with `listTools: true` returns the registered tool names one per line. Reach for the per-tool form first: it is a few thousand characters instead of forty thousand, and it states the argument shape the tool actually takes.
 
 ## Finding Character Indices in a Doc
@@ -520,6 +524,7 @@ the default user-profile ACL is sufficient.
 | `LOG_LEVEL` | No | `debug`, `info`, `warn`, `error`, or `silent` |
 | `GOOGLE_MCP_LOG_FILE` | No | Plain log path. Defaults to `~/.config/google-tools-mcp/server.log`; set `0`, `false`, or `off` to disable, or set a custom path |
 | `GOOGLE_MCP_JSONL_FILE` | No | Structured tool-call JSONL path. Defaults to `~/.config/google-tools-mcp/server.jsonl` (or alongside a custom plain log); set `0`, `false`, or `off` to disable |
+| `GOOGLE_MCP_TOOLS` | No | Comma-separated categories or services to publish, e.g. `docs,gmail` (default: all). See [Loading only some categories](#loading-only-some-categories) |
 | `GOOGLE_MCP_ENABLE_LEGACY_ALIASES` | No | Set to `true` to register the deprecated snake_case tool aliases (off by default; see [Gmail tool migration](#gmail-tool-migration-snake_case--camelcase)) |
 | `GOOGLE_MCP_WORKSPACE_DIR` | No | Overrides where local working copies of Google Docs are saved (see [Local working copies](#local-working-copies)). Defaults to a per-user directory under the OS temp dir |
 | `SERVICE_ACCOUNT_PATH` | No | Path to service account JSON key (alternative to OAuth) |

@@ -6,10 +6,10 @@ export function register(server) {
     server.addTool({
         name: 'completeTask',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description: 'Marks a task as completed.',
+        description: 'Mark a task completed.',
         parameters: z.object({
-            taskListId: z.string().describe('ID of the task list containing the task'),
-            taskId: z.string().describe('ID of the task to complete'),
+            taskListId: z.string(),
+            taskId: z.string(),
         }),
         execute: async (args, { log }) => {
             const tasks = await getTasksClient();
@@ -30,7 +30,7 @@ export function register(server) {
                     status: t.status,
                     due: t.due || null,
                     completed: t.completed || null,
-                }, null, 2);
+                });
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error completing task:", error.message || error);

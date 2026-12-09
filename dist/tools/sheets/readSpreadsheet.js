@@ -9,18 +9,16 @@ export function register(server) {
     server.addTool({
         name: 'readSpreadsheet',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: 'Reads data from a range in a spreadsheet. Use getSpreadsheetInfo for tab names and dimensions or readCellFormat for styles. Returns rows as arrays. Use A1 notation for the range (e.g., "Sheet1!A1:C10").',
+        description: 'Read cell values. Use the returned readHandle for writes. No handle for named, unbounded (including whole rows/columns), or over-limit reads; use smaller bounded A1 ranges. Use getSpreadsheetInfo for tabs and sizes, readCellFormat for styles.',
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
-            range: z.string().optional().describe('One bounded A1 range to read (e.g., "A1:B10" or "Sheet1!A1:B10").'),
-            ranges: z.array(z.string()).min(1).optional().describe('Several bounded A1 ranges to read into one handle, for a later batchWrite.'),
+                .string(),
+            range: z.string().optional().describe('Bounded A1 range, e.g. Sheet1!A1:B10.'),
+            ranges: z.array(z.string()).min(1).optional().describe('Several bounded ranges in one handle, for batchWrite.'),
             valueRenderOption: z
                 .enum(['FORMATTED_VALUE', 'UNFORMATTED_VALUE', 'FORMULA'])
                 .optional()
-                .default('FORMATTED_VALUE')
-                .describe('How values should be rendered in the output.'),
+                .default('FORMATTED_VALUE'),
         }),
         execute: async (args, { log }) => {
             const ranges = args.ranges ?? (args.range ? [args.range] : []);
@@ -49,22 +47,22 @@ export function register(server) {
                     for (const range of ranges) fallback.push(await SheetsHelpers.readRange(
                         sheets, args.spreadsheetId, range, args.valueRenderOption,
                     ));
-                    const warning = 'This read uses an unbounded or named range and does not mint a readHandle. Read an explicit bounded A1 range before a mutation.';
+                    const warning = 'No readHandle for named, unbounded or over-limit ranges. Read smaller bounded A1 ranges before writing.';
                     setResultWarning(warning);
-                    if (args.range) return JSON.stringify({ range: args.range, values: fallback[0].values || [], warnings: [warning] }, null, 2);
+                    if (args.range) return JSON.stringify({ range: args.range, values: fallback[0].values || [], warnings: [warning] });
                     return JSON.stringify({
                         ranges: ranges.map((range, index) => ({ range, values: fallback[index].values || [] })),
                         warnings: [warning],
-                    }, null, 2);
+                    });
                 }
                 trackRead(args.spreadsheetId);
                 await mintSheetsReadHandle(args.spreadsheetId, baseline);
                 if (args.range) {
-                    return JSON.stringify({ ...baseline.displayRanges[0], range: args.range }, null, 2);
+                    return JSON.stringify({ ...baseline.displayRanges[0], range: args.range });
                 }
                 return JSON.stringify({
                     ranges: ranges.map((range, index) => ({ ...baseline.displayRanges[index], range })),
-                }, null, 2);
+                });
             }
             catch (error) {
                 log.error("Error reading spreadsheet", `${args.spreadsheetId}: ${error.message || error}`);

@@ -8,12 +8,12 @@ export function register(server) {
     server.addTool({
         name: 'renameTab',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
-        description: 'Renames a tab in a Google Docs document. Use listDocumentTabs to get tab IDs first.',
+        description: 'Rename a tab in a Google Doc.',
         parameters: DocumentIdParameter.extend({
             tabId: z
                 .string()
-                .describe('The ID of the tab to rename. Use listDocumentTabs to get tab IDs.'),
-            newTitle: z.string().min(1).describe('The new title for the tab.'),
+                .describe('Tab ID from listTabs.'),
+            newTitle: z.string().min(1),
             readHandle: ReadHandleParameter,
         }),
         execute: async (args, { log }) => {

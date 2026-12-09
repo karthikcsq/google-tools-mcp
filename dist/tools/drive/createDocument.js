@@ -9,22 +9,21 @@ export function register(server) {
     server.addTool({
         name: 'createDocument',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description: 'Creates a new empty Google Document. Optionally places it in a specific folder and adds initial text content.',
+        description: 'Create a Google Doc, optionally in a folder with initial content (markdown converted by default). The new document is seeded as read.',
         parameters: z.object({
-            title: z.string().min(1).describe('Title for the new document.'),
+            title: z.string().min(1),
             parentFolderId: z
                 .string()
                 .optional()
-                .describe('ID of folder where document should be created. If not provided, creates in Drive root.'),
+                .describe('Default Drive root.'),
             initialContent: z
                 .string()
-                .optional()
-                .describe('Initial content to add to the document. By default, markdown syntax is converted to formatted Google Docs content (headings, bold, italic, links, tables, lists, and rich markdown HTML extensions).'),
+                .optional(),
             contentFormat: z
                 .enum(['markdown', 'raw'])
                 .optional()
                 .default('markdown')
-                .describe("How to interpret initialContent. 'markdown' (default) converts markdown to formatted Google Docs content. 'raw' inserts the text as-is without any conversion."),
+                .describe("'raw' inserts text without markdown conversion."),
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
@@ -219,7 +218,7 @@ export function register(server) {
                     ...(readHandle && {
                         readHandleNote: 'This document has been seeded as read. You can mutate it immediately without calling readDocument first.',
                     }),
-                }, null, 2);
+                });
             }
             catch (error) {
                 if (isPublicError(error)) throw error;

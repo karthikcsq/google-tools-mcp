@@ -6,19 +6,18 @@ export function register(server) {
     server.addTool({
         name: 'formatSlidesText',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
-        description:
-            'Apply text formatting (bold, italic, underline, font size, color, etc.) to a text element in Google Slides. Use formatSlidesParagraph for alignment or paragraph spacing. Use getPresentation to find element objectIds first.',
+        description: 'Style characters in a Slides text element (find objectId with getPresentation). Use formatSlidesParagraph for alignment and spacing.',
         parameters: z.object({
-            presentationId: z.string().describe('Presentation ID'),
-            objectId: z.string().describe('Object ID of the text element'),
-            startIndex: z.number().min(0).optional().describe('Start character index (0-based). Omit with endIndex to format all text.'),
-            endIndex: z.number().min(0).optional().describe('End character index (0-based)'),
-            bold: z.boolean().optional().describe('Make text bold'),
-            italic: z.boolean().optional().describe('Make text italic'),
-            underline: z.boolean().optional().describe('Underline text'),
-            strikethrough: z.boolean().optional().describe('Strikethrough text'),
-            fontSize: z.number().optional().describe('Font size in points'),
-            fontFamily: z.string().optional().describe('Font family name (e.g. "Arial", "Roboto")'),
+            presentationId: z.string(),
+            objectId: z.string(),
+            startIndex: z.number().min(0).optional().describe('0-based; omit both indices for all text.'),
+            endIndex: z.number().min(0).optional(),
+            bold: z.boolean().optional(),
+            italic: z.boolean().optional(),
+            underline: z.boolean().optional(),
+            strikethrough: z.boolean().optional(),
+            fontSize: z.number().optional().describe('Points.'),
+            fontFamily: z.string().optional(),
             foregroundColor: z
                 .object({
                     red: z.number().min(0).max(1).optional(),
@@ -26,7 +25,7 @@ export function register(server) {
                     blue: z.number().min(0).max(1).optional(),
                 })
                 .optional()
-                .describe('Text color as RGB values (0-1)'),
+                .describe('RGB 0-1.'),
         }),
         execute: async (args, { log }) => {
             const slidesApi = await getSlidesClient();

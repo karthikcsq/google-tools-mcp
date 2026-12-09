@@ -9,24 +9,20 @@ export function register(server) {
     server.addTool({
         name: 'writeSpreadsheet',
         annotations: sheetWriteAnnotations('writeSpreadsheet', true),
-        description: "Write values to one spreadsheet range. All destination cells must be covered by a read handle whose captured values and formulas still match. " +
-            "Use batchWrite for several ranges. " +
-            "Use appendRows to add data without overwriting.",
+        description: 'Write values to one range. Every target cell must be inside a readSpreadsheet handle whose values and formulas still match. Formula edits invalidate it even with equal values. Use batchWrite for several ranges, appendRows to add rows.',
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
+                .string(),
             range: z
-                .string()
-                .describe('A1 notation range to write to (e.g., "A1:B2" or "Sheet1!A1:B2").'),
+                .string(),
             values: z
                 .array(z.array(z.any()))
-                .describe('2D array of values to write. Each inner array represents a row.'),
+                .describe('Rows of values.'),
             valueInputOption: z
                 .enum(['RAW', 'USER_ENTERED'])
                 .optional()
                 .default('USER_ENTERED')
-                .describe('How input data should be interpreted. RAW: values are stored as-is. USER_ENTERED: values are parsed as if typed by a user.'),
+                .describe('RAW stores as-is; USER_ENTERED parses like typing.'),
             readHandle: ResourceReadHandleParameter,
         }),
         execute: async (args, { log }) => {

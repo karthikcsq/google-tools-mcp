@@ -8,18 +8,18 @@ export function register(server) {
     server.addTool({
         name: 'createDocumentFromTemplate',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description: 'Creates a new document by copying an existing template and optionally replacing placeholder text. Provide key-value pairs in the replacements parameter to substitute template variables.',
+        description: 'Create a Google Doc by copying a template and replacing placeholder text.',
         parameters: z.object({
-            templateId: z.string().describe('ID of the template document to copy from.'),
-            newTitle: z.string().min(1).describe('Title for the new document.'),
+            templateId: z.string(),
+            newTitle: z.string().min(1),
             parentFolderId: z
                 .string()
                 .optional()
-                .describe('ID of folder where document should be created. If not provided, creates in Drive root.'),
+                .describe('Default Drive root.'),
             replacements: z
                 .record(z.string())
                 .optional()
-                .describe('Key-value pairs for text replacements in the template (e.g., {"{{NAME}}": "John Doe", "{{DATE}}": "2024-01-01"}).'),
+                .describe('e.g. {"{{NAME}}": "Ada"}.'),
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();

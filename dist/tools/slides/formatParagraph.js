@@ -6,17 +6,15 @@ export function register(server) {
     server.addTool({
         name: 'formatSlidesParagraph',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
-        description:
-            'Apply paragraph formatting (alignment, line spacing, bullets) to a text element in Google Slides. Use formatSlidesText for character styling.',
+        description: 'Set alignment, line spacing or bullets on a Slides text element. Use formatSlidesText for character styling.',
         parameters: z.object({
-            presentationId: z.string().describe('Presentation ID'),
-            objectId: z.string().describe('Object ID of the text element'),
-            alignment: z.enum(['START', 'CENTER', 'END', 'JUSTIFIED']).optional().describe('Text alignment'),
-            lineSpacing: z.number().optional().describe('Line spacing multiplier (e.g. 1.5)'),
+            presentationId: z.string(),
+            objectId: z.string(),
+            alignment: z.enum(['START', 'CENTER', 'END', 'JUSTIFIED']).optional(),
+            lineSpacing: z.number().optional().describe('Percent of normal (100 = single, 150 = 1.5 lines).'),
             bulletStyle: z
                 .enum(['NONE', 'DISC', 'ARROW', 'SQUARE', 'DIAMOND', 'STAR', 'NUMBERED'])
-                .optional()
-                .describe('Bullet style'),
+                .optional(),
         }),
         execute: async (args, { log }) => {
             const slidesApi = await getSlidesClient();

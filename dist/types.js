@@ -23,8 +23,7 @@ export function hexToRgbColor(hex) {
 // --- Zod Schema Fragments for Reusability ---
 export const DocumentIdParameter = z.object({
     documentId: z
-        .string()
-        .describe('The document ID — the long string between /d/ and /edit in a Google Docs URL.'),
+        .string(),
 });
 export const RangeParameters = z
     .object({
@@ -32,8 +31,8 @@ export const RangeParameters = z
         .number()
         .int()
         .min(1)
-        .describe('The starting index of the text range (inclusive, starts from 1).'),
-    endIndex: z.number().int().min(1).describe('The ending index of the text range (exclusive).'),
+        .describe('Inclusive, 1-based.'),
+    endIndex: z.number().int().min(1).describe('Exclusive.'),
 })
     .refine((data) => data.endIndex > data.startIndex, {
     message: 'endIndex must be greater than startIndex',
@@ -46,67 +45,65 @@ export const OptionalRangeParameters = z
         .int()
         .min(1)
         .optional()
-        .describe('Optional: The starting index of the text range (inclusive, starts from 1). If omitted, might apply to a found element or whole paragraph.'),
+        .describe('Inclusive, 1-based.'),
     endIndex: z
         .number()
         .int()
         .min(1)
         .optional()
-        .describe('Optional: The ending index of the text range (exclusive). If omitted, might apply to a found element or whole paragraph.'),
+        .describe('Exclusive.'),
 })
     .refine((data) => !data.startIndex || !data.endIndex || data.endIndex > data.startIndex, {
     message: 'If both startIndex and endIndex are provided, endIndex must be greater than startIndex',
     path: ['endIndex'],
 });
 export const TextFindParameter = z.object({
-    textToFind: z.string().min(1).describe('The exact text string to locate.'),
+    textToFind: z.string().min(1).describe('Exact text to find.'),
     matchInstance: z
         .number()
         .int()
         .min(1)
         .optional()
-        .describe('Which instance of the text to target (1st, 2nd, etc.). Required when multiple matches exist — omit to auto-select if only one match.'),
+        .describe('Which match (1-based); required when there are several.'),
 });
 // --- Style Parameter Schemas ---
 export const TextStyleParameters = z
     .object({
-    bold: z.boolean().optional().describe('Apply bold formatting.'),
-    italic: z.boolean().optional().describe('Apply italic formatting.'),
-    underline: z.boolean().optional().describe('Apply underline formatting.'),
-    strikethrough: z.boolean().optional().describe('Apply strikethrough formatting.'),
-    fontSize: z.number().min(1).optional().describe('Set font size (in points, e.g., 12).'),
+    bold: z.boolean().optional(),
+    italic: z.boolean().optional(),
+    underline: z.boolean().optional(),
+    strikethrough: z.boolean().optional(),
+    fontSize: z.number().min(1).optional().describe('Points.'),
     fontFamily: z
         .string()
-        .optional()
-        .describe('Set font family (e.g., "Arial", "Times New Roman").'),
+        .optional(),
     foregroundColor: z
         .string()
         .refine(validateHexColor, { message: 'Invalid hex color format (e.g., #FF0000 or #F00)' })
         .optional()
-        .describe('Set text color using hex format (e.g., "#FF0000").'),
+        .describe('Hex, e.g. #FF0000.'),
     backgroundColor: z
         .string()
         .refine(validateHexColor, { message: 'Invalid hex color format (e.g., #00FF00 or #0F0)' })
         .optional()
-        .describe('Set text background color using hex format (e.g., "#FFFF00").'),
+        .describe('Hex highlight color.'),
     linkUrl: z
         .string()
         .url()
         .optional()
-        .describe('Make the text a hyperlink pointing to this URL.'),
+        .describe('Hyperlink target.'),
     // clearDirectFormatting: z.boolean().optional().describe('If true, attempts to clear all direct text formatting within the range before applying new styles.') // Harder to implement perfectly
-})
-    .describe('Parameters for character-level text formatting.');
+});
 export const ParagraphStyleParameters = z
     .object({
     alignment: z
         .enum(['START', 'END', 'CENTER', 'JUSTIFIED'])
         .optional()
-        .describe('Paragraph alignment. START=left for LTR languages, END=right for LTR languages.'),
-    indentStart: z.number().min(0).optional().describe('Left indentation in points.'),
-    indentEnd: z.number().min(0).optional().describe('Right indentation in points.'),
-    spaceAbove: z.number().min(0).optional().describe('Space before the paragraph in points.'),
-    spaceBelow: z.number().min(0).optional().describe('Space after the paragraph in points.'),
+        .describe('START=left, END=right in left-to-right text.'),
+    indentStart: z.number().min(0).optional().describe('Points.'),
+    indentEnd: z.number().min(0).optional().describe('Points.'),
+    spaceAbove: z.number().min(0).optional().describe('Points.'),
+    spaceBelow: z.number().min(0).optional().describe('Points.'),
     namedStyleType: z
         .enum([
         'NORMAL_TEXT',
@@ -119,27 +116,22 @@ export const ParagraphStyleParameters = z
         'HEADING_5',
         'HEADING_6',
     ])
-        .optional()
-        .describe('Apply a built-in named paragraph style (e.g., HEADING_1).'),
+        .optional(),
     keepWithNext: z
         .boolean()
-        .optional()
-        .describe('Keep this paragraph together with the next one on the same page.'),
+        .optional(),
     // Borders are more complex, might need separate objects/tools
     // clearDirectFormatting: z.boolean().optional().describe('If true, attempts to clear all direct paragraph formatting within the range before applying new styles.') // Harder to implement perfectly
-})
-    .describe('Parameters for paragraph-level formatting.');
+});
 // --- Combination Schemas for Tools ---
 export const ApplyTextStyleToolParameters = DocumentIdParameter.extend({
     // Target EITHER by range OR by finding text
     target: z
-        .union([RangeParameters, TextFindParameter])
-        .describe('Specify the target range either by start/end indices or by finding specific text.'),
-    style: TextStyleParameters.refine((styleArgs) => Object.values(styleArgs).some((v) => v !== undefined), { message: 'At least one text style option must be provided.' }).describe('The text styling to apply.'),
+        .union([RangeParameters, TextFindParameter]),
+    style: TextStyleParameters.refine((styleArgs) => Object.values(styleArgs).some((v) => v !== undefined), { message: 'At least one text style option must be provided.' }),
     tabId: z
         .string()
-        .optional()
-        .describe('The ID of the specific tab to apply formatting in. Use listDocumentTabs to get tab IDs. If not specified, operates on the first tab.'),
+        .optional(),
 });
 export const ApplyParagraphStyleToolParameters = DocumentIdParameter.extend({
     // Target EITHER by range OR by finding text (tool logic needs to find paragraph boundaries)
@@ -152,16 +144,14 @@ export const ApplyParagraphStyleToolParameters = DocumentIdParameter.extend({
             indexWithinParagraph: z
                 .number()
                 .int()
-                .min(1)
-                .describe('An index located anywhere within the target paragraph.'),
+                .min(1),
         }),
     ])
-        .describe('Specify the target paragraph either by start/end indices, by finding text within it, or by providing an index within it.'),
-    style: ParagraphStyleParameters.refine((styleArgs) => Object.values(styleArgs).some((v) => v !== undefined), { message: 'At least one paragraph style option must be provided.' }).describe('The paragraph styling to apply.'),
+        .describe('A range, text inside the paragraph, or any index inside it.'),
+    style: ParagraphStyleParameters.refine((styleArgs) => Object.values(styleArgs).some((v) => v !== undefined), { message: 'At least one paragraph style option must be provided.' }),
     tabId: z
         .string()
-        .optional()
-        .describe('The ID of the specific tab to apply formatting in. Use listDocumentTabs to get tab IDs. If not specified, operates on the first tab.'),
+        .optional(),
 });
 // --- Error Classes ---
 // Use publicError()/UserError from ./errors.js for client-facing issues

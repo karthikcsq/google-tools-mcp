@@ -8,27 +8,23 @@ export function register(server) {
     server.addTool({
         name: 'batchWrite',
         annotations: sheetWriteAnnotations('batchWrite', true),
-        description: "Write values to several spreadsheet ranges in one call. All destination cells must be covered by a read handle whose captured values and formulas still match. " +
-            "Use writeSpreadsheet for a single range. " +
-            "More efficient than multiple separate writeSpreadsheet calls when updating several ranges at once.",
+        description: 'Write values to several non-overlapping ranges in one call. Every target cell must be inside a readSpreadsheet handle whose values and formulas still match. Use writeSpreadsheet for one range.',
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
+                .string(),
             data: z
                 .array(z.object({
-                range: z.string().describe('A1 notation range (e.g., "Sheet1!A1:B2").'),
+                range: z.string(),
                 values: z
                     .array(z.array(z.any()))
-                    .describe('2D array of values to write. Each inner array represents a row.'),
+                    .describe('Rows of values.'),
             }))
-                .min(1)
-                .describe('Array of range+values pairs to write in a single batch.'),
+                .min(1),
             valueInputOption: z
                 .enum(['RAW', 'USER_ENTERED'])
                 .optional()
                 .default('USER_ENTERED')
-                .describe('How input data should be interpreted. RAW: values are stored as-is. USER_ENTERED: values are parsed as if typed by a user.'),
+                .describe('RAW stores as-is; USER_ENTERED parses like typing.'),
             readHandle: ResourceReadHandleParameter,
         }),
         execute: async (args, { log }) => {

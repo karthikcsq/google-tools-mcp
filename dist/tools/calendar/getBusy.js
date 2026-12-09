@@ -7,23 +7,18 @@ export function register(server) {
     server.addTool({
         name: 'getBusy',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description:
-            "List occupied calendar intervals. " +
-            "Use getFree to find available slots. " +
-            "Works across your Google Workspace org without needing calendar sharing — you see when people are busy but not event details. " +
-            "Pass email addresses as calendar_ids to check other people.",
+        description: "List busy intervals for calendars or people's emails across your org, without event details. Use getFree for open slots.",
         parameters: z.object({
             time_min: z
                 .string()
-                .describe('Start of query range in RFC3339 format (e.g. "2025-03-15T00:00:00Z").'),
+                .describe('RFC 3339.'),
             time_max: z
                 .string()
-                .describe('End of query range in RFC3339 format (e.g. "2025-03-16T23:59:59Z").'),
+                .describe('RFC 3339.'),
             calendar_ids: z
                 .array(z.string())
                 .optional()
-                .default(['primary'])
-                .describe('Calendar IDs or email addresses to check. Defaults to ["primary"].'),
+                .default(['primary']),
         }),
         execute: async (args, { log }) => {
             const calendar = await getCalendarClient();
@@ -57,7 +52,7 @@ export function register(server) {
                     }
                 }
 
-                return JSON.stringify(results, null, 2);
+                return JSON.stringify(results);
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error querying freebusy:", error.message || error);

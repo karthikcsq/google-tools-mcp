@@ -9,28 +9,27 @@ export function register(server) {
     server.addTool({
         name: 'insertImage',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description: 'Inserts an inline image into a Google Document. Provide either a publicly accessible URL or a local file path. Local files are automatically uploaded to Google Drive before insertion.',
+        description: 'Insert an inline image into a Google Doc from a public URL or a local file (uploaded to Drive first).',
         parameters: DocumentIdParameter.extend({
             imageUrl: z
                 .string()
                 .url()
                 .optional()
-                .describe('Publicly accessible URL to the image (http:// or https://).'),
+                .describe('Public http(s) image URL.'),
             localImagePath: z
                 .string()
                 .optional()
-                .describe('Absolute path to a local image file (supports .jpg, .jpeg, .png, .gif, .bmp, .webp, .svg). The file will be uploaded to Google Drive.'),
+                .describe('Absolute local image path (jpg, png, gif, bmp, webp, svg).'),
             index: z
                 .number()
                 .int()
                 .min(1)
-                .describe("1-based character index in the document body where the image should be inserted. Use readDocument with format='json' to inspect indices."),
-            width: z.number().min(1).optional().describe('Width of the image in points.'),
-            height: z.number().min(1).optional().describe('Height of the image in points.'),
+                .describe("1-based index; find with readDocument format='index'."),
+            width: z.number().min(1).optional().describe('Points.'),
+            height: z.number().min(1).optional().describe('Points.'),
             tabId: z
                 .string()
-                .optional()
-                .describe('The ID of the specific tab to insert into. Use listDocumentTabs to get tab IDs. If not specified, inserts into the first tab.'),
+                .optional(),
             readHandle: ReadHandleParameter,
         })
             .refine((data) => data.imageUrl || data.localImagePath, {

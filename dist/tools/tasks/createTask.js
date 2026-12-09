@@ -6,15 +6,15 @@ export function register(server) {
     server.addTool({
         name: 'createTask',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description: 'Creates a new task in a Google Tasks task list.',
+        description: 'Create a task.',
         parameters: z.object({
-            taskListId: z.string().describe('ID of the task list to add the task to'),
-            title: z.string().describe('Title of the task'),
-            notes: z.string().optional().describe('Optional notes or description for the task'),
+            taskListId: z.string(),
+            title: z.string(),
+            notes: z.string().optional(),
             due: z
                 .string()
                 .optional()
-                .describe('Optional due date in RFC 3339 or plain date format (e.g. "2025-04-30")'),
+                .describe('RFC 3339 or YYYY-MM-DD.'),
         }),
         execute: async (args, { log }) => {
             const tasks = await getTasksClient();
@@ -35,7 +35,7 @@ export function register(server) {
                     status: t.status,
                     due: t.due || null,
                     completed: t.completed || null,
-                }, null, 2);
+                });
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error creating task:", error.message || error);

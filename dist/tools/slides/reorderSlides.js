@@ -6,11 +6,11 @@ export function register(server) {
     server.addTool({
         name: 'reorderSlides',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description: 'Reorder one or more slides in a Google Slides presentation by moving them to a target index.',
+        description: 'Move slides to a new position.',
         parameters: z.object({
-            presentationId: z.string().describe('Presentation ID'),
-            slideObjectIds: z.array(z.string()).min(1).describe('Array of slide object IDs to move'),
-            insertionIndex: z.number().int().min(0).describe('Target insertion index (0-based)'),
+            presentationId: z.string(),
+            slideObjectIds: z.array(z.string()).min(1),
+            insertionIndex: z.number().int().min(0).describe('0-based.'),
         }),
         execute: async (args, { log }) => {
             const slidesApi = await getSlidesClient();

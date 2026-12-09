@@ -7,10 +7,9 @@ export function register(server) {
     server.addTool({
         name: 'getFileInfo',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: "Inspect Drive file metadata and sharing details. " +
-            "Use readDriveFile for content or getFilePath for its folder path.",
+        description: 'Get Drive file metadata and sharing details; its readHandle authorizes deleteFile. Use readDriveFile for content, getFilePath for the folder path.',
         parameters: z.object({
-            fileId: z.string().describe('The ID of the file to get information about.'),
+            fileId: z.string(),
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
@@ -46,7 +45,7 @@ export function register(server) {
                     trackRead(file.id, file.modifiedTime ?? null);
                     await mintDriveReadHandle(file.id, file);
                 }
-                return JSON.stringify(info, null, 2);
+                return JSON.stringify(info);
             }
             catch (error) {
                 if (isPublicError(error)) throw error;

@@ -8,20 +8,18 @@ export function register(server) {
     server.addTool({
         name: 'insertTable',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description: "Insert an empty table into a Google Doc. " +
-            "Use insertTableWithData to populate it during insertion.",
+        description: 'Insert an empty table into a Google Doc. Use insertTableWithData to fill it.',
         parameters: DocumentIdParameter.extend({
-            rows: z.number().int().min(1).describe('Number of rows for the new table.'),
-            columns: z.number().int().min(1).describe('Number of columns for the new table.'),
+            rows: z.number().int().min(1),
+            columns: z.number().int().min(1),
             index: z
                 .number()
                 .int()
                 .min(1)
-                .describe("1-based character index within the document body. Use readDocument with format='index' to inspect indices."),
+                .describe("1-based index; find with readDocument format='index'."),
             tabId: z
                 .string()
-                .optional()
-                .describe('The ID of the specific tab to insert into. Use listDocumentTabs to get tab IDs. If not specified, inserts into the first tab.'),
+                .optional(),
             readHandle: ReadHandleParameter,
         }),
         execute: async (args, { log }) => {

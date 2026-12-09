@@ -5,33 +5,30 @@ export function register(server) {
     server.addTool({
         name: 'listSharedWithMe',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: 'Lists files and folders that have been shared with the user ("Shared with me"). Use listSharedDrives for shared drives themselves. Returns items shared by others that are not in the user\'s own Drive. Use folder IDs with listFolderContents to navigate into shared folders.',
+        description: 'List items others shared with you that are not in your Drive. Use listSharedDrives for shared drives.',
         parameters: z.object({
             mimeType: z
                 .string()
                 .optional()
-                .describe('Filter by MIME type. Use "application/vnd.google-apps.folder" for folders only, "application/vnd.google-apps.document" for Docs, "application/vnd.google-apps.spreadsheet" for Sheets, etc.'),
+                .describe('e.g. application/vnd.google-apps.folder.'),
             query: z
                 .string()
                 .optional()
-                .describe('Search query to filter shared items by name (uses "contains" matching).'),
+                .describe('Name contains.'),
             maxResults: z
                 .number()
                 .int()
                 .min(1)
                 .max(100)
                 .optional()
-                .default(50)
-                .describe('Maximum number of items to return.'),
+                .default(50),
             pageToken: z
                 .string()
-                .optional()
-                .describe('Token for fetching the next page of results.'),
+                .optional(),
             orderBy: z
                 .enum(['name', 'modifiedTime', 'sharedWithMeTime'])
                 .optional()
-                .default('sharedWithMeTime')
-                .describe('How to sort results. Defaults to most recently shared first.'),
+                .default('sharedWithMeTime'),
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
@@ -85,7 +82,7 @@ export function register(server) {
                     nextPageToken: response.data.nextPageToken || null,
                     totalCount: items.length,
                 };
-                return JSON.stringify(result, null, 2);
+                return JSON.stringify(result);
             }
             catch (error) {
                 if (isPublicError(error)) throw error;

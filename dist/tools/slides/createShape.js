@@ -6,18 +6,16 @@ export function register(server) {
     server.addTool({
         name: 'createSlidesShape',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description:
-            'Create a shape on a slide in Google Slides. Position and size are in EMU (914400 EMU = 1 inch).',
+        description: 'Add a shape to a slide. Position and size in EMU (914400 = 1 inch).',
         parameters: z.object({
-            presentationId: z.string().describe('Presentation ID'),
-            pageObjectId: z.string().describe('Slide page object ID'),
+            presentationId: z.string(),
+            pageObjectId: z.string(),
             shapeType: z
-                .enum(['RECTANGLE', 'ELLIPSE', 'DIAMOND', 'TRIANGLE', 'STAR', 'ROUND_RECTANGLE', 'ARROW'])
-                .describe('Shape type'),
-            x: z.number().describe('X position in EMU'),
-            y: z.number().describe('Y position in EMU'),
-            width: z.number().describe('Width in EMU'),
-            height: z.number().describe('Height in EMU'),
+                .enum(['RECTANGLE', 'ELLIPSE', 'DIAMOND', 'TRIANGLE', 'STAR', 'ROUND_RECTANGLE', 'ARROW']),
+            x: z.number(),
+            y: z.number(),
+            width: z.number(),
+            height: z.number(),
             backgroundColor: z
                 .object({
                     red: z.number().min(0).max(1).optional(),
@@ -26,7 +24,7 @@ export function register(server) {
                     alpha: z.number().min(0).max(1).optional(),
                 })
                 .optional()
-                .describe('Fill color (RGBA 0-1)'),
+                .describe('RGBA 0-1.'),
         }),
         execute: async (args, { log }) => {
             const slidesApi = await getSlidesClient();

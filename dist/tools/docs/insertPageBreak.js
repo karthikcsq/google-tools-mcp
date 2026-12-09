@@ -8,17 +8,16 @@ export function register(server) {
     server.addTool({
         name: 'insertPageBreak',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description: 'Inserts a page break at a character index in the document.',
+        description: 'Insert a page break at an index in a Google Doc.',
         parameters: DocumentIdParameter.extend({
             index: z
                 .number()
                 .int()
                 .min(1)
-                .describe("1-based character index within the document body. Use readDocument with format='index' to inspect indices."),
+                .describe("1-based index; find with readDocument format='index'."),
             tabId: z
                 .string()
-                .optional()
-                .describe('The ID of the specific tab to insert into. Use listDocumentTabs to get tab IDs. If not specified, inserts into the first tab.'),
+                .optional(),
             readHandle: ReadHandleParameter,
         }),
         execute: async (args, { log }) => {

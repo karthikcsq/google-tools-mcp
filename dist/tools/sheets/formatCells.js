@@ -10,27 +10,25 @@ export function register(server) {
     server.addTool({
         name: 'formatCells',
         annotations: sheetWriteAnnotations('formatCells', true),
-        description: "Applies formatting to a range of cells in a spreadsheet. Supports bold, italic, font size, text color, background color, alignment, and number format. Modern runtimes require a bounded readCellFormat handle for the exact overwritten range. Use a bounded range such as 'A1:D1' for header cells. Direct legacy callers retain whole-row and whole-column formatting through the tracker fallback. Use numberFormat to control how values are displayed (e.g. as numbers, text, dates) or to clear a format by setting type to 'TEXT'.",
+        description: "Format a bounded cell range: bold, italic, size, colors, alignment, number format (type 'TEXT' clears date or number formats). Needs a readCellFormat readHandle for the exact range.",
         parameters: z
             .object({
             spreadsheetId: z
-                .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
+                .string(),
             range: z
                 .string()
-                .describe('Bounded A1 range to format, such as "Sheet1!A1:D1" or "B2:E10". Modern calls require a matching readCellFormat handle; unbounded rows/columns remain available only to direct legacy callers.'),
-            bold: z.boolean().optional().describe('Apply bold text formatting.'),
-            italic: z.boolean().optional().describe('Apply italic text formatting.'),
-            fontSize: z.number().min(1).optional().describe('Font size in points.'),
-            foregroundColor: z.string().optional().describe('Text color as hex (e.g., "#FF0000").'),
+                .describe('Bounded A1 range, e.g. Sheet1!A1:D1.'),
+            bold: z.boolean().optional(),
+            italic: z.boolean().optional(),
+            fontSize: z.number().min(1).optional().describe('Points.'),
+            foregroundColor: z.string().optional().describe('Hex text color.'),
             backgroundColor: z
                 .string()
                 .optional()
-                .describe('Cell background color as hex (e.g., "#D9EAD3").'),
+                .describe('Hex fill color.'),
             horizontalAlignment: z
                 .enum(['LEFT', 'CENTER', 'RIGHT'])
-                .optional()
-                .describe('Horizontal text alignment.'),
+                .optional(),
             numberFormat: z
                 .object({
                 type: z
@@ -43,15 +41,13 @@ export function register(server) {
                     'TIME',
                     'DATE_TIME',
                     'SCIENTIFIC',
-                ])
-                    .describe('Number format type. Use "TEXT" to treat cells as plain text (also clears any existing date/number format). Use "NUMBER" for general numeric display.'),
+                ]),
                 pattern: z
                     .string()
                     .optional()
-                    .describe('Optional custom format pattern (e.g., "0.00", "#,##0", "yyyy-MM-dd"). If omitted, the default pattern for the type is used.'),
+                    .describe('e.g. 0.00, #,##0, yyyy-MM-dd.'),
             })
-                .optional()
-                .describe('Controls how cell values are displayed. Useful for clearing date formatting (set type to "TEXT") or applying a custom number pattern.'),
+                .optional(),
             readHandle: ResourceReadHandleParameter,
         })
             .refine((data) => data.bold !== undefined ||

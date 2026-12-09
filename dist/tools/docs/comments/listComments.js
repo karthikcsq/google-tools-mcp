@@ -39,36 +39,33 @@ export function register(server) {
     server.addTool({
         name: 'listComments',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: 'Lists comments in a document with accurate reply metadata, resolved status, and quoted text. Supports incremental polling (updatedAfter), pagination (maxResults/pageToken), and an unansweredOnly filter. Returns data needed to call getComment, replyToComment, resolveComment, updateComment, or deleteComment. Comment/reply/quoted text over 2,000 characters is truncated with a "…[truncated]" marker.',
+        description: "List a document's comments with replies, resolved status and quoted text (over 2,000 characters truncated). Supports paging, updatedAfter polling and unansweredOnly.",
         parameters: DocumentIdParameter.extend({
             maxResults: z
                 .number()
                 .int()
                 .min(1)
                 .max(100)
-                .default(100)
-                .describe('Maximum number of comments to return in this page (1-100, default 100).'),
+                .default(100),
             pageToken: z
                 .string()
-                .optional()
-                .describe('Token from a previous listComments response to fetch the next page.'),
+                .optional(),
             updatedAfter: z
                 .string()
                 .datetime()
                 .optional()
-                .describe('ISO 8601 datetime. Only return comments/replies modified after this time (maps to the Drive API startModifiedTime filter). Use for incremental polling.'),
+                .describe('ISO 8601; only comments or replies modified after it.'),
             includeDeleted: z
                 .boolean()
-                .default(false)
-                .describe('Whether to include deleted comments (their content will be empty).'),
+                .default(false),
             includeQuotedText: z
                 .boolean()
                 .default(true)
-                .describe('Whether to include the quoted document text each comment is anchored to. Set false to save tokens.'),
+                .describe('false saves tokens.'),
             unansweredOnly: z
                 .boolean()
                 .default(false)
-                .describe('If true, only return unresolved comments whose latest reply (if any) was not written by the authenticated user. Heuristic: a comment with no replies counts as unanswered; a comment last replied to by the authenticated user counts as answered even if that reply did not resolve it. Filtering happens AFTER fetching this page: count and comments reflect the post-filter page, while nextPageToken is computed from the pre-filter page, so a page that filters down to zero comments can still carry a nextPageToken — follow it rather than reading an empty page as "no more results".'),
+                .describe('Only unresolved comments whose latest reply is not yours. Filters after paging: an empty page can still have nextPageToken.'),
         }),
         execute: async (args, { log }) => {
             log.info("Listing comments for document", args.documentId);
@@ -120,7 +117,7 @@ export function register(server) {
                     count: comments.length,
                     nextPageToken: response.data.nextPageToken || undefined,
                     ...(note ? { note } : {}),
-                }, null, 2);
+                });
             }
             catch (error) {
                 if (isPublicError(error)) throw error;

@@ -5,10 +5,10 @@ export function register(server) {
     server.addTool({
         name: 'mapsReverseGeocode',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: 'Convert coordinates to the nearest formatted street address. Use mapsGeocode when starting with an address.',
+        description: 'Convert coordinates to the nearest address. Use mapsGeocode for an address.',
         parameters: z.object({
-            latitude: z.number().min(-90).max(90).describe('Latitude in degrees'),
-            longitude: z.number().min(-180).max(180).describe('Longitude in degrees'),
+            latitude: z.number().min(-90).max(90),
+            longitude: z.number().min(-180).max(180),
         }),
         execute: async ({ latitude, longitude }) => {
             const params = new URLSearchParams({ latlng: `${latitude},${longitude}`, key: getMapsApiKey() });

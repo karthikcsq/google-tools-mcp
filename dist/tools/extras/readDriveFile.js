@@ -47,22 +47,21 @@ export function register(server) {
             "Use getFileInfo for metadata or downloadFile to save a copy.",
         parameters: z.object({
             fileId: z
-                .string()
-                .describe('The Google Drive file ID (the long string between /d/ and /edit in a Drive URL).'),
+                .string(),
             format: z
                 .enum(['text', 'json', 'markdown'])
                 .optional()
                 .default('markdown')
-                .describe("Output format for Google Docs: 'markdown' (default, preserves rich text/paragraph formatting with a small HTML allowlist), 'text' (plain text), 'json' (raw structure). Ignored for non-Doc files."),
+                .describe('Google Docs only.'),
             plainMarkdown: z
                 .boolean()
                 .optional()
                 .default(false)
-                .describe('For Google Docs markdown output only. If true, suppresses rich HTML-style formatting extensions and returns cleaner portable markdown.'),
+                .describe('Docs markdown without rich HTML extensions.'),
             range: z
                 .string()
                 .optional()
-                .describe("A1 notation range for Google Sheets (e.g., 'Sheet1!A1:C10'). Required for spreadsheets."),
+                .describe('Required for Sheets.'),
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
@@ -107,7 +106,7 @@ export function register(server) {
                 file: { id: fileMeta.id, name: fileMeta.name, mimeType: fileMeta.mimeType },
                 ...capInfo,
                 content: null,
-            }, null, 2);
+            });
         },
     });
 }
@@ -121,7 +120,7 @@ async function readGoogleDoc(args, fileMeta, log) {
 
     let content;
     if (args.format === 'json') {
-        content = JSON.stringify(res.data, null, 2);
+        content = JSON.stringify(res.data);
     } else if (args.format === 'markdown') {
         content = docsJsonToMarkdown(res.data, { plainMarkdown: args.plainMarkdown });
     } else {
@@ -153,7 +152,7 @@ async function readGoogleDoc(args, fileMeta, log) {
         file: { id: fileMeta.id, name: fileMeta.name, mimeType: fileMeta.mimeType },
         ...CAPABILITIES.googleDoc,
         content,
-    }, null, 2);
+    });
 }
 
 async function readGoogleSheet(args, fileMeta, log) {
@@ -175,7 +174,7 @@ async function readGoogleSheet(args, fileMeta, log) {
             ...CAPABILITIES.googleSheet,
             note: 'Provide a range parameter (e.g., "Sheet1!A1:C10") to read data. Available sheets listed below.',
             sheets: sheetList,
-        }, null, 2);
+        });
     }
 
     const sheets = await getSheetsClient();
@@ -188,7 +187,7 @@ async function readGoogleSheet(args, fileMeta, log) {
         ...CAPABILITIES.googleSheet,
         range: args.range,
         values: response.data.values || [],
-    }, null, 2);
+    });
 }
 
 async function tryReadBinaryFile(drive, fileId, fileMeta, log) {
@@ -208,5 +207,5 @@ async function tryReadBinaryFile(drive, fileId, fileMeta, log) {
         file: { id: fileMeta.id, name: fileMeta.name, mimeType: fileMeta.mimeType },
         ...capInfo,
         content: text,
-    }, null, 2);
+    });
 }

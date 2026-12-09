@@ -7,30 +7,23 @@ import { docsJsonToMarkdown } from '../../markdown-transformer/index.js';
 import { guardMutation } from '../../readTracker.js';
 import { ReadHandleParameter, beginDocsMutation } from '../../docsHandles.js';
 const FindAndReplaceParameters = DocumentIdParameter.extend({
-    findText: z.string().min(1).describe('The text to search for in the document.'),
+    findText: z.string().min(1),
     replaceText: z
-        .string()
-        .describe('The replacement text. Use an empty string to delete all occurrences.'),
+        .string(),
     matchCase: z
         .boolean()
-        .optional()
-        .describe('Whether the search should be case-sensitive. Defaults to false.'),
+        .optional(),
     tabId: z
         .string()
         .optional()
-        .describe('Scope replacement to a specific tab. If omitted, replaces across all tabs.'),
+        .describe('Limit to one tab; default all tabs.'),
     readHandle: ReadHandleParameter,
 });
 export function register(server) {
     server.addTool({
         name: 'findAndReplace',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description: "Replace matching text throughout a Google Doc or tab. " +
-            "Use modifyText to target one occurrence. " +
-            "Returns the number of replacements made. " +
-            "Use an empty replaceText to delete all matches. " +
-            "This only changes VISIBLE text — it cannot change a hyperlink target. " +
-            "Renaming a mismatched link (e.g. readDocument flagged a LINK MISMATCH) with findAndReplace reports success but leaves the wrong URL/mailto in place; use modifyText with style.linkUrl on that range instead.",
+        description: 'Replace every match throughout a Google Doc or tab; empty replaceText deletes. Use modifyText for one occurrence. Changes visible text only: to fix a link target use modifyText with style.linkUrl.',
         parameters: FindAndReplaceParameters,
         execute: async (args, { log }) => {
             const docs = await getDocsClient();

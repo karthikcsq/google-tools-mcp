@@ -5,8 +5,8 @@ import { DocumentIdParameter, TextFindParameter } from '../../../types.js';
 import * as GDocsHelpers from '../../../googleDocsApiHelpers.js';
 
 const RangeTarget = z.object({
-    startIndex: z.number().int().min(1).describe('Start of range (inclusive, 1-based).'),
-    endIndex: z.number().int().min(1).describe('End of range (exclusive).'),
+    startIndex: z.number().int().min(1).describe('Inclusive, 1-based.'),
+    endIndex: z.number().int().min(1).describe('Exclusive.'),
 }).refine((d) => d.endIndex > d.startIndex, {
     message: 'endIndex must be greater than startIndex',
     path: ['endIndex'],
@@ -14,12 +14,10 @@ const RangeTarget = z.object({
 
 const GetFormattingParameters = DocumentIdParameter.extend({
     target: z
-        .union([RangeTarget, TextFindParameter])
-        .describe('Target by range indices or text search.'),
+        .union([RangeTarget, TextFindParameter]),
     tabId: z
         .string()
-        .optional()
-        .describe('The ID of the specific tab to read from. If not specified, reads from the first tab.'),
+        .optional(),
 });
 
 /**
@@ -102,9 +100,7 @@ export function register(server) {
     server.addTool({
         name: 'getFormatting',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: 'Returns the text styling (bold, italic, font, colors, etc.) and paragraph styling ' +
-            '(alignment, headings, spacing, indentation) for a specific range or found text in a Google Doc. ' +
-            'Returns per-run text styles and per-paragraph styles, so mixed formatting (e.g. bold + italic spans) is fully represented.',
+        description: 'Get per-run text styles and per-paragraph styles for a range or found text in a Google Doc.',
         parameters: GetFormattingParameters,
         execute: async (args, { log }) => {
             const docs = await getDocsClient();
@@ -161,7 +157,7 @@ export function register(server) {
                     range: { startIndex, endIndex },
                     textStyles: result.textStyles,
                     paragraphStyles: result.paragraphStyles,
-                }, null, 2);
+                });
             } catch (error) {
                 log.error("Error in getFormatting for doc", `${args.documentId}: ${error.message || error}`);
                 if (isPublicError(error)) throw error;

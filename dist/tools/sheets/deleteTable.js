@@ -14,19 +14,17 @@ export function register(server) {
     server.addTool({
         name: 'deleteTable',
         annotations: sheetWriteAnnotations('deleteTable'),
-        description: 'Deletes a table from a spreadsheet. By default, only removes the table object and formatting while keeping the cell data. Optionally clears the data as well. Modern deleteData calls require a readSpreadsheet handle that contains the table data range; data-preserving deletes use getSpreadsheetInfo.',
+        description: 'Delete a table; keeps cell data unless deleteData is true. Needs a getSpreadsheetInfo readHandle, or with deleteData a readSpreadsheet handle covering the table.',
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
+                .string(),
             tableIdentifier: z
                 .string()
-                .describe('The table name or table ID to delete. Use listTables to see available tables.'),
+                .describe('Table name or ID from listTables.'),
             deleteData: z
                 .boolean()
                 .optional()
-                .default(false)
-                .describe('If true, also clears the cell data in the table range. If false (default), only removes the table object and formatting.'),
+                .default(false),
             readHandle: ResourceReadHandleParameter,
         }),
         execute: async (args, { log }) => {
@@ -89,7 +87,7 @@ export function register(server) {
                     message: args.deleteData
                         ? `Table "${table.name}" deleted and data cleared.`
                         : `Table "${table.name}" deleted. Data preserved in range.`,
-                }, null, 2);
+                });
             }
             catch (error) {
                 await lease?.abort();

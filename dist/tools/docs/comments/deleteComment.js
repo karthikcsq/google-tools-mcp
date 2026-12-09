@@ -7,9 +7,9 @@ export function register(server) {
     server.addTool({
         name: 'deleteComment',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description: 'Permanently deletes a comment and all its replies from the document.',
+        description: 'Permanently delete a comment and its replies.',
         parameters: DocumentIdParameter.extend({
-            commentId: z.string().describe('The ID of the comment to delete'),
+            commentId: z.string().describe('From listComments.'),
         }),
         execute: async (args, { log }) => {
             log.info("Deleting comment", `${args.commentId} from doc ${args.documentId}`);

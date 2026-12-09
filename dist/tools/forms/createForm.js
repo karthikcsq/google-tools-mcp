@@ -6,15 +6,14 @@ export function register(server) {
     server.addTool({
         name: 'create_form',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description:
-            'Creates a new Google Form with a title and optional description. Returns the form ID, edit URL, and responder URL.',
+        description: 'Create a Google Form. Returns its ID, edit URL and responder URL.',
         parameters: z.object({
-            title: z.string().describe('The title of the form (shown to respondents)'),
+            title: z.string(),
             description: z.string().optional().describe('A description displayed at the top of the form'),
             documentTitle: z
                 .string()
                 .optional()
-                .describe('The document title (shown in Drive). Defaults to the form title if not provided'),
+                .describe('Drive title; default the form title.'),
         }),
         execute: async (args, { log }) => {
             const forms = await getFormsClient();

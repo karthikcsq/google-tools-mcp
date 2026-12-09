@@ -6,10 +6,10 @@ export function register(server) {
     server.addTool({
         name: 'deleteSlide',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description: 'Delete a slide from a Google Slides presentation.',
+        description: 'Delete a slide.',
         parameters: z.object({
-            presentationId: z.string().describe('Presentation ID'),
-            slideObjectId: z.string().describe('Object ID of the slide to delete'),
+            presentationId: z.string(),
+            slideObjectId: z.string(),
         }),
         execute: async (args, { log }) => {
             const slidesApi = await getSlidesClient();

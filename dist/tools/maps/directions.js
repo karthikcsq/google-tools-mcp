@@ -3,11 +3,11 @@ import { UserError } from '../../errors.js';
 import { getMapsApiKey, mapsFetch } from './mapsClient.js';
 
 const waypoint = z.union([
-    z.string().min(1).describe('An address or place name'),
+    z.string().min(1),
     z.object({
-        latitude: z.number().min(-90).max(90).describe('Latitude in degrees'),
-        longitude: z.number().min(-180).max(180).describe('Longitude in degrees'),
-    }).describe('Explicit coordinates'),
+        latitude: z.number().min(-90).max(90),
+        longitude: z.number().min(-180).max(180),
+    }),
 ]);
 const FIELD_MASK = 'routes.distanceMeters,routes.duration,routes.description,routes.legs.steps.distanceMeters,routes.legs.steps.staticDuration,routes.legs.steps.navigationInstruction.instructions,routes.legs.steps.transitDetails';
 
@@ -40,12 +40,12 @@ export function register(server) {
     server.addTool({
         name: 'mapsDirections',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: 'Get a route summary and turn-by-turn instructions between addresses or coordinates.',
+        description: 'Get a route summary and turn-by-turn directions between addresses or coordinates.',
         parameters: z.object({
-            origin: waypoint.describe('Route start: address string or {latitude, longitude}'),
-            destination: waypoint.describe('Route end: address string or {latitude, longitude}'),
-            travelMode: z.enum(['DRIVE', 'WALK', 'BICYCLE', 'TRANSIT']).describe('Travel mode for the route'),
-            departureTime: z.string().datetime({ offset: true }).optional().describe('RFC 3339 departure time. Omit to depart now. Must be in the future unless travelMode is TRANSIT (the Routes API rejects past times for other modes).'),
+            origin: waypoint,
+            destination: waypoint,
+            travelMode: z.enum(['DRIVE', 'WALK', 'BICYCLE', 'TRANSIT']),
+            departureTime: z.string().datetime({ offset: true }).optional().describe('RFC 3339; default now. Future unless TRANSIT.'),
         }),
         execute: async (args) => {
             if (args.departureTime && args.travelMode !== 'TRANSIT' && new Date(args.departureTime).getTime() < Date.now()) {

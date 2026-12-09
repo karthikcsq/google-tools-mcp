@@ -6,15 +6,13 @@ export function register(server) {
     server.addTool({
         name: 'listTables',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: 'Lists all tables in a spreadsheet or specific sheet. Use this to discover table names and IDs before performing table operations.',
+        description: 'List tables in a spreadsheet or one sheet, with names and IDs.',
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
+                .string(),
             sheetName: z
                 .string()
-                .optional()
-                .describe('Optional: filter tables to only those on this specific sheet.'),
+                .optional(),
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
@@ -27,7 +25,7 @@ export function register(server) {
                         sheetFilter: args.sheetName || 'All sheets',
                         tables: [],
                         message: 'No tables found. Use createTable to create a table.',
-                    }, null, 2);
+                    });
                 }
                 const tableList = tables.map((item) => ({
                     tableId: item.table.tableId,
@@ -43,7 +41,7 @@ export function register(server) {
                     sheetFilter: args.sheetName || 'All sheets',
                     count: tableList.length,
                     tables: tableList,
-                }, null, 2);
+                });
             }
             catch (error) {
                 log.error("Error listing tables:", error.message || error);

@@ -6,8 +6,7 @@ export function register(server) {
     server.addTool({
         name: 'listCalendars',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description:
-            'Lists all calendars accessible to the authenticated user. Returns calendar name, ID, access role, and whether it is the primary calendar.',
+        description: 'List calendars you can access with name, ID, access role and primary flag.',
         parameters: z.object({}),
         execute: async (_args, { log }) => {
             const calendar = await getCalendarClient();
@@ -27,7 +26,7 @@ export function register(server) {
                     backgroundColor: cal.backgroundColor || null,
                 }));
 
-                return JSON.stringify(results, null, 2);
+                return JSON.stringify(results);
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error listing calendars:", error.message || error);

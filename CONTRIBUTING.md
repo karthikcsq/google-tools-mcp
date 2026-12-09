@@ -104,7 +104,7 @@ Regenerate the discovery catalog with `node scripts/tool-catalog.mjs` after chan
 
 ## Tool metadata
 
-Lead overlapping tool descriptions with the use case that distinguishes them and name the sibling for the alternative. Declare MCP annotations on each tool definition. Reads set `readOnlyHint`. Writes declare whether they can overwrite or remove data and whether repeating the same call has additional effects. Multi-action tools cover the most consequential supported action. Set `openWorldHint` for external services. Sheets writes use the additive-exemption registry.
+Lead overlapping tool descriptions with the use case that distinguishes them and name the sibling for the alternative. Every client loads every description and schema before its first call, so describe a parameter only when its name, type, enum and default do not already say it, and check `node scripts/tool-catalog.mjs --stats` after metadata changes. Declare MCP annotations on each tool definition. Reads set `readOnlyHint`. Writes declare whether they can overwrite or remove data and whether repeating the same call has additional effects. Multi-action tools cover the most consequential supported action. Set `openWorldHint` for external services. Sheets writes use the additive-exemption registry.
 
 Regenerate the lazy catalog with `node scripts/tool-catalog.mjs` after editing tool metadata.
 

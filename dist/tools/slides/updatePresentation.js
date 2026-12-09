@@ -6,19 +6,17 @@ export function register(server) {
     server.addTool({
         name: 'updatePresentation',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description:
-            'Replace all slides in an existing Google Slides presentation with new content. Deletes existing slides and creates new ones with the provided title/content pairs.',
+        description: 'Replace every slide in a presentation with new title/content slides (deletes the existing slides).',
         parameters: z.object({
-            presentationId: z.string().describe('Presentation ID'),
+            presentationId: z.string(),
             slides: z
                 .array(
                     z.object({
-                        title: z.string().describe('Slide title'),
-                        content: z.string().describe('Slide body content'),
+                        title: z.string(),
+                        content: z.string(),
                     }),
                 )
-                .min(1)
-                .describe('Array of slide objects to replace existing slides'),
+                .min(1),
         }),
         execute: async (args, { log }) => {
             const slidesApi = await getSlidesClient();

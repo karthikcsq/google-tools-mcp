@@ -8,17 +8,15 @@ export function register(server) {
         description: "Find Docs, Word files, or PDFs by name or content (returns a file list only). " +
             "Use searchFileContents for matching snippets.",
         parameters: z.object({
-            query: z.string().min(1).describe('Search term to find in document names or content.'),
+            query: z.string().min(1),
             searchIn: z
                 .enum(['name', 'content', 'both'])
                 .optional()
-                .default('both')
-                .describe('Where to search: document names, content, or both.'),
+                .default('both'),
             fileType: z
                 .enum(['all', 'google-doc', 'docx', 'pdf'])
                 .optional()
-                .default('all')
-                .describe('Filter by file type: all document types, Google Docs only, Word (.docx) only, or PDF only.'),
+                .default('all'),
             maxResults: z
                 .number()
                 .int()
@@ -30,7 +28,7 @@ export function register(server) {
             modifiedAfter: z
                 .string()
                 .optional()
-                .describe('Only return documents modified after this date (ISO 8601 format, e.g., "2024-01-01").'),
+                .describe('ISO 8601 date.'),
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
@@ -87,7 +85,7 @@ export function register(server) {
                     owner: file.owners?.[0]?.displayName || null,
                     url: file.webViewLink,
                 }));
-                return JSON.stringify({ documents }, null, 2);
+                return JSON.stringify({ documents });
             }
             catch (error) {
                 if (isPublicError(error)) throw error;

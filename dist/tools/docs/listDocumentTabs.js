@@ -7,13 +7,13 @@ export function register(server) {
     server.addTool({
         name: 'listTabs',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: "Lists all tabs in a document with their IDs and hierarchy. Use the returned tab IDs with other tools' tabId parameter to target a specific tab.",
+        description: "List a document's tabs with IDs and hierarchy, for any tool's tabId.",
         parameters: DocumentIdParameter.extend({
             includeContent: z
                 .boolean()
                 .optional()
                 .default(false)
-                .describe('Whether to include a content summary for each tab (character count).'),
+                .describe("Include each tab's character count."),
         }),
         execute: async (args, { log }) => {
             const docs = await getDocsClient();
@@ -46,7 +46,7 @@ export function register(server) {
                     }
                     return tabObj;
                 });
-                return JSON.stringify({ documentTitle: docTitle, tabs }, null, 2);
+                return JSON.stringify({ documentTitle: docTitle, tabs });
             }
             catch (error) {
                 if (isPublicError(error)) throw error;

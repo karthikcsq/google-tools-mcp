@@ -366,34 +366,33 @@ async function fetchBodyEnd(docs, documentId, tabId) {
 // --- schema -----------------------------------------------------------------
 
 const ExplicitRangeTarget = z.object({
-    startIndex: z.number().int().min(1).describe('Start of the range to replace (inclusive, 1-based).'),
-    endIndex: z.number().int().min(1).describe('End of the range to replace (exclusive). Equal to startIndex means "insert here without deleting anything".'),
+    startIndex: z.number().int().min(1).describe('Inclusive, 1-based.'),
+    endIndex: z.number().int().min(1).describe('Exclusive; equal to startIndex inserts.'),
 });
 
 const HeadingTarget = z.object({
-    afterHeading: z.string().min(1).optional().describe('Full text of the heading whose section is being replaced. Matched on the WHOLE heading (whitespace-normalized, case-insensitive), not a preview.'),
-    headingId: z.string().min(1).optional().describe('Exact Docs headingId, as an unambiguous alternative to afterHeading.'),
-    untilNextHeadingOfLevel: z.number().int().min(1).max(6).optional().describe('The section ends at the next heading of this level or shallower. Defaults to the matched heading\'s own level, so deeper sub-headings are part of the section.'),
+    afterHeading: z.string().min(1).optional().describe('Whole heading text (case-insensitive).'),
+    headingId: z.string().min(1).optional(),
+    untilNextHeadingOfLevel: z.number().int().min(1).max(6).optional().describe("Section ends at the next heading this level or shallower; default the heading's own level."),
 }).refine((target) => Boolean(target.afterHeading || target.headingId), {
     message: 'Provide afterHeading or headingId.',
 });
 
 const TextTarget = z.object({
-    textToFind: z.string().min(1).describe('Exact text marking the content to replace. Must cover whole paragraphs — use startIndex/endIndex for a mid-paragraph range.'),
-    matchInstance: z.number().int().min(1).optional().describe('Which occurrence to target when the text appears more than once.'),
+    textToFind: z.string().min(1).describe('Exact text covering whole paragraphs.'),
+    matchInstance: z.number().int().min(1).optional(),
 });
 
 const ReplaceRangeParameters = DocumentIdParameter.extend({
-    target: z.union([ExplicitRangeTarget, HeadingTarget, TextTarget])
-        .describe("The range to replace: explicit {startIndex,endIndex} (from readDocument format='index'), {afterHeading|headingId} for a whole section, or {textToFind} for content located by text."),
-    markdown: z.string().optional().describe('Inline markdown to put in the range. Prefer filePath for content longer than ~2000 characters.'),
-    filePath: z.string().optional().describe('Path to a local markdown file to use as the replacement content. Takes precedence over markdown.'),
-    preserveHeading: z.boolean().optional().default(true).describe('Heading targets only. True (default) replaces the content BELOW the heading and keeps the heading itself; false moves the range start to the heading paragraph so the heading is replaced too.'),
-    lineBreakMode: z.enum(['preserve', 'commonmark']).optional().default('commonmark').describe("How literal Markdown newlines are imported: 'preserve' writes Docs soft returns; 'commonmark' (default) folds them to spaces. Explicit Markdown hard breaks always remain soft returns."),
-    onFidelityLoss: z.enum(['block', 'warn']).optional().default('block').describe("What to do when the range contains content markdown cannot represent (images, footnotes, a generated table of contents). 'block' (default) refuses and names what would be lost; 'warn' proceeds and reports it. Content OUTSIDE the range is never inspected and never at risk."),
-    dryRun: z.boolean().optional().default(false).describe('Resolve and validate the range, report what would change, and make no writes.'),
-    tabId: z.string().optional().describe('The ID of the specific tab to edit. If not specified, edits the first tab.'),
-    expectedRevisionId: z.string().optional().describe('Optional compare-and-write assertion: the write is refused unless the read handle was issued for this revision. It is an assertion only, never authorization.'),
+    target: z.union([ExplicitRangeTarget, HeadingTarget, TextTarget]),
+    markdown: z.string().optional().describe('Over ~2000 characters, use filePath.'),
+    filePath: z.string().optional().describe('Local markdown file; overrides markdown.'),
+    preserveHeading: z.boolean().optional().default(true).describe('Heading targets: false also replaces the heading itself.'),
+    lineBreakMode: z.enum(['preserve', 'commonmark']).optional().default('commonmark').describe("'preserve' keeps single newlines as soft returns; 'commonmark' folds them to spaces."),
+    onFidelityLoss: z.enum(['block', 'warn']).optional().default('block').describe("When the range holds images, footnotes or a table of contents: 'block' refuses, 'warn' proceeds."),
+    dryRun: z.boolean().optional().default(false),
+    tabId: z.string().optional(),
+    expectedRevisionId: z.string().optional().describe('Refuse unless the readHandle was issued for this revision (assertion, not authorization).'),
     readHandle: ReadHandleParameter,
 });
 
@@ -401,18 +400,7 @@ export function register(server) {
     server.addTool({
         name: 'replaceRangeWithMarkdown',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description: "Rewrite one selected range or section from Markdown. " +
-            "Use replaceDocumentWithMarkdown for the entire body. " +
-            "Replaces a caller-chosen range with content parsed from markdown, building true headings, nested bullet/numbered lists, tables, links, and the rich markdown HTML extensions — everything replaceDocumentWithMarkdown builds, scoped to a range. " +
-            "Address the range three ways: explicit {startIndex,endIndex} from readDocument with format='index'; {afterHeading} (or {headingId}) to replace everything under a heading, up to the next heading of the same or shallower level; or {textToFind}. " +
-            "Set startIndex == endIndex to INSERT markdown at an index without deleting anything. " +
-            "Use this instead of modifyText whenever the replacement is multi-line or contains lists — modifyText is text-only and flattens list nesting. " +
-            "Use replaceDocumentWithMarkdown when you are rewriting the whole body, and appendMarkdown to add to the end. " +
-            "Content outside the range is left untouched, including images, horizontal rules, and other sections; only content inside the range is checked for markdown fidelity, and by default a range holding an image or footnote is refused rather than silently flattened (onFidelityLoss). " +
-            "Pass dryRun to see the resolved range and what would be lost without writing. " +
-            "The write is guarded by the revision the read saw. " +
-            "If the document changed since you read it, an afterHeading/headingId or textToFind target is re-resolved against the current document and proceeds when the change did not touch the section; an explicit startIndex/endIndex is refused unless the change landed strictly after the range, since explicit indices have no anchor to re-resolve. " +
-            "Refusals name what changed and where.",
+        description: "Replace one range or section with content built from Markdown (headings, nested lists, tables, links, rich extensions). Use it instead of modifyText for multi-line or list content; replaceDocumentWithMarkdown rewrites the whole body, appendMarkdown adds at the end. Target {startIndex,endIndex} from readDocument format='index' (equal indices insert), {afterHeading|headingId} for a section, or {textToFind}. Content outside the range is untouched. A range holding images or footnotes is refused by default (onFidelityLoss). dryRun previews. After a concurrent change, heading and text targets are re-resolved; explicit indices are refused unless the change was after the range.",
         parameters: ReplaceRangeParameters,
         execute: async (args, { log }) => {
             const tabId = args.tabId ?? null;

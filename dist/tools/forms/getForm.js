@@ -78,10 +78,9 @@ export function register(server) {
     server.addTool({
         name: 'get_form',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description:
-            'Retrieves a Google Form by ID. Returns the form title, description, URLs, and all items (questions, sections, images, etc.) with their types, options, and metadata.',
+        description: "Get a form's title, URLs and items with types and options.",
         parameters: z.object({
-            formId: z.string().describe('The ID of the Google Form to retrieve'),
+            formId: z.string(),
         }),
         execute: async (args, { log }) => {
             const forms = await getFormsClient();

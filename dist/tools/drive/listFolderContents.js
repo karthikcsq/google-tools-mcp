@@ -46,22 +46,14 @@ export function register(server) {
     server.addTool({
         name: 'listFolderContents',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: "Browse the children of one Drive folder. " +
-            "Use listDriveFiles to search across folders. " +
-            "Use folderId='root' to browse the top-level of the Drive. " +
-            "With depth omitted or 1, returns a single {folders, files, truncated, truncationReason?} page capped by maxResults; truncated reports when Drive has more pages. " +
-            "With depth 2 through 10 or 'all', returns a flat breadth-first {entries, count, truncated, truncationReason?, unreadable, apiCalls} tree; each entry has path and parentIds. " +
-            "A node is listed once, using its first-discovered BFS path, while parentIds preserves multiple discovered parent edges. " +
-            "Shortcuts include shortcutDetails.targetId but are never expanded. " +
-            "Recursive calls cap output with maxItems (default 500, maximum 5000), report every truncation, and use maxResults only for the single depth-1 page. " +
-            "Use getFilePath for the inverse, upward path lookup.",
+        description: "List one Drive folder's children (folderId 'root' for My Drive). Use listDriveFiles to search across folders, getFilePath for the upward path. depth 1 (default) returns one {folders, files, truncated} page capped by maxResults; depth 2-10 or 'all' returns a flat breadth-first {entries} list with path and parentIds, capped by maxItems (default 500, max 5000). Shortcuts are not expanded.",
         parameters: z.object({
-            folderId: z.string().describe('ID of the folder to list contents of. Use "root" for the root Drive folder.'),
-            includeSubfolders: z.boolean().optional().default(true).describe('Whether to include subfolders in results.'),
-            includeFiles: z.boolean().optional().default(true).describe('Whether to include files in results.'),
-            maxResults: z.number().int().min(1).max(100).optional().default(50).describe('Maximum number of items to return at depth 1. Ignored for recursive traversal.'),
-            depth: z.union([z.number().int().min(1).max(10), z.literal('all')]).optional().default(1).describe("How many levels to list: 1 (default) through 10, or 'all'."),
-            maxItems: z.number().int().min(1).max(5000).optional().describe('Hard cap across a recursive traversal. Defaults to 500; only valid when depth is greater than 1.'),
+            folderId: z.string(),
+            includeSubfolders: z.boolean().optional().default(true),
+            includeFiles: z.boolean().optional().default(true),
+            maxResults: z.number().int().min(1).max(100).optional().default(50).describe('Depth 1 only.'),
+            depth: z.union([z.number().int().min(1).max(10), z.literal('all')]).optional().default(1),
+            maxItems: z.number().int().min(1).max(5000).optional().describe('Depth > 1 only.'),
         }).superRefine((args, context) => {
             if (!args.includeSubfolders && !args.includeFiles) context.addIssue({ code: 'custom', message: 'At least one of includeSubfolders or includeFiles must be true.' });
             if (args.maxItems !== undefined && args.depth === 1) context.addIssue({ code: 'custom', message: 'maxItems is only valid when depth is greater than 1.' });
@@ -106,7 +98,7 @@ export function register(server) {
                     const truncationReason = truncated
                         ? `maxResults (${maxResults}) single-page cap reached; raise maxResults (up to the maximum of 100) or use depth with maxItems for a bounded recursive traversal.`
                         : undefined;
-                    return JSON.stringify({ folders, files, truncated, ...(truncationReason ? { truncationReason } : {}) }, null, 2);
+                    return JSON.stringify({ folders, files, truncated, ...(truncationReason ? { truncationReason } : {}) });
                 }
 
                 const maxItems = args.maxItems ?? 500;
@@ -247,7 +239,7 @@ export function register(server) {
                     truncated = true;
                     truncationReason = `depth (${maxDepth}) reached; ${currentLevel.length} discovered folders not expanded`;
                 }
-                return JSON.stringify({ entries, count: entries.length, truncated, ...(truncationReason ? { truncationReason } : {}), unreadable, apiCalls }, null, 2);
+                return JSON.stringify({ entries, count: entries.length, truncated, ...(truncationReason ? { truncationReason } : {}), unreadable, apiCalls });
             }
             catch (error) {
                 if (isPublicError(error)) throw error;

@@ -6,7 +6,7 @@ export function register(server) {
     server.addTool({
         name: 'listTaskLists',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: 'Lists all Google Task lists for the authenticated user. Returns the id and title of each list.',
+        description: 'List your Google Tasks lists.',
         parameters: z.object({}),
         execute: async (_args, { log }) => {
             const tasks = await getTasksClient();
@@ -15,7 +15,7 @@ export function register(server) {
             try {
                 const response = await tasks.tasklists.list();
                 const lists = response.data.items || [];
-                return JSON.stringify(lists.map((l) => ({ id: l.id, title: l.title })), null, 2);
+                return JSON.stringify(lists.map((l) => ({ id: l.id, title: l.title })));
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error listing task lists:", error.message || error);

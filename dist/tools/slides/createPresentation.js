@@ -6,20 +6,18 @@ export function register(server) {
     server.addTool({
         name: 'createPresentation',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description:
-            'Create a new Google Slides presentation with initial slides. Each slide has a title and content body using the TITLE_AND_BODY layout.',
+        description: 'Create a Slides presentation with TITLE_AND_BODY slides.',
         parameters: z.object({
-            name: z.string().describe('Presentation name'),
+            name: z.string(),
             slides: z
                 .array(
                     z.object({
-                        title: z.string().describe('Slide title'),
-                        content: z.string().describe('Slide body content'),
+                        title: z.string(),
+                        content: z.string(),
                     }),
                 )
-                .min(1)
-                .describe('Array of slide objects with title and content'),
-            parentFolderId: z.string().optional().describe('Parent Drive folder ID (defaults to root)'),
+                .min(1),
+            parentFolderId: z.string().optional(),
         }),
         execute: async (args, { log }) => {
             const slides = await getSlidesClient();

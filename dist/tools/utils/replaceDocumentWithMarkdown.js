@@ -102,54 +102,37 @@ export function register(server) {
     server.addTool({
         name: 'replaceDocumentWithMarkdown',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description: "Rewrite the entire document body from Markdown. " +
-            "Use replaceRangeWithMarkdown for one section or appendMarkdown to extend the document. " +
-            "Supports headings, bold, italic, strikethrough, links, tables, bullet/numbered lists, and rich markdown HTML extensions for underline, color, highlight, font, alignment, and blockquotes. " +
-            "Does not support markdown images or raw HTML outside those listed extensions; unsupported content is omitted and reported as warnings in the result. " +
-            "Use insertImage for images. " +
-            "Use readDocument with format='markdown' first to get the current content, edit it, then call this tool to apply changes. " +
-            "PREFERRED WORKFLOW for large edits: readDocument saves the content to a local working-copy file and returns its path — edit that file, then pass it here as filePath instead of inline markdown, to avoid truncation and get a reviewable diff before pushing. " +
-            "DESTRUCTIVE METADATA WARNING: this rebuilds the whole body, which Google Docs treats as new content, so unresolved comments anchored in the replaced text lose their anchors and every headingId is regenerated, breaking in-document links that pointed at headings. " +
-            "Both are enumerated before the delete and reported (onCollateral='block' refuses instead of warning), and the response carries the post-write heading map so links can be repointed. " +
-            "Pass dryRun to see the proposed-vs-current unified diff and the full collateral list without writing anything. " +
-            "For several small scattered edits, use batchModifyText — it edits in place in one atomic batch and costs no comment anchors or heading ids. " +
-            "To rewrite ONE section instead of the whole body — keeping images, rules, and every other section untouched — use replaceRangeWithMarkdown, which builds the same structure inside a caller-chosen range. " +
-            "For small single-location edits (one line or paragraph), use modifyText instead. " +
-            "To add content without rewriting, use appendMarkdown. " +
-            "Inserted text carries the document's default text color explicitly, when the document defines one.",
+        description: "Rewrite the whole body from Markdown (headings, lists, tables, links, rich HTML; use insertImage for images). Read with readDocument, edit its working copy, pass filePath. DESTRUCTIVE: unresolved comment anchors in replaced text are lost and every headingId changes. onCollateral='block' refuses; dryRun previews diff and collateral. Use batchModifyText for scattered edits, modifyText for one, replaceRangeWithMarkdown for a section, appendMarkdown to add at the end.",
         parameters: DocumentIdParameter.extend({
-            markdown: z.string().optional().describe('Inline markdown content. Prefer filePath instead for content longer than ~2000 characters — use the working-copy path returned by readDocument, edit that file, then pass it here.'),
-            filePath: z.string().optional().describe('Path to a local markdown file to use as content. Takes precedence over the markdown parameter. Use this for large documents to avoid truncation.'),
+            markdown: z.string().optional().describe('Over ~2000 characters, use filePath.'),
+            filePath: z.string().optional().describe('Local markdown file, e.g. the readDocument working copy; overrides markdown.'),
             preserveTitle: z
                 .boolean()
                 .optional()
                 .default(false)
-                .describe('If true, preserves the first heading/title and replaces content after it.'),
-            tabId: z
-                .string()
-                .optional()
-                .describe('The ID of the specific tab to replace content in. If not specified, replaces content in the first tab.'),
+                .describe('Keep the first heading/title; replace what follows.'),
+            tabId: z.string().optional().describe('Default: first tab.'),
             firstHeadingAsTitle: z
                 .boolean()
                 .optional()
                 .default(true)
-                .describe('If true (default), the first H1 heading (# ...) in the markdown is styled as a Google Docs TITLE instead of Heading 1. Useful when the markdown represents a full document whose first line is the document title. Set to false if the first H1 should remain a Heading 1.'),
+                .describe('Style the first H1 as TITLE.'),
             lineBreakMode: z.enum(['preserve', 'commonmark']).optional().default('commonmark')
-                .describe("How literal Markdown newlines are imported: 'preserve' writes Docs soft returns; 'commonmark' (default) folds them to spaces. Explicit Markdown hard breaks always remain soft returns."),
+                .describe("'preserve' keeps single newlines as soft returns; 'commonmark' folds them to spaces."),
             dryRun: z
                 .boolean()
                 .optional()
                 .default(false)
-                .describe('Preview only: returns the proposed-vs-current unified diff, the deletion summary, and the full comment/heading-link collateral list, and performs NO delete, no cleanup, no insert, and no workspace write.'),
+                .describe('Return the diff and collateral without writing.'),
             onCollateral: z
                 .enum(['warn', 'block'])
                 .optional()
                 .default('warn')
-                .describe("What to do when the replace would orphan unresolved comment anchors or break in-document heading links. 'warn' (default) proceeds and reports them; 'block' refuses and lists them. Under 'block', a collateral check that could not run (for example comments could not be listed) is also a refusal, since a check that did not run cannot clear anything."),
+                .describe("'block' refuses when comment anchors or heading links would break, or when that check cannot run."),
             expectedRevisionId: z
                 .string()
                 .optional()
-                .describe('Optional compare-and-write assertion: the write is refused unless the read handle was issued for this revision. It is an assertion only, never authorization.'),
+                .describe('Refuse unless the readHandle was issued for this revision (assertion, not authorization).'),
             readHandle: ReadHandleParameter,
         }),
         execute: async (args, { log }) => {

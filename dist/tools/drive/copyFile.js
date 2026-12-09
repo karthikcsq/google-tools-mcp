@@ -13,23 +13,22 @@ export function register(server) {
     server.addTool({
         name: 'copyFile',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description: "Creates a copy of a file or document in Google Drive. Returns the new copy's ID and URL.",
+        description: "Copy a Drive file. For Docs/Sheets edits, use a returned readHandle covering the target or read the target tab/range.",
         parameters: z.object({
             fileId: z
-                .string()
-                .describe('The file or folder ID from a Google Drive URL or a previous tool result.'),
+                .string(),
             name: z
                 .string()
                 .optional()
-                .describe('Name for the copied file (matches the Drive API\'s own "name" field). If not provided, will use "Copy of [original name]".'),
+                .describe('Default "Copy of <name>".'),
             newName: z
                 .string()
                 .optional()
-                .describe('Deprecated alias for "name", kept for backward compatibility. If both are given, "name" wins.'),
+                .describe('Deprecated alias for name.'),
             parentFolderId: z
                 .string()
                 .optional()
-                .describe('ID of folder where copy should be placed. If not provided, places in same location as original.'),
+                .describe("Default the original's folder."),
         })
             // Reject unrecognized parameters instead of the Zod default of
             // silently stripping them — an unsupported argument (issue #124:
@@ -129,7 +128,7 @@ export function register(server) {
                     }),
                     ...(readStateWarning && { warnings: [readStateWarning] }),
                     ...(observedRanges ? { observedRanges } : {}),
-                }, null, 2);
+                });
             }
             catch (error) {
                 if (isPublicError(error)) throw error;

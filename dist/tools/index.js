@@ -10,7 +10,7 @@ import { openBrowser, runArgv } from '../shellSafe.js';
 import { getConfigDir, getLoadedConfigFiles, getConfigWarnings } from '../config.js';
 import { getLogFilePath, getStructuredLogFilePath, logger, readRecentToolCalls } from '../logger.js';
 import { classifyUpstreamError, describeGoogleFailure, findErrorCause, getPublicErrorMessage, publicError } from '../errors.js';
-import { registerLegacyAliases } from './legacyAliases.js';
+import { legacyAliasesEnabled, registerLegacyAliases } from './legacyAliases.js';
 
 export function contactsScopeStatus(grantedScopes) {
     if (!Array.isArray(grantedScopes)) return 'optional';
@@ -314,10 +314,42 @@ export const CATEGORIES = {
     },
 };
 
+// GOOGLE_MCP_TOOLS narrows the published catalog so a client that only needs a
+// few services does not load every schema into context. Each entry is a
+// category above or a service name; gmail spans all four email categories.
+export const TOOLS_ENV = 'GOOGLE_MCP_TOOLS';
+const SERVICE_CATEGORIES = {
+    drive: ['files'],
+    docs: ['documents'],
+    sheets: ['spreadsheets'],
+    gmail: ['email', 'email_threads', 'email_labels', 'email_settings'],
+};
+
+export function selectCategories(value = process.env[TOOLS_ENV]) {
+    if (!value?.trim()) return CATEGORIES;
+    const selected = {};
+    const unknown = [];
+    for (const entry of value.split(',')) {
+        const name = entry.trim().toLowerCase();
+        if (!name) continue;
+        const names = Object.hasOwn(SERVICE_CATEGORIES, name) ? SERVICE_CATEGORIES[name]
+            : Object.hasOwn(CATEGORIES, name) ? [name] : null;
+        if (!names) unknown.push(name);
+        else for (const category of names) selected[category] = CATEGORIES[category];
+    }
+    if (unknown.length) logger.warn('GOOGLE_MCP_TOOLS ignored unknown names:', unknown.join(', '));
+    if (Object.keys(selected).length === 0) {
+        logger.warn('GOOGLE_MCP_TOOLS matched no category;', 'loading every category.');
+        return CATEGORIES;
+    }
+    return selected;
+}
+
 // ---------------------------------------------------------------------------
 // Public: register all tools eagerly, plus the logout utility.
 // ---------------------------------------------------------------------------
 export async function registerAllTools(destination, { lazy = false } = {}) {
+    const categories = selectCategories();
     // Aliases forward to the original handler. Only the definition handed to
     // the transport gets retry and error handling, exactly once per call.
     const registeredTools = new Map();
@@ -344,18 +376,23 @@ export async function registerAllTools(destination, { lazy = false } = {}) {
 
     if (lazy) {
         const { registerCatalog } = await import('./catalog.js');
-        registerCatalog(server, CATEGORIES);
+        registerCatalog(server, categories);
     } else {
         const started = performance.now();
-        for (const { loader } of Object.values(CATEGORIES)) {
+        for (const { loader } of Object.values(categories)) {
             await loader(server);
         }
-        logger.info("Loaded all", `${Object.keys(CATEGORIES).length} categories in ${Math.round(performance.now() - started)}ms.`);
+        logger.info("Loaded", `${Object.keys(categories).length} categories in ${Math.round(performance.now() - started)}ms.`);
     }
 
     // Register backward-compatible snake_case aliases for the renamed/consolidated
     // tools. Opt-in: set GOOGLE_MCP_ENABLE_LEGACY_ALIASES=true to register them.
-    registerLegacyAliases(server, registeredTools);
+    let excludedTargets;
+    if (categories !== CATEGORIES && legacyAliasesEnabled()) {
+        const { getExcludedToolNames } = await import('./catalog.js');
+        excludedTargets = getExcludedToolNames(categories);
+    }
+    registerLegacyAliases(server, registeredTools, excludedTargets);
 
     // --- Help tool (always available) ---
     server.addTool({
@@ -394,6 +431,7 @@ export async function registerAllTools(destination, { lazy = false } = {}) {
                         + (near.length ? `Did you mean: ${near.join(', ')}? ` : '')
                         + `Call help with listTools=true for all ${names.length} names.`);
                 }
+                const { compactInputSchema } = await import('./catalog.js');
                 let schema;
                 try {
                     // `io: 'input'` and this target are what the SDK uses when it
@@ -406,7 +444,7 @@ export async function registerAllTools(destination, { lazy = false } = {}) {
                     // one, claimed all seven of its optional fields were
                     // mandatory while tools/list said only documentId was.
                     schema = found.parameters
-                        ? found.parameters['~standard'].jsonSchema.input({ target: 'draft-2020-12' })
+                        ? compactInputSchema(found.parameters['~standard'].jsonSchema.input({ target: 'draft-2020-12' }))
                         : null;
                 } catch {
                     // A schema that cannot be serialized must not take help down;
@@ -418,7 +456,7 @@ export async function registerAllTools(destination, { lazy = false } = {}) {
                     description: found.description ?? null,
                     inputSchema: schema,
                     ...(schema ? {} : { note: 'This tool\'s schema could not be serialized. Rely on the description.' }),
-                }, null, 2);
+                });
             }
             const __dirname = path.dirname(fileURLToPath(import.meta.url));
             const readmePath = path.resolve(__dirname, '..', '..', 'README.md');
@@ -601,7 +639,7 @@ export async function registerAllTools(destination, { lazy = false } = {}) {
                 arch: process.arch,
             };
 
-            return JSON.stringify(report, null, 2);
+            return JSON.stringify(report);
         },
     });
 
@@ -640,7 +678,7 @@ export async function registerAllTools(destination, { lazy = false } = {}) {
                         method: 'gh-cli',
                         issueUrl: ghResult.issueUrl,
                         note: 'Issue filed successfully via GitHub CLI.',
-                    }, null, 2);
+                    });
                 }
 
                 // Fallback: open pre-filled GitHub issue URL in the user's browser
@@ -663,7 +701,7 @@ export async function registerAllTools(destination, { lazy = false } = {}) {
                         : opened
                             ? 'Opened the pre-filled GitHub issue in your browser. Click "Submit new issue" to file it.'
                             : 'Could not auto-open browser. Please open the URL manually.',
-                }, null, 2);
+                });
             }
 
             // Not publishing yet: build a fresh draft to review. Collect diagnostics
@@ -709,7 +747,7 @@ export async function registerAllTools(destination, { lazy = false } = {}) {
 
             const recent = args.includeDiagnostics ? readRecentToolCalls() : null;
             const recentDiagnostics = recent?.records?.length
-                ? `\n\n## Recent Activity (review before submitting)\n\n${JSON.stringify(recent.records.slice(-20).map(publicActivity), null, 2)}`
+                ? `\n\n## Recent Activity (review before submitting)\n\n${JSON.stringify(recent.records.slice(-20).map(publicActivity))}`
                 : '';
 
             const body = [
@@ -734,7 +772,7 @@ export async function registerAllTools(destination, { lazy = false } = {}) {
                 draftId,
                 markdown: body,
                 note: 'Review this draft. Call feedback again with confirmPublicPost: true and this exact draftId to publish it. Changing the title, description, type, or includeDiagnostics on the publish call has no effect -- only the reviewed draft is ever published.',
-            }, null, 2);
+            });
         },
     });
 }

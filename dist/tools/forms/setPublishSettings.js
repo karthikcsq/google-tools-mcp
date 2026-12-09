@@ -6,18 +6,15 @@ export function register(server) {
     server.addTool({
         name: 'set_publish_settings',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
-        description:
-            'Updates the publish settings of a Google Form. Controls whether the form is published as a template and whether respondents must be authenticated.',
+        description: 'Set whether a form is published as a template and whether respondents must sign in.',
         parameters: z.object({
-            formId: z.string().describe('The ID of the Google Form'),
+            formId: z.string(),
             publishAsTemplate: z
                 .boolean()
-                .optional()
-                .describe('Whether to publish the form as a reusable template'),
+                .optional(),
             requireAuthentication: z
                 .boolean()
-                .optional()
-                .describe('Whether respondents must sign in with a Google account to submit the form'),
+                .optional(),
         }),
         execute: async (args, { log }) => {
             const forms = await getFormsClient();
@@ -47,7 +44,7 @@ export function register(server) {
                     formId: args.formId,
                     message: 'Publish settings updated successfully.',
                     appliedSettings: body,
-                }, null, 2);
+                });
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error setting publish settings:", error.message || error);

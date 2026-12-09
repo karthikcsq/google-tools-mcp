@@ -6,42 +6,38 @@ export function register(server) {
     server.addTool({
         name: 'getEvents',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description:
-            'Retrieves events from a Google Calendar. Can get a single event by ID, or list events in a time range with optional search. ' +
-            'By default only returns future events (time_min defaults to now). To retrieve past events, set time_min to a past date (e.g. "2025-01-01T00:00:00Z"). ' +
-            'Use calendar_id to query another user\'s calendar (requires sharing) or "primary" for the authenticated user.',
+        description: 'Get one event by event_id, or list events in a time range with optional text search. time_min defaults to now, so set it to see past events.',
         parameters: z.object({
             calendar_id: z
                 .string()
                 .optional()
                 .default('primary')
-                .describe('Calendar ID to query. Use "primary" for the main calendar, or an email address for a shared calendar.'),
+                .describe(`"primary" or a shared calendar's email.`),
             event_id: z
                 .string()
                 .optional()
-                .describe('Specific event ID to retrieve. If provided, other filter params are ignored.'),
+                .describe('Overrides the filters.'),
             time_min: z
                 .string()
                 .optional()
-                .describe('Start of time range in RFC3339 format (e.g. "2025-01-01T00:00:00Z"). Defaults to now if not specified.'),
+                .describe('RFC 3339; default now.'),
             time_max: z
                 .string()
                 .optional()
-                .describe('End of time range in RFC3339 format (e.g. "2025-01-31T23:59:59Z").'),
+                .describe('RFC 3339.'),
             max_results: z
                 .number()
                 .optional()
                 .default(25)
-                .describe('Maximum number of events to return (default 25, max 2500).'),
+                .describe('Capped at 2500; no continuation.'),
             query: z
                 .string()
-                .optional()
-                .describe('Free-text search across event summary, description, location, attendees, etc.'),
+                .optional(),
             detailed: z
                 .boolean()
                 .optional()
                 .default(false)
-                .describe('If true, includes attendees, attachments, conferencing details, and extended properties.'),
+                .describe('Include attendees, attachments, conferencing and extended properties.'),
         }),
         execute: async (args, { log }) => {
             const calendar = await getCalendarClient();
@@ -54,7 +50,7 @@ export function register(server) {
                         calendarId: args.calendar_id,
                         eventId: args.event_id,
                     });
-                    return JSON.stringify(formatEvent(response.data, true), null, 2);
+                    return JSON.stringify(formatEvent(response.data, true));
                 }
 
                 // List events
@@ -75,11 +71,7 @@ export function register(server) {
                 const response = await calendar.events.list(params);
                 const events = response.data.items || [];
 
-                return JSON.stringify(
-                    events.map((e) => formatEvent(e, args.detailed)),
-                    null,
-                    2
-                );
+                return JSON.stringify(events.map((e) => formatEvent(e, args.detailed)));
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error getting events:", error.message || error);

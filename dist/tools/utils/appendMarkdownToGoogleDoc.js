@@ -12,33 +12,24 @@ export function register(server) {
     server.addTool({
         name: 'appendMarkdown',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description: "Append formatted Markdown to the end of a Google Doc. " +
-            "Use replaceRangeWithMarkdown to rewrite an existing section. " +
-            "Supports headings, bold, italic, strikethrough, links, tables, bullet/numbered lists, and rich markdown HTML extensions for underline, color, highlight, font, alignment, and blockquotes. " +
-            "Does not support markdown images or raw HTML outside those listed extensions; unsupported content is omitted and reported as warnings in the result. " +
-            "Use insertImage for images. " +
-            "Use this instead of appendText when you need formatting. " +
-            "To edit existing content, use modifyText for one location or replaceDocumentWithMarkdown for the whole body. " +
-            "Inserted text carries the document's default text color explicitly, when the document defines one.",
+        description: 'Append formatted Markdown to the end of a Google Doc (same syntax as replaceDocumentWithMarkdown; use appendText for plain text). To change existing content use modifyText, replaceRangeWithMarkdown or replaceDocumentWithMarkdown.',
         parameters: DocumentIdParameter.extend({
-            markdown: z.string().optional().describe('The markdown content to append. For content longer than ~2000 characters, prefer writing to a local file first and passing filePath instead.'),
-            filePath: z.string().optional().describe('Path to a local markdown file to use as content. Takes precedence over the markdown parameter.'),
+            markdown: z.string().optional().describe('Over ~2000 characters, use filePath.'),
+            filePath: z.string().optional().describe('Local markdown file; overrides markdown.'),
             addNewlineIfNeeded: z
                 .boolean()
                 .optional()
-                .default(true)
-                .describe('Add spacing before appended content if needed.'),
+                .default(true),
             tabId: z
                 .string()
-                .optional()
-                .describe('The ID of the specific tab to append to. If not specified, appends to the first tab.'),
+                .optional(),
             firstHeadingAsTitle: z
                 .boolean()
                 .optional()
                 .default(false)
-                .describe('If true, the first H1 heading (# ...) in the markdown is styled as a Google Docs TITLE instead of Heading 1. Useful when the markdown represents a full document whose first line is the document title.'),
+                .describe('Style the first H1 as TITLE.'),
             lineBreakMode: z.enum(['preserve', 'commonmark']).optional().default('commonmark')
-                .describe("How literal Markdown newlines are imported: 'preserve' writes Docs soft returns; 'commonmark' (default) folds them to spaces. Explicit Markdown hard breaks always remain soft returns."),
+                .describe("'preserve' keeps single newlines as soft returns; 'commonmark' folds them to spaces."),
             readHandle: ReadHandleParameter,
         }),
         execute: async (args, { log }) => {
