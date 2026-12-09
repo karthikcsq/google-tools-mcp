@@ -35,9 +35,11 @@ const { register: registerAppendMarkdown } = await import('../dist/tools/utils/a
 const { register: registerReplaceMarkdown } = await import('../dist/tools/utils/replaceDocumentWithMarkdown.js');
 const { register: registerInsertImage } = await import('../dist/tools/docs/insertImage.js');
 
-function createMockServer() {
+/** The tool `register` adds, by name. */
+function toolFrom(register, name) {
     const tools = new Map();
-    return { addTool(def) { tools.set(def.name, def); }, getTool(name) { return tools.get(name); } };
+    register({ addTool(def) { tools.set(def.name, def); } });
+    return tools.get(name);
 }
 const noopLog = { info() {}, error() {}, warn() {}, debug() {} };
 
@@ -140,9 +142,7 @@ describe('Docs writes guarded by the last read', () => {
         fakeDocs = makeRevisionEnforcingDocs('R0', async () => ({ data: document ?? {} }), replies);
         trackRead(documentId, null, null, 'R0');
 
-        const server = createMockServer();
-        register(server);
-        const tool = server.getTool(name);
+        const tool = toolFrom(register, name);
         const { batchUpdate } = fakeDocs.documents;
 
         async function expectBatchesForWrite(offset, requiredRevisionId) {
@@ -178,11 +178,9 @@ describe('Docs writes guarded by the last read', () => {
             },
         };
         trackRead(documentId, null, null, 'rev-read');
-        const server = createMockServer();
-        register(server);
 
         await expect(
-            server.getTool(name).execute({ documentId, ...args, ...conflictArgs }, { log: noopLog }),
+            toolFrom(register, name).execute({ documentId, ...args, ...conflictArgs }, { log: noopLog }),
         ).rejects.toThrow(/changed since you last read/i);
     });
 
@@ -191,11 +189,9 @@ describe('Docs writes guarded by the last read', () => {
         const batchUpdate = jest.fn(async ({ requestBody }) => ({ data: { writeControl: requestBody.writeControl } }));
         fakeDocs = { documents: { get: jest.fn(), batchUpdate } };
         trackRead(documentId, null, null, 'rev-read');
-        const server = createMockServer();
-        registerInsertTableWithData(server);
         const log = { ...noopLog, warn: jest.fn() };
 
-        await expect(server.getTool('insertTableWithData').execute({
+        await expect(toolFrom(registerInsertTableWithData, 'insertTableWithData').execute({
             documentId, data: [['a', 'b'], ['c', 'd']], index: 1,
         }, { log })).resolves.toMatch(/Successfully/);
 
@@ -215,10 +211,8 @@ describe('Docs writes guarded by the last read', () => {
             fakeDocs = { documents: { get: jest.fn(async () => ({ data: document ?? {} })), batchUpdate } };
             // The image URL path also supports a document that has no legacy read.
             if (name !== 'insertImage') trackRead(documentId, null, null, undefined);
-            const server = createMockServer();
-            register(server);
 
-            await server.getTool(name).execute({ documentId, ...args }, { log: noopLog });
+            await toolFrom(register, name).execute({ documentId, ...args }, { log: noopLog });
             expect(batchUpdate).toHaveBeenCalledTimes(1);
             expect(batchUpdate.mock.calls[0][0].requestBody.writeControl).toBeUndefined();
         },
@@ -226,50 +220,35 @@ describe('Docs writes guarded by the last read', () => {
 });
 
 describe('Multi-batch Markdown writes', () => {
-    it('appendMarkdown: second call carries the TRUE post-insert revision, not just the post-spacing one', async () => {
-        const documentId = `appendmd-${Date.now()}`;
-        fakeDrive = { files: { get: async () => ({ data: { modifiedTime: null } }) } };
+    it.each([
+        {
+            name: 'appendMarkdown', register: registerAppendMarkdown, content: [{ endIndex: 20 }],
+            markdown: ['Some **bold** text.', 'More text.'], secondResult: /Successfully appended/,
+            label: 'second call carries the TRUE post-insert revision, not just the post-spacing one',
+        },
+        {
+            name: 'replaceDocumentWithMarkdown', register: registerReplaceMarkdown, content: [{ startIndex: 1, endIndex: 10 }],
+            markdown: ['# Title\n\nBody text.', '# New Title\n\nOther text.'], secondResult: /Successfully replaced/,
+            label: 'second call carries the TRUE post-insert revision',
+        },
+    ])('$name: $label', async ({ name, register, content, markdown, secondResult }) => {
+        const documentId = `${name}-${Date.now()}`;
         fakeDocs = makeRevisionEnforcingDocs('R0', async ({ fields } = {}) => {
             if (fields === 'namedStyles')
                 return { data: { namedStyles: { styles: [] } } };
-            return { data: { body: { content: [{ endIndex: 20 }] } } };
+            return { data: { body: { content } } };
         });
         trackRead(documentId, null, null, 'R0');
+        const tool = toolFrom(register, name);
 
-        const server = createMockServer();
-        registerAppendMarkdown(server);
-        const tool = server.getTool('appendMarkdown');
-
-        await tool.execute({ documentId, markdown: 'Some **bold** text.' }, { log: noopLog });
+        await tool.execute({ documentId, markdown: markdown[0] }, { log: noopLog });
         // Multiple internal batches ran (spacing + insert); the tracked revision
         // must reflect the LAST one, not an intermediate one.
         expect(getLastReadRevisionId(documentId)).toBe(fakeDocs._getCurrentRevision());
 
         await expect(
-            tool.execute({ documentId, markdown: 'More text.' }, { log: noopLog })
-        ).resolves.toMatch(/Successfully appended/);
-    });
-
-    it('replaceDocumentWithMarkdown: second call carries the TRUE post-insert revision', async () => {
-        const documentId = `replacemd-${Date.now()}`;
-        fakeDrive = { files: { get: async () => ({ data: { modifiedTime: null } }) } };
-        fakeDocs = makeRevisionEnforcingDocs('R0', async ({ fields } = {}) => {
-            if (fields === 'namedStyles')
-                return { data: { namedStyles: { styles: [] } } };
-            return { data: { body: { content: [{ startIndex: 1, endIndex: 10 }] } } };
-        });
-        trackRead(documentId, null, null, 'R0');
-
-        const server = createMockServer();
-        registerReplaceMarkdown(server);
-        const tool = server.getTool('replaceDocumentWithMarkdown');
-
-        await tool.execute({ documentId, markdown: '# Title\n\nBody text.' }, { log: noopLog });
-        expect(getLastReadRevisionId(documentId)).toBe(fakeDocs._getCurrentRevision());
-
-        await expect(
-            tool.execute({ documentId, markdown: '# New Title\n\nOther text.' }, { log: noopLog })
-        ).resolves.toMatch(/Successfully replaced/);
+            tool.execute({ documentId, markdown: markdown[1] }, { log: noopLog })
+        ).resolves.toMatch(secondResult);
     });
 });
 
@@ -301,18 +280,19 @@ describe('local-file Apps Script path (insertImageViaAppsScript)', () => {
         }
     });
 
-    function setUpAppsScriptMocks(batchUpdateImpl) {
+    function setUpAppsScriptMocks(batchUpdateImpl, driveFiles = { get: async () => ({ data: {} }) }) {
         const batchUpdate = jest.fn(batchUpdateImpl);
         fakeDocs = { documents: { get: jest.fn(), batchUpdate } };
-        fakeDrive = {
-            files: {
-                get: async () => ({ data: {} }),
-                create: mockImageUpload,
-            },
-        };
+        fakeDrive = { files: { ...driveFiles, create: mockImageUpload } };
         fakeScript = { scripts: { run: jest.fn(async () => ({ data: { response: { result: { success: true } } } })) } };
         return { batchUpdate };
     }
+
+    const insertLocalImage = (documentId) => toolFrom(registerInsertImage, 'insertImage').execute({
+        documentId,
+        localImagePath: tmpImagePath,
+        index: 1,
+    }, { log: noopLog });
 
     it('attaches the tracked revision to the marker-insertion batchUpdate call', async () => {
         const documentId = `insertimage-appsscript-${Date.now()}`;
@@ -321,13 +301,7 @@ describe('local-file Apps Script path (insertImageViaAppsScript)', () => {
         }));
         trackRead(documentId, null, null, 'rev-read');
 
-        const server = createMockServer();
-        registerInsertImage(server);
-        await server.getTool('insertImage').execute({
-            documentId,
-            localImagePath: tmpImagePath,
-            index: 1,
-        }, { log: noopLog });
+        await insertLocalImage(documentId);
 
         expect(batchUpdate).toHaveBeenCalledTimes(1);
         expect(batchUpdate.mock.calls[0][0].requestBody.writeControl).toEqual({ requiredRevisionId: 'rev-read' });
@@ -338,59 +312,23 @@ describe('local-file Apps Script path (insertImageViaAppsScript)', () => {
         setUpAppsScriptMocks(async () => { throw conflictError(); });
         trackRead(documentId, null, null, 'rev-read');
 
-        const server = createMockServer();
-        registerInsertImage(server);
-        await expect(
-            server.getTool('insertImage').execute({
-                documentId,
-                localImagePath: tmpImagePath,
-                index: 1,
-            }, { log: noopLog })
-        ).rejects.toThrow(/changed since you last read/i);
+        await expect(insertLocalImage(documentId)).rejects.toThrow(/changed since you last read/i);
     });
-});
 
-describe('insertImage Apps Script path: revision cannot be known after the script mutates the doc', () => {
+    // Revision cannot be known after the script mutates the doc.
     it('clears the tracked revision instead of propagating a now-stale one', async () => {
-        const fs = await import('fs/promises');
-        const os = await import('os');
-        const path = await import('path');
-        const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'wc-img-'));
-        const tmpFile = path.join(tmpDir, 'pic.png');
-        await fs.writeFile(tmpFile, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
-
         const documentId = `image-appsscript-${Date.now()}`;
-        process.env.APPS_SCRIPT_DEPLOYMENT_ID = 'deploy-1';
-        fakeDrive = {
-            files: {
-                get: async () => ({ data: { parents: ['folder-1'] } }),
-                create: mockImageUpload,
-                permissions: { create: async () => ({ data: {} }) },
-            },
-        };
-        fakeDocs = {
-            documents: {
-                get: jest.fn(async () => ({ data: {} })),
-                // The marker insert succeeds and (like the real API) returns the
-                // resulting revision. If insertImage's Apps Script path naively
-                // captured this as the tracked revision, it would be stale — the
-                // subsequent Apps Script call mutates the doc again outside our view.
-                batchUpdate: jest.fn(async () => ({ data: { writeControl: { requiredRevisionId: 'rev-after-marker-only' } } })),
-            },
-        };
-        fakeScript = {
-            scripts: {
-                run: jest.fn(async () => ({ data: { response: { result: { success: true } } } })),
-            },
-        };
+        // The marker insert succeeds and (like the real API) returns the
+        // resulting revision. If insertImage's Apps Script path naively
+        // captured this as the tracked revision, it would be stale — the
+        // subsequent Apps Script call mutates the doc again outside our view.
+        setUpAppsScriptMocks(async () => ({ data: { writeControl: { requiredRevisionId: 'rev-after-marker-only' } } }), {
+            get: async () => ({ data: { parents: ['folder-1'] } }),
+            permissions: { create: async () => ({ data: {} }) },
+        });
         trackRead(documentId, null, null, 'rev-read');
 
-        const server = createMockServer();
-        registerInsertImage(server);
-        const tool = server.getTool('insertImage');
-
-        const result = await tool.execute({ documentId, localImagePath: tmpFile, index: 1 }, { log: noopLog });
-        expect(result).toMatch(/Successfully inserted local image/);
+        expect(await insertLocalImage(documentId)).toMatch(/Successfully inserted local image/);
 
         // The Apps Script call replaced the marker with the actual image — a real
         // mutation we have no batchUpdate response for. The tracked revision must
@@ -398,8 +336,5 @@ describe('insertImage Apps Script path: revision cannot be known after the scrip
         // the marker-only revision, which would make the NEXT write's stale-check
         // pass against a document state that no longer exists.
         expect(getLastReadRevisionId(documentId)).toBeNull();
-
-        await fs.rm(tmpDir, { recursive: true, force: true });
-        delete process.env.APPS_SCRIPT_DEPLOYMENT_ID;
     });
 });
