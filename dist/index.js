@@ -123,7 +123,8 @@ const [
     { prepareMcpServerFactory, startV2HttpServer, startV2Stdio, installRuntimeLifecycle },
     httpLifecycle,
     { ensureHttpToken, publishHttpState, removeHttpState, removeHttpStateSync },
-    { applyDoctorVersion, createDoctorDesiredEntryResolver, formatDoctorReport, resolveDoctorTransport },
+    { applyDoctorVersion, createDoctorDesiredEntryResolver, formatDoctorReport, formatToolCategories, resolveDoctorTransport },
+    { selectCategories },
 ] = await Promise.all([
     import('./errors.js'),
     import('./config.js'),
@@ -133,6 +134,7 @@ const [
     import('./httpLifecycle.js'),
     import('./httpState.js'),
     import('./doctor.js'),
+    import('./tools/index.js'),
 ]);
 const {
     assertHttpServiceConfigurationMatch, createPublishedState, getHttpServiceStatus, resolveHttpServiceConfig, restartHttpService,
@@ -146,12 +148,16 @@ const STOP_SUCCESS_STATUSES = new Set(['stopped', 'stale-state-removed', 'not-ru
 
 function statusOutput(report, json) {
     if (json) return `${JSON.stringify(report, null, 2)}\n`;
+    let status;
     if (report.transport === 'stdio') {
-        return 'Configured transport: stdio. Shared HTTP service: not applicable. Run doctor to inspect credentials and client registrations.\n';
+        status = 'Configured transport: stdio. Shared HTTP service: not applicable. Run doctor to inspect credentials and client registrations.';
+    } else if (!report.healthy) {
+        status = `Shared HTTP service is not healthy (${report.service.status}).`;
+    } else {
+        status = `Shared HTTP service is healthy at ${report.state.url} (pid ${report.state.pid}, ` +
+            `${report.identity.name} ${report.identity.version}, profile ${report.state.profile}, token source ${report.tokenSource}).`;
     }
-    if (!report.healthy) return `Shared HTTP service is not healthy (${report.service.status}).\n`;
-    return `Shared HTTP service is healthy at ${report.state.url} (pid ${report.state.pid}, ` +
-        `${report.identity.name} ${report.identity.version}, profile ${report.state.profile}, token source ${report.tokenSource}).\n`;
+    return `${status}\n${formatToolCategories(report.toolCategories)}\n`;
 }
 
 function effectiveTransport() {
@@ -199,6 +205,7 @@ if (['start', 'status', 'restart', 'stop'].includes(subcommand)) {
             const report = transport === 'stdio'
                 ? stdioStatusReport()
                 : httpStatusReport(service ?? await getHttpServiceStatus());
+            report.toolCategories = Object.keys(selectCategories());
             process.stdout.write(statusOutput(report, json));
             await exitOperationsCli(report.healthy ? 0 : 1);
         }
@@ -261,6 +268,7 @@ if (process.argv[2] === 'setup') {
 // --- Doctor subcommand ---
 if (process.argv[2] === 'doctor') {
     const json = process.argv.slice(3).includes('--json');
+    const toolCategories = Object.keys(selectCategories());
     const { createClientAdapters } = await import('./clientAdapters.js');
     const versionCheck = isUpdateCheckDisabled() ? Promise.resolve({ ...versionReport(packageVersion, null), status: 'disabled' })
         : fetchLatestVersion({ currentVersion: packageVersion }).then(latest => versionReport(packageVersion, latest));
@@ -281,11 +289,12 @@ if (process.argv[2] === 'doctor') {
             requiredClients: manifest?.selectedClients || [],
             httpExpected: doctorTransport === 'http',
         });
+        report.toolCategories = toolCategories;
         const exitCode = applyDoctorVersion(report, await versionCheck);
         process.stdout.write(formatDoctorReport(report, json));
         await exitOperationsCli(exitCode);
     } catch {
-        process.stdout.write(formatDoctorReport({ version: await versionCheck, healthy: false, inspectionError: true, problems: ['Could not inspect setup.'], clients: [] }, json));
+        process.stdout.write(formatDoctorReport({ version: await versionCheck, toolCategories, healthy: false, inspectionError: true, problems: ['Could not inspect setup.'], clients: [] }, json));
         await exitOperationsCli(2);
     }
 }
