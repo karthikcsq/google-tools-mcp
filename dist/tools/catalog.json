@@ -8,7 +8,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "fileType": {
@@ -60,7 +59,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "query": {
@@ -114,7 +112,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "fileId": {
@@ -137,7 +134,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "name": {
@@ -163,7 +159,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "folderId": {
@@ -222,7 +217,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "folderId": {
@@ -245,7 +239,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "fileId": {
@@ -278,7 +271,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "fileId": {
@@ -314,7 +306,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "fileId": {
@@ -343,7 +334,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "fileId": {
@@ -375,7 +365,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "title": {
@@ -416,7 +405,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "templateId": {
@@ -457,7 +445,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "maxResults": {
@@ -482,7 +469,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "mimeType": {
@@ -527,7 +513,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "fileId": {
@@ -576,7 +561,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "fileId": {
@@ -599,7 +583,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "localPath": {
@@ -632,7 +615,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "fileId": {
@@ -655,7 +637,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "fileId": {
@@ -727,7 +708,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "fileId": {
@@ -755,7 +735,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "fileId": {
@@ -799,7 +778,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "fileId": {
@@ -820,7 +798,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "fileId": {
@@ -853,7 +830,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "fileId": {
@@ -891,7 +867,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "fileId": {
@@ -912,7 +887,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "query": {
@@ -942,7 +916,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "fileId": {
@@ -984,7 +957,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "documentId": {
@@ -1005,21 +977,18 @@
           "maxLength": {
             "description": "Maximum character limit for the returned content. Applies to text, markdown, and json output (not to index, which uses maxResponseChars and truncates at element boundaries). Must be a positive integer; omit it for the full document.",
             "type": "integer",
-            "exclusiveMinimum": 0,
-            "maximum": 9007199254740991
+            "exclusiveMinimum": 0
           },
           "fromIndex": {
             "default": 0,
             "description": "format='index' only. Resume point: elements ending at or before this document index are dropped. Pass the nextFromIndex from a truncated index response to get the next page. The Docs API has no start-index cursor, so each page costs another (narrow) fetch.",
             "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
+            "minimum": 0
           },
           "maxResponseChars": {
             "description": "format='index' only. Character budget for the serialized index. Truncation lands on element boundaries so the JSON is always valid. 0 disables the budget. Defaults to 100000.",
             "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
+            "minimum": 0
           },
           "stripInheritedStyles": {
             "default": false,
@@ -1059,7 +1028,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "documentId": {
@@ -1087,7 +1055,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "documentId": {
@@ -1125,7 +1092,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "documentId": {
@@ -1143,8 +1109,7 @@
           "index": {
             "description": "The zero-based position among sibling tabs (within the same parent). If not specified, the tab is added at the end.",
             "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
+            "minimum": 0
           },
           "iconEmoji": {
             "description": "An emoji to display as the tab icon (e.g., \"📋\").",
@@ -1170,7 +1135,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "documentId": {
@@ -1214,7 +1178,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "documentId": {
@@ -1224,13 +1187,11 @@
           "startIndex": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 9007199254740991,
             "description": "1-based character index within the document body. The start of the range to delete (inclusive)."
           },
           "endIndex": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 9007199254740991,
             "description": "1-based character index within the document body. The end of the range to delete (exclusive)."
           },
           "tabId": {
@@ -1259,7 +1220,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "documentId": {
@@ -1274,13 +1234,11 @@
                   "startIndex": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 9007199254740991,
                     "description": "Start of range (inclusive, 1-based)."
                   },
                   "endIndex": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 9007199254740991,
                     "description": "End of range (exclusive)."
                   }
                 },
@@ -1300,8 +1258,7 @@
                   "matchInstance": {
                     "description": "Which instance of the text to target (1st, 2nd, etc.). Required when multiple matches exist — omit to auto-select if only one match.",
                     "type": "integer",
-                    "minimum": 1,
-                    "maximum": 9007199254740991
+                    "minimum": 1
                   }
                 },
                 "required": [
@@ -1314,7 +1271,6 @@
                   "insertionIndex": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 9007199254740991,
                     "description": "Index to insert at (1-based)."
                   }
                 },
@@ -1485,7 +1441,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "documentId": {
@@ -1507,13 +1462,11 @@
                         "startIndex": {
                           "type": "integer",
                           "minimum": 1,
-                          "maximum": 9007199254740991,
                           "description": "Start of range (inclusive, 1-based)."
                         },
                         "endIndex": {
                           "type": "integer",
                           "minimum": 1,
-                          "maximum": 9007199254740991,
                           "description": "End of range (exclusive)."
                         }
                       },
@@ -1533,8 +1486,7 @@
                         "matchInstance": {
                           "description": "Which instance of the text to target (1st, 2nd, etc.). Required when multiple matches exist — omit to auto-select if only one match.",
                           "type": "integer",
-                          "minimum": 1,
-                          "maximum": 9007199254740991
+                          "minimum": 1
                         }
                       },
                       "required": [
@@ -1547,7 +1499,6 @@
                         "insertionIndex": {
                           "type": "integer",
                           "minimum": 1,
-                          "maximum": 9007199254740991,
                           "description": "Index to insert at (1-based)."
                         }
                       },
@@ -1706,7 +1657,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "documentId": {
@@ -1752,7 +1702,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "documentId": {
@@ -1767,13 +1716,11 @@
                   "startIndex": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 9007199254740991,
                     "description": "Start of the range to replace (inclusive, 1-based)."
                   },
                   "endIndex": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 9007199254740991,
                     "description": "End of the range to replace (exclusive). Equal to startIndex means \"insert here without deleting anything\"."
                   }
                 },
@@ -1814,8 +1761,7 @@
                   "matchInstance": {
                     "description": "Which occurrence to target when the text appears more than once.",
                     "type": "integer",
-                    "minimum": 1,
-                    "maximum": 9007199254740991
+                    "minimum": 1
                   }
                 },
                 "required": [
@@ -1888,7 +1834,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "documentId": {
@@ -1920,7 +1865,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "documentId": {
@@ -1958,7 +1902,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "documentId": {
@@ -1968,19 +1911,16 @@
           "rows": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 9007199254740991,
             "description": "Number of rows for the new table."
           },
           "columns": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 9007199254740991,
             "description": "Number of columns for the new table."
           },
           "index": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 9007199254740991,
             "description": "1-based character index within the document body. Use readDocument with format='index' to inspect indices."
           },
           "tabId": {
@@ -2010,7 +1950,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "documentId": {
@@ -2031,7 +1970,6 @@
           "index": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 9007199254740991,
             "description": "1-based character index within the document body where the table should be inserted. Use readDocument with format='index' to inspect indices."
           },
           "hasHeaderRow": {
@@ -2065,7 +2003,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "documentId": {
@@ -2075,7 +2012,6 @@
           "index": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 9007199254740991,
             "description": "1-based character index within the document body. Use readDocument with format='index' to inspect indices."
           },
           "tabId": {
@@ -2103,7 +2039,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "documentId": {
@@ -2122,7 +2057,6 @@
           "index": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 9007199254740991,
             "description": "1-based character index in the document body where the image should be inserted. Use readDocument with format='json' to inspect indices."
           },
           "width": {
@@ -2160,7 +2094,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "documentId": {
@@ -2175,13 +2108,11 @@
                   "startIndex": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 9007199254740991,
                     "description": "The starting index of the text range (inclusive, starts from 1)."
                   },
                   "endIndex": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 9007199254740991,
                     "description": "The ending index of the text range (exclusive)."
                   }
                 },
@@ -2201,8 +2132,7 @@
                   "matchInstance": {
                     "description": "Which instance of the text to target (1st, 2nd, etc.). Required when multiple matches exist — omit to auto-select if only one match.",
                     "type": "integer",
-                    "minimum": 1,
-                    "maximum": 9007199254740991
+                    "minimum": 1
                   }
                 },
                 "required": [
@@ -2215,7 +2145,6 @@
                   "indexWithinParagraph": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 9007199254740991,
                     "description": "An index located anywhere within the target paragraph."
                   }
                 },
@@ -2331,7 +2260,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "documentId": {
@@ -2346,13 +2274,11 @@
                   "startIndex": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 9007199254740991,
                     "description": "Start of range (inclusive, 1-based)."
                   },
                   "endIndex": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 9007199254740991,
                     "description": "End of range (exclusive)."
                   }
                 },
@@ -2372,8 +2298,7 @@
                   "matchInstance": {
                     "description": "Which instance of the text to target (1st, 2nd, etc.). Required when multiple matches exist — omit to auto-select if only one match.",
                     "type": "integer",
-                    "minimum": 1,
-                    "maximum": 9007199254740991
+                    "minimum": 1
                   }
                 },
                 "required": [
@@ -2402,7 +2327,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "documentId": {
@@ -2455,7 +2379,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "documentId": {
@@ -2483,7 +2406,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "documentId": {
@@ -2493,13 +2415,11 @@
           "startIndex": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 9007199254740991,
             "description": "The starting index of the text range (inclusive, starts from 1)."
           },
           "endIndex": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 9007199254740991,
             "description": "The ending index of the text range (exclusive)."
           },
           "content": {
@@ -2526,7 +2446,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "documentId": {
@@ -2560,7 +2479,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "documentId": {
@@ -2592,7 +2510,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "documentId": {
@@ -2620,7 +2537,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "documentId": {
@@ -2654,7 +2570,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "documentId": {
@@ -2730,7 +2645,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "documentId": {
@@ -2788,7 +2702,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "spreadsheetId": {
@@ -2833,7 +2746,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "spreadsheetId": {
@@ -2883,7 +2795,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "spreadsheetId": {
@@ -2946,7 +2857,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "spreadsheetId": {
@@ -2992,7 +2902,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "spreadsheetId": {
@@ -3022,7 +2931,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "spreadsheetId": {
@@ -3045,7 +2953,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "spreadsheetId": {
@@ -3074,7 +2981,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "title": {
@@ -3110,7 +3016,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "spreadsheetId": {
@@ -3119,8 +3024,6 @@
           },
           "sheetId": {
             "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991,
             "description": "The numeric sheet ID to delete. Use getSpreadsheetInfo to find sheet IDs."
           },
           "readHandle": {
@@ -3148,7 +3051,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "readHandle": {
@@ -3161,8 +3063,6 @@
           },
           "sheetId": {
             "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991,
             "description": "The numeric sheet ID to rename. Use getSpreadsheetInfo to find sheet IDs."
           },
           "newName": {
@@ -3188,7 +3088,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "spreadsheetId": {
@@ -3197,8 +3096,6 @@
           },
           "sheetId": {
             "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991,
             "description": "The numeric sheet ID to duplicate. Use getSpreadsheetInfo to find sheet IDs."
           },
           "newSheetName": {
@@ -3223,7 +3120,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "spreadsheetId": {
@@ -3310,7 +3206,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "spreadsheetId": {
@@ -3338,7 +3233,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "spreadsheetId": {
@@ -3387,7 +3281,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "readHandle": {
@@ -3405,14 +3298,12 @@
           "frozenRows": {
             "description": "Number of rows to freeze from the top (e.g., 1 for a header row). Set to 0 to unfreeze rows.",
             "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
+            "minimum": 0
           },
           "frozenColumns": {
             "description": "Number of columns to freeze from the left. Set to 0 to unfreeze columns.",
             "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
+            "minimum": 0
           }
         },
         "required": [
@@ -3430,7 +3321,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "readHandle": {
@@ -3458,7 +3348,6 @@
                 "width": {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 9007199254740991,
                   "description": "Width in pixels. Use 0 to hide the column."
                 }
               },
@@ -3486,7 +3375,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "readHandle": {
@@ -3521,7 +3409,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "spreadsheetId": {
@@ -3569,7 +3456,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "spreadsheetId": {
@@ -3659,7 +3545,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "readHandle": {
@@ -3682,14 +3567,10 @@
               "properties": {
                 "startRowIndex": {
                   "type": "integer",
-                  "minimum": -9007199254740991,
-                  "maximum": 9007199254740991,
                   "description": "1-based row number of the first row in the group (inclusive)."
                 },
                 "endRowIndex": {
                   "type": "integer",
-                  "minimum": -9007199254740991,
-                  "maximum": 9007199254740991,
                   "description": "1-based row number of the last row in the group (inclusive)."
                 }
               },
@@ -3717,7 +3598,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "readHandle": {
@@ -3735,8 +3615,7 @@
           "totalRows": {
             "description": "Number of rows to clear groups from (defaults to the entire sheet).",
             "type": "integer",
-            "exclusiveMinimum": 0,
-            "maximum": 9007199254740991
+            "exclusiveMinimum": 0
           }
         },
         "required": [
@@ -3754,7 +3633,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "readHandle": {
@@ -3837,7 +3715,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "spreadsheetId": {
@@ -3862,7 +3739,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "spreadsheetId": {
@@ -3890,7 +3766,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "spreadsheetId": {
@@ -3927,7 +3802,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "readHandle": {
@@ -3964,7 +3838,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "spreadsheetId": {
@@ -4011,7 +3884,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "spreadsheetId": {
@@ -4062,62 +3934,49 @@
           "labelColumnIndex": {
             "description": "For pie/donut/treemap: 1-based column index for node labels (default: 1). For treemap this is the leaf/child label.",
             "type": "integer",
-            "minimum": 1,
-            "maximum": 9007199254740991
+            "minimum": 1
           },
           "parentColumnIndex": {
             "description": "For treemap: 1-based column index for parent node labels. Root nodes should have an empty string in this column.",
             "type": "integer",
-            "minimum": 1,
-            "maximum": 9007199254740991
+            "minimum": 1
           },
           "valueColumnIndex": {
             "description": "For pie/donut/treemap: 1-based column index for the numeric size/value (default: 2).",
             "type": "integer",
-            "minimum": 1,
-            "maximum": 9007199254740991
+            "minimum": 1
           },
           "anchorRow": {
             "default": 0,
             "description": "Row index (0-based) of the anchor cell for chart placement.",
             "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
+            "minimum": 0
           },
           "anchorColumn": {
             "default": 6,
             "description": "Column index (0-based) of the anchor cell for chart placement.",
             "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
+            "minimum": 0
           },
           "offsetXPixels": {
             "default": 0,
             "description": "Horizontal offset in pixels from the anchor cell.",
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
+            "type": "integer"
           },
           "offsetYPixels": {
             "default": 0,
             "description": "Vertical offset in pixels from the anchor cell.",
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
+            "type": "integer"
           },
           "widthPixels": {
             "default": 600,
             "description": "Chart width in pixels.",
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
+            "type": "integer"
           },
           "heightPixels": {
             "default": 400,
             "description": "Chart height in pixels.",
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
+            "type": "integer"
           }
         },
         "required": [
@@ -4137,7 +3996,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "spreadsheetId": {
@@ -4146,8 +4004,6 @@
           },
           "chartId": {
             "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991,
             "description": "The numeric chart ID to delete."
           },
           "readHandle": {
@@ -4171,7 +4027,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "spreadsheetId": {
@@ -4191,13 +4046,11 @@
                 "startIndex": {
                   "type": "integer",
                   "minimum": 1,
-                  "maximum": 9007199254740991,
                   "description": "1-based column number of the first column to delete (inclusive)."
                 },
                 "endIndex": {
                   "type": "integer",
                   "minimum": 1,
-                  "maximum": 9007199254740991,
                   "description": "1-based column number of the last column to delete (inclusive)."
                 }
               },
@@ -4235,7 +4088,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "raw": {
@@ -4322,7 +4174,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "messageId": {
@@ -4405,7 +4256,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "messageId": {
@@ -4460,7 +4310,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "id": {
@@ -4505,7 +4354,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "countOnly": {
@@ -4571,7 +4419,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "ids": {
@@ -4618,7 +4465,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "ids": {
@@ -4651,7 +4497,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "ids": {
@@ -4691,7 +4536,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "ids": {
@@ -4739,7 +4583,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "messageId": {
@@ -4767,7 +4610,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "raw": {
@@ -4854,7 +4696,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "id": {
@@ -4948,7 +4789,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "id": {
@@ -4969,7 +4809,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "id": {
@@ -4994,7 +4833,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "maxResults": {
@@ -5026,7 +4864,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "id": {
@@ -5049,7 +4886,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "id": {
@@ -5110,7 +4946,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "maxResults": {
@@ -5179,7 +5014,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "ids": {
@@ -5238,7 +5072,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "id": {
@@ -5275,7 +5108,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "id": {
@@ -5298,7 +5130,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "ids": {
@@ -5342,7 +5173,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "action": {
@@ -5417,7 +5247,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "resource": {
@@ -5472,7 +5301,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "action": {
@@ -5519,7 +5347,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "action": {
@@ -5712,7 +5539,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {}
       }
@@ -5727,7 +5553,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "topicName": {
@@ -5765,7 +5590,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {}
       }
@@ -5780,7 +5604,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "pageSize": {
@@ -5816,7 +5639,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "query": {
@@ -5855,7 +5677,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "resourceName": {
@@ -5891,7 +5712,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {}
       }
@@ -5904,7 +5724,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "calendar_id": {
@@ -5951,7 +5770,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "action": {
@@ -6085,7 +5903,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "time_min": {
@@ -6121,7 +5938,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "time_min": {
@@ -6184,7 +6000,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "event_id": {
@@ -6225,7 +6040,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "calendar_id": {
@@ -6266,7 +6080,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "action": {
@@ -6312,7 +6125,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "title": {
@@ -6341,7 +6153,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "formId": {
@@ -6362,7 +6173,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "formId": {
@@ -6393,7 +6203,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "formId": {
@@ -6421,7 +6230,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "formId": {
@@ -6457,7 +6265,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "formId": {
@@ -6490,7 +6297,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "name": {
@@ -6540,7 +6346,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "presentationId": {
@@ -6584,7 +6389,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "presentationId": {
@@ -6612,7 +6416,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "presentationId": {
@@ -6695,7 +6498,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "presentationId": {
@@ -6750,7 +6552,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "presentationId": {
@@ -6841,7 +6642,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "presentationId": {
@@ -6900,7 +6700,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "presentationId": {
@@ -6965,7 +6764,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "presentationId": {
@@ -7051,7 +6849,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "presentationId": {
@@ -7080,7 +6877,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "presentationId": {
@@ -7114,7 +6910,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "presentationId": {
@@ -7142,7 +6937,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "presentationId": {
@@ -7170,7 +6964,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "presentationId": {
@@ -7188,7 +6981,6 @@
           "insertionIndex": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 9007199254740991,
             "description": "Target insertion index (0-based)"
           }
         },
@@ -7209,7 +7001,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "presentationId": {
@@ -7245,7 +7036,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "presentationId": {
@@ -7292,7 +7082,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {}
       }
@@ -7307,7 +7096,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "title": {
@@ -7330,7 +7118,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "taskListId": {
@@ -7351,7 +7138,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "taskListId": {
@@ -7386,7 +7172,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "taskListId": {
@@ -7422,7 +7207,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "taskListId": {
@@ -7470,7 +7254,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "taskListId": {
@@ -7498,7 +7281,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "taskListId": {
@@ -7526,7 +7308,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "address": {
@@ -7548,7 +7329,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "latitude": {
@@ -7578,7 +7358,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "latitude": {
@@ -7635,7 +7414,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "query": {
@@ -7693,7 +7471,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "placeId": {
@@ -7715,7 +7492,6 @@
         "openWorldHint": true
       },
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "origin": {

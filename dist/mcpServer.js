@@ -7,6 +7,7 @@ import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import { serveStdio, StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import { retryAfterDelayMs, hasUncertainLocalOutput, isRetrySafeReadTool, registerAllTools } from './tools/index.js';
+import { withCompactInputSchema } from './tools/catalog.js';
 import { getArgumentShape, logger as defaultLogger, logToolCall } from './logger.js';
 import { checkHttpAuth, extractBearerToken, isOriginAllowed } from './httpAuth.js';
 import { classifyUpstreamError, formatGoogleFailure, getRecoveryMessage, getPublicErrorMessage, isPublicError, registerSecret, redactDiagnostic } from './errors.js';
@@ -137,7 +138,7 @@ function makeServer(definitions, { logger = defaultLogger, serverInfo = DEFAULT_
         cacheHints: { 'server/discover': CACHE_HINT, 'tools/list': CACHE_HINT },
     });
     for (const definition of definitions) {
-        server.registerTool(definition.name, { description: definition.description, inputSchema: definition.parameters, annotations: definition.annotations }, async (args) => {
+        server.registerTool(definition.name, { description: definition.description, inputSchema: withCompactInputSchema(definition.parameters), annotations: definition.annotations }, async (args) => {
             const startedAt = Date.now();
             const reqId = ++toolRequestCounter;
             try {

@@ -18,6 +18,20 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
+## [4.1.0] - 2026-12-09
+
+PR [#PENDING](https://github.com/karthikcsq/google-tools-mcp/pulls) by [@ElliotDrel](https://github.com/ElliotDrel), with Claude Code implementation. Part of [#225](https://github.com/karthikcsq/google-tools-mcp/issues/225).
+
+### Added
+
+- **`GOOGLE_MCP_TOOLS`** publishes only the named categories or services, for example `docs,gmail`, so a client loads only the schemas it needs. Unset still publishes every tool. See [Loading only some categories](README.md#loading-only-some-categories).
+- `node scripts/tool-catalog.mjs --stats` reports description and schema size with a token estimate per tool.
+
+### Changed
+
+- **Smaller `tools/list`.** Published input schemas drop the root `$schema` (MCP's default dialect) and zod's ±2^53 integer bounds. Calls still validate with the original zod schemas.
+- `help` with `tool` returns compact JSON and the same compacted schema as `tools/list`.
+
 ## [4.0.0] - 2026-12-02
 
 PR [#224](https://github.com/karthikcsq/google-tools-mcp/pull/224) by [@ElliotDrel](https://github.com/ElliotDrel), with Codex implementation.

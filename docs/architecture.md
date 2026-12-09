@@ -28,7 +28,7 @@ email_threads  email_labels   email_settings calendar contacts
 forms          slides         tasks          maps
 ```
 
-Discovery reads the bundled category descriptions and input schemas from `dist/tools/catalog.json`. The first call into each category loads its original validators and handlers. Concurrent calls share the same load. Several categories share modules under `dist/tools/gmail/`, and some load tools from multiple directories.
+Discovery reads the bundled category descriptions and input schemas from `dist/tools/catalog.json`. `GOOGLE_MCP_TOOLS` (`selectCategories`) limits which categories are published. Published schemas pass through `compactInputSchema` in `dist/tools/catalog.js`, which drops the root `$schema` and zod's safe-integer bounds; calls still validate with the original zod schema. `node scripts/tool-catalog.mjs --stats` reports the per-tool token estimate. The first call into each category loads its original validators and handlers. Concurrent calls share the same load. Several categories share modules under `dist/tools/gmail/`, and some load tools from multiple directories.
 
 Category loaders, aliases, and utilities all register through the same local adapter. It records original definitions for help and aliases, then passes a copy to the transport with auth retry and caller-facing error hints. Selected read-only calls can also retry transient upstream failures twice with bounded backoff. An alias invokes its target's original handler so a call gets one retry. The transport establishes request scope in `dist/mcpServer.js`.
 

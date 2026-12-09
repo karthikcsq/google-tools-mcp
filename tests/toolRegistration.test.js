@@ -318,10 +318,53 @@ describe('Total tool count', () => {
         try {
             await registerAllTools(server);
             expect(server.getTools().size).toBe(164);
-            expect(info).toHaveBeenCalledWith("Loaded all", expect.stringMatching(/^\d+ categories in \d+ms\.$/));
+            expect(info).toHaveBeenCalledWith("Loaded", expect.stringMatching(/^\d+ categories in \d+ms\.$/));
             expect(server.getTools().get('feedback').parameters.parse({ type: 'bug', title: 'x', description: 'y' }))
                 .toMatchObject({ includeDiagnostics: false, confirmPublicPost: false });
         } finally { info.mockRestore(); }
+    });
+
+    it('GOOGLE_MCP_TOOLS narrows the catalog to the named categories and service groups', async () => {
+        const { CATEGORIES, selectCategories, registerAllTools } = await import('../dist/tools/index.js');
+        const { logger } = await import('../dist/logger.js');
+        const warn = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+        const info = jest.spyOn(logger, 'info').mockImplementation(() => {});
+        try {
+            expect(selectCategories(undefined)).toBe(CATEGORIES);
+            expect(selectCategories(' ')).toBe(CATEGORIES);
+            expect(Object.keys(selectCategories('docs, GMAIL,maps'))).toEqual(
+                ['documents', 'email', 'email_threads', 'email_labels', 'email_settings', 'maps']);
+            expect(Object.keys(selectCategories('spreadsheets,typo'))).toEqual(['spreadsheets']);
+            expect(warn).toHaveBeenCalledWith('GOOGLE_MCP_TOOLS ignored unknown names:', 'typo');
+            // A setting that names nothing real must not silently remove every tool.
+            expect(selectCategories('typo')).toBe(CATEGORIES);
+
+            for (const lazy of [false, true]) {
+                process.env.GOOGLE_MCP_TOOLS = 'tasks';
+                const server = createMockServer();
+                try { await registerAllTools(server, { lazy }); } finally { delete process.env.GOOGLE_MCP_TOOLS; }
+                const names = [...server.getTools().keys()];
+                expect(names).toEqual(expect.arrayContaining(['listTasks', 'help', 'troubleshoot', 'feedback', 'logout']));
+                expect(names).not.toContain('readDocument');
+                expect(names).toHaveLength(12);
+            }
+        } finally { warn.mockRestore(); info.mockRestore(); }
+    });
+
+    it('publishes compact input schemas without changing validation', async () => {
+        const { compactInputSchema, withCompactInputSchema } = await import('../dist/tools/catalog.js');
+        const { z } = await import('zod');
+        const schema = z.object({ count: z.number().int().min(2).max(5).default(3), any: z.number().int() });
+        const published = withCompactInputSchema(schema)['~standard'];
+        expect(published.jsonSchema.input({ target: 'draft-2020-12' })).toEqual({
+            type: 'object',
+            properties: { count: { type: 'integer', minimum: 2, maximum: 5, default: 3 }, any: { type: 'integer' } },
+            required: ['any'],
+        });
+        expect(await published.validate({ any: 1 })).toEqual({ value: { count: 3, any: 1 } });
+        expect((await published.validate({ any: 1.5 })).issues).toHaveLength(1);
+        expect(compactInputSchema({ type: 'object', default: { maximum: Number.MAX_SAFE_INTEGER } }))
+            .toEqual({ type: 'object', default: { maximum: Number.MAX_SAFE_INTEGER } });
     });
 
     it('rejects a category tool that omitted operation hints', async () => {
@@ -502,10 +545,11 @@ describe('help: per-tool discovery', () => {
     // bare call and told callers that readDocument's seven optional fields were
     // all mandatory, for 50 of the 160 tools in total.
     it('returns the same JSON Schema the SDK publishes in tools/list, for every tool', async () => {
+        const { compactInputSchema } = await import('../dist/tools/catalog.js');
         const mismatched = [];
         for (const [name, def] of registered) {
             if (!def.parameters?.['~standard']?.jsonSchema) continue;
-            const published = def.parameters['~standard'].jsonSchema.input({ target: 'draft-2020-12' });
+            const published = compactInputSchema(def.parameters['~standard'].jsonSchema.input({ target: 'draft-2020-12' }));
             const { inputSchema } = JSON.parse(await help.execute({ tool: name }));
             if (JSON.stringify(inputSchema) !== JSON.stringify(published)) mismatched.push(name);
         }

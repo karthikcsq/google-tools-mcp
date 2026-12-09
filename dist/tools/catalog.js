@@ -2,10 +2,50 @@ import { logger } from '../logger.js';
 import { publicError } from '../errors.js';
 import { createRequire } from 'node:module';
 
-const catalog = createRequire(import.meta.url)('./catalog.json');
+// Every client pays for tools/list in context tokens before its first call, so
+// the published JSON Schema drops what carries no information for a caller:
+// the root `$schema` (MCP's default dialect is already draft 2020-12) and
+// zod's ±Number.MAX_SAFE_INTEGER bounds on every `.int()`. Validation is
+// unaffected because calls still run through the original zod schema.
+const VALUE_KEYWORDS = new Set(['default', 'const', 'enum', 'examples']);
+
+function compactNode(node) {
+    if (Array.isArray(node)) return node.map(compactNode);
+    if (!node || typeof node !== 'object') return node;
+    const out = {};
+    for (const [key, value] of Object.entries(node)) {
+        if ((key === 'maximum' && value === Number.MAX_SAFE_INTEGER)
+            || (key === 'minimum' && value === -Number.MAX_SAFE_INTEGER)) continue;
+        out[key] = VALUE_KEYWORDS.has(key) ? value : compactNode(value);
+    }
+    return out;
+}
+
+export function compactInputSchema(schema) {
+    if (!schema || typeof schema !== 'object') return schema;
+    const { $schema, ...rest } = schema;
+    return compactNode(rest);
+}
+
+/** Publish a Standard Schema whose JSON Schema is compacted; validation is delegated untouched. */
+export function withCompactInputSchema(parameters) {
+    const standard = parameters?.['~standard'];
+    // Catalog entries (vendor google-tools-mcp) were compacted at generation time.
+    if (!standard?.jsonSchema?.input || standard.vendor === 'google-tools-mcp') return parameters;
+    return {
+        '~standard': {
+            version: standard.version,
+            vendor: standard.vendor,
+            jsonSchema: { input: options => compactInputSchema(standard.jsonSchema.input(options)) },
+            validate: value => standard.validate(value),
+        },
+    };
+}
 
 export function registerCatalog(server, categories) {
+    const catalog = createRequire(import.meta.url)('./catalog.json');
     for (const [category, entries] of Object.entries(catalog)) {
+        if (!categories[category]) continue;
         let loading;
         async function getDefinition(name) {
             loading ??= (async () => {

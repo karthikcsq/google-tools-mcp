@@ -314,10 +314,41 @@ export const CATEGORIES = {
     },
 };
 
+// GOOGLE_MCP_TOOLS narrows the published catalog so a client that only needs a
+// few services does not load every schema into context. Each entry is a
+// category above or a service name; gmail spans all four email categories.
+export const TOOLS_ENV = 'GOOGLE_MCP_TOOLS';
+const SERVICE_CATEGORIES = {
+    drive: ['files'],
+    docs: ['documents'],
+    sheets: ['spreadsheets'],
+    gmail: ['email', 'email_threads', 'email_labels', 'email_settings'],
+};
+
+export function selectCategories(value = process.env[TOOLS_ENV]) {
+    if (!value?.trim()) return CATEGORIES;
+    const selected = {};
+    const unknown = [];
+    for (const entry of value.split(',')) {
+        const name = entry.trim().toLowerCase();
+        if (!name) continue;
+        const names = SERVICE_CATEGORIES[name] ?? (Object.hasOwn(CATEGORIES, name) ? [name] : null);
+        if (!names) unknown.push(name);
+        else for (const category of names) selected[category] = CATEGORIES[category];
+    }
+    if (unknown.length) logger.warn('GOOGLE_MCP_TOOLS ignored unknown names:', unknown.join(', '));
+    if (Object.keys(selected).length === 0) {
+        logger.warn('GOOGLE_MCP_TOOLS matched no category;', 'loading every category.');
+        return CATEGORIES;
+    }
+    return selected;
+}
+
 // ---------------------------------------------------------------------------
 // Public: register all tools eagerly, plus the logout utility.
 // ---------------------------------------------------------------------------
 export async function registerAllTools(destination, { lazy = false } = {}) {
+    const categories = selectCategories();
     // Aliases forward to the original handler. Only the definition handed to
     // the transport gets retry and error handling, exactly once per call.
     const registeredTools = new Map();
@@ -344,13 +375,13 @@ export async function registerAllTools(destination, { lazy = false } = {}) {
 
     if (lazy) {
         const { registerCatalog } = await import('./catalog.js');
-        registerCatalog(server, CATEGORIES);
+        registerCatalog(server, categories);
     } else {
         const started = performance.now();
-        for (const { loader } of Object.values(CATEGORIES)) {
+        for (const { loader } of Object.values(categories)) {
             await loader(server);
         }
-        logger.info("Loaded all", `${Object.keys(CATEGORIES).length} categories in ${Math.round(performance.now() - started)}ms.`);
+        logger.info("Loaded", `${Object.keys(categories).length} categories in ${Math.round(performance.now() - started)}ms.`);
     }
 
     // Register backward-compatible snake_case aliases for the renamed/consolidated
@@ -394,6 +425,7 @@ export async function registerAllTools(destination, { lazy = false } = {}) {
                         + (near.length ? `Did you mean: ${near.join(', ')}? ` : '')
                         + `Call help with listTools=true for all ${names.length} names.`);
                 }
+                const { compactInputSchema } = await import('./catalog.js');
                 let schema;
                 try {
                     // `io: 'input'` and this target are what the SDK uses when it
@@ -406,7 +438,7 @@ export async function registerAllTools(destination, { lazy = false } = {}) {
                     // one, claimed all seven of its optional fields were
                     // mandatory while tools/list said only documentId was.
                     schema = found.parameters
-                        ? found.parameters['~standard'].jsonSchema.input({ target: 'draft-2020-12' })
+                        ? compactInputSchema(found.parameters['~standard'].jsonSchema.input({ target: 'draft-2020-12' }))
                         : null;
                 } catch {
                     // A schema that cannot be serialized must not take help down;
@@ -418,7 +450,7 @@ export async function registerAllTools(destination, { lazy = false } = {}) {
                     description: found.description ?? null,
                     inputSchema: schema,
                     ...(schema ? {} : { note: 'This tool\'s schema could not be serialized. Rely on the description.' }),
-                }, null, 2);
+                });
             }
             const __dirname = path.dirname(fileURLToPath(import.meta.url));
             const readmePath = path.resolve(__dirname, '..', '..', 'README.md');
