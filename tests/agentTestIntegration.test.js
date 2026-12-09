@@ -13,6 +13,8 @@ const ownedSessions = new Map();
 // when several brokers start at once on a saturated Windows host.
 const SESSION_TIMEOUT_MS = 120_000;
 const STARTUP_TIMEOUT_MS = 120_000;
+// The startup-deadline case needs an allowance distinct from STARTUP_TIMEOUT_MS.
+const LONG_STARTUP_TIMEOUT_MS = 180_000;
 
 function textFromEnvelope(envelope) {
     return envelope?.result?.content?.map((item) => item?.text ?? '').join('\n') ?? '';
@@ -122,12 +124,17 @@ afterAll(async () => {
 describe('agent-test CLI integration', () => {
     test.concurrent('passes the configured startup deadline to the broker independently of session expiry', async () => {
         const before = Date.now();
-        const session = await startSession('stdio', 'startup budget', ['--startup-timeout-ms', '180000']);
-        const config = JSON.parse(await fs.readFile(path.join(path.dirname(session.manifestPath), 'broker-config.json'), 'utf8'));
-        expect(config.sessionTimeoutMs).toBe(SESSION_TIMEOUT_MS);
-        expect(config.startupDeadlineAt).toBeGreaterThanOrEqual(before + 180_000);
-        expect(config.startupDeadlineAt).toBeLessThanOrEqual(Date.now() + 180_000);
-    }, 120_000);
+        const session = await startSession('stdio', 'startup budget', ['--startup-timeout-ms', String(LONG_STARTUP_TIMEOUT_MS)]);
+        try {
+            const config = JSON.parse(await fs.readFile(path.join(path.dirname(session.manifestPath), 'broker-config.json'), 'utf8'));
+            expect(config.sessionTimeoutMs).toBe(SESSION_TIMEOUT_MS);
+            expect(config.startupDeadlineAt).toBeGreaterThanOrEqual(before + LONG_STARTUP_TIMEOUT_MS);
+            expect(config.startupDeadlineAt).toBeLessThanOrEqual(Date.now() + LONG_STARTUP_TIMEOUT_MS);
+        } finally {
+            await finish(session, 'blocked', 'Startup-deadline case exercises no tools.');
+        }
+    // The broker may use its whole startup allowance, then the finish must run.
+    }, LONG_STARTUP_TIMEOUT_MS + 60_000);
     test.concurrent.each(['stdio', 'http'])('starts an offline %s session and runs a complete Docs lifecycle', async (transport) => {
         const help = await runCli(['help']);
         expect(help).toMatchObject({ code: 0, signal: null });

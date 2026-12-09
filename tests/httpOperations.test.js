@@ -24,6 +24,10 @@ jest.setTimeout(60_000);
 // them, including the 15s readiness window the `start` collision case must
 // exhaust. They own separate config directories and ports, so they overlap
 // instead of queueing behind one another.
+//
+// The two cases that bind a freePort() stay serial. freePort() releases its
+// port before the child binds it, and Jest runs a describe block's concurrent
+// cases as one group, so a serial case never overlaps their port-0 listeners.
 const execFileAsync = promisify(execFile);
 const ENTRYPOINT = fileURLToPath(new URL('../dist/index.js', import.meta.url));
 
@@ -173,7 +177,7 @@ describe('shared HTTP lifecycle operations', () => {
         } finally { await fs.rm(configDir, { recursive: true, force: true }); }
     });
 
-    it.concurrent('a canonical custom endpoint binds and passes its own readiness probe end to end', async () => {
+    it('a canonical custom endpoint binds and passes its own readiness probe end to end', async () => {
         const configDir = await tempConfig();
         const port = await freePort();
         const env = {
@@ -222,7 +226,7 @@ describe('shared HTTP lifecycle operations', () => {
         }
     });
 
-    it.concurrent('runs start, authenticated status, restart, and stop against one detached service', async () => {
+    it('runs start, authenticated status, restart, and stop against one detached service', async () => {
         const configDir = await tempConfig();
         const port = await freePort();
         const env = {
