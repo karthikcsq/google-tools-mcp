@@ -84,51 +84,55 @@ afterAll(async () => {
     await fs.rm(sandboxDir, { recursive: true, force: true });
 });
 
+/**
+ * Seed a workspace mirror holding `previous`, track a read, make the Docs
+ * fetch/delete/cleanup succeed, and run the tool with `insert` standing in for
+ * insertMarkdown. Resolves to the tool result or the thrown error.
+ */
+async function replaceWith(prefix, previous, markdown, insert) {
+    const documentId = `doc-${prefix}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    await writeWorkspaceFile(documentId, previous);
+    trackRead(documentId, null);
+
+    documentsGet.mockReset().mockResolvedValue(genericBody);
+    documentsBatchUpdate.mockReset().mockResolvedValue({ data: {} });
+    insertMarkdownMock.mockReset().mockImplementation(insert);
+
+    const server = createServer();
+    register(server);
+    const outcome = await server.getTool('replaceDocumentWithMarkdown').execute({ documentId, markdown }, { log })
+        .then((result) => ({ result }), (failure) => ({ failure }));
+    const onDisk = await fs.readFile(getWorkspacePath(documentId), 'utf-8');
+    return { documentId, onDisk, ...outcome };
+}
+
 describe('replaceDocumentWithMarkdown workspace mirror ordering', () => {
     it('leaves the previous workspace copy untouched when the Docs insert fails', async () => {
         expect(getWorkspaceDir()).toBe(sandboxDir);
 
-        const documentId = `doc-fail-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-        await writeWorkspaceFile(documentId, 'PREVIOUS COMMITTED CONTENT');
-        trackRead(documentId, null);
-
-        documentsGet.mockReset().mockResolvedValue(genericBody);
-        documentsBatchUpdate.mockReset().mockResolvedValue({ data: {} });
-        insertMarkdownMock.mockReset().mockRejectedValue(Object.assign(new Error('simulated insert failure'), { response: { status: 400 } }));
-
-        const server = createServer();
-        register(server);
+        const { documentId, failure, onDisk } = await replaceWith('fail', 'PREVIOUS COMMITTED CONTENT', 'NEW CONTENT THAT NEVER LANDS',
+            async () => { throw Object.assign(new Error('simulated insert failure'), { response: { status: 400 } }); });
 
         // The tool still rejects. Since issue #88 the message is no longer the
         // generic operation template: a failure AFTER the delete has landed
         // leaves a partial document, and saying "the operation failed" invites
         // the caller to believe nothing changed. The arbitrary caught text is
         // still an internal cause and must not appear.
-        let thrown;
-        try {
-            await server.getTool('replaceDocumentWithMarkdown').execute(
-                { documentId, markdown: 'NEW CONTENT THAT NEVER LANDS' },
-                { log }
-            );
-        } catch (error) {
-            thrown = error;
-        }
-        expect(thrown).toBeDefined();
+        expect(failure).toBeDefined();
         const { toolFailure } = await import('../dist/mcpServer.js');
-        const result = toolFailure(thrown, 'replaceDocumentWithMarkdown', log, { documentId });
+        const result = toolFailure(failure, 'replaceDocumentWithMarkdown', log, { documentId });
         expect(result.content[0].text).toContain('HTTP 400');
         expect(result.content[0].text).toContain('PARTIAL');
         expect(result.content[0].text).not.toContain('simulated insert failure');
         // The exact markdown that never landed is recoverable from a NEW file,
         // named in the message — never from the shared mirror, which must keep
         // holding the last content that actually landed.
-        expect(thrown.message).toMatch(/\.recovery-[\dTZ-]+\.md/);
-        expect(thrown.message).not.toContain('simulated insert failure');
+        expect(failure.message).toMatch(/\.recovery-[\dTZ-]+\.md/);
+        expect(failure.message).not.toContain('simulated insert failure');
 
         // The Docs mutation never succeeded, so the local mirror must still
         // hold exactly what was there before this call -- never the new
         // content, and never deleted.
-        const onDisk = await fs.readFile(getWorkspacePath(documentId), 'utf-8');
         expect(onDisk).toBe('PREVIOUS COMMITTED CONTENT');
     });
 
@@ -137,48 +141,19 @@ describe('replaceDocumentWithMarkdown workspace mirror ordering', () => {
         // review comment called out: deleteContentRange (the first batchUpdate)
         // succeeds, then insertMarkdown fails. The workspace must not show the
         // full intended result while the document itself is left partial.
-        const documentId = `doc-partial-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-        await writeWorkspaceFile(documentId, 'OLD DOCUMENT CONTENT');
-        trackRead(documentId, null);
+        const { failure, onDisk } = await replaceWith('partial', 'OLD DOCUMENT CONTENT', 'FULL NEW DOCUMENT',
+            async () => { throw new Error('insert failed after delete'); });
 
-        documentsGet.mockReset().mockResolvedValue(genericBody);
-        documentsBatchUpdate.mockReset().mockResolvedValue({ data: {} }); // delete + cleanup succeed
-        insertMarkdownMock.mockReset().mockRejectedValue(new Error('insert failed after delete'));
-
-        const server = createServer();
-        register(server);
-
-        await expect(
-            server.getTool('replaceDocumentWithMarkdown').execute(
-                { documentId, markdown: 'FULL NEW DOCUMENT' },
-                { log }
-            )
-        ).rejects.toThrow();
-
+        expect(failure).toBeInstanceOf(Error);
         expect(documentsBatchUpdate).toHaveBeenCalled(); // delete did happen
-        const onDisk = await fs.readFile(getWorkspacePath(documentId), 'utf-8');
         expect(onDisk).toBe('OLD DOCUMENT CONTENT');
     });
 
     it('mirrors the new content only after insertMarkdown succeeds', async () => {
-        const documentId = `doc-success-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-        await writeWorkspaceFile(documentId, 'STALE CONTENT');
-        trackRead(documentId, null);
-
-        documentsGet.mockReset().mockResolvedValue(genericBody);
-        documentsBatchUpdate.mockReset().mockResolvedValue({ data: {} });
-        insertMarkdownMock.mockReset().mockResolvedValue({ totalElapsedMs: 1, parseElapsedMs: 1 });
-
-        const server = createServer();
-        register(server);
-
-        const result = await server.getTool('replaceDocumentWithMarkdown').execute(
-            { documentId, markdown: 'SUCCESSFULLY PUSHED CONTENT' },
-            { log }
-        );
+        const { result, onDisk } = await replaceWith('success', 'STALE CONTENT', 'SUCCESSFULLY PUSHED CONTENT',
+            async () => ({ totalElapsedMs: 1, parseElapsedMs: 1 }));
 
         expect(result).toContain('Successfully replaced document content');
-        const onDisk = await fs.readFile(getWorkspacePath(documentId), 'utf-8');
         expect(onDisk).toBe('SUCCESSFULLY PUSHED CONTENT');
     });
 });
