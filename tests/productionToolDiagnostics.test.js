@@ -85,6 +85,19 @@ async function createProductionHandler() {
     return createV2HttpHandler(factory, { auth: { token: TOKEN } });
 }
 
+// Calls one registered tool through a fresh production handler and returns the
+// JSON-RPC `result`.
+async function callProductionTool(name, args) {
+    const handler = await createProductionHandler();
+    try {
+        return (await (await handler.fetch(toolRequest(name, args))).json()).result;
+    } finally { await handler.close(); }
+}
+
+const transportReset = (message) => Object.assign(new Error(message), { code: 'ECONNRESET' });
+const rateLimited = (status) => ({ code: 'RATE_LIMITED', status, retryable: true, reason: 'rate-limit' });
+const OUTCOME_UNKNOWN = { code: 'SERVICE_UNAVAILABLE', status: 503, retryable: false, reason: 'outcome-unknown' };
+
 beforeEach(() => {
     resetClients();
     driveList = async () => ({ data: { files: [] } });
@@ -187,62 +200,50 @@ describe('production registered tool diagnostics', () => {
     });
 
     it('rejects two user labels before creating a Gmail filter', async () => {
-        const handler = await createProductionHandler();
-        try {
-            const response = await (await handler.fetch(toolRequest('manageFilter', {
-                action: 'create', criteria: { subject: 'test' }, filterAction: { addLabelIds: ['Label_1', 'Label_2', 'STARRED'] },
-            }))).json();
-            expect(response.result.isError).toBe(true);
-            expect(response.result.content[0].text).toContain('one user label per filter');
-        } finally {
-            await handler.close();
-        }
+        const result = await callProductionTool('manageFilter', {
+            action: 'create', criteria: { subject: 'test' }, filterAction: { addLabelIds: ['Label_1', 'Label_2', 'STARRED'] },
+        });
+        expect(result.isError).toBe(true);
+        expect(result.content[0].text).toContain('one user label per filter');
     });
 
+    // Reads retry (3 calls) and still return a private, typed contract; a
+    // mutation is never replayed (1 call) and an unconfirmed one is reported
+    // as outcome-unknown. No case may echo the private upstream detail.
+    const setDriveList = (fn) => { driveList = fn; };
+    const setGmailBatchModify = (fn) => { gmailBatchModify = fn; };
     it.each([
-        ['listDriveFiles', {}, (fn) => { driveList = fn; }],
-        ['listTabs', { documentId: 'doc-1' }, (fn) => { docsGet = fn; }],
-        ['listMessages', {}, (fn) => { gmailList = fn; }],
-    ])('retries the real %s read handler and returns a private rate-limit contract', async (toolName, args, setApi) => {
+        { name: 'retries the real listDriveFiles read handler and returns a private rate-limit contract', tool: 'listDriveFiles', args: {}, setApi: setDriveList,
+            fail: (detail) => apiError(403, 'userRateLimitExceeded', `rate limit at ${detail}`), calls: 3, error: rateLimited(403), text: ['Retry after a delay'] },
+        { name: 'retries the real listTabs read handler and returns a private rate-limit contract', tool: 'listTabs', args: { documentId: 'doc-1' }, setApi: (fn) => { docsGet = fn; },
+            fail: (detail) => apiError(403, 'userRateLimitExceeded', `rate limit at ${detail}`), calls: 3, error: rateLimited(403), text: ['Retry after a delay'] },
+        { name: 'retries the real listMessages read handler and returns a private rate-limit contract', tool: 'listMessages', args: {}, setApi: (fn) => { gmailList = fn; },
+            fail: (detail) => apiError(403, 'userRateLimitExceeded', `rate limit at ${detail}`), calls: 3, error: rateLimited(403), text: ['Retry after a delay'] },
+        { name: 'retries a real Drive read after a closed Node transport error without exposing its cause', tool: 'listDriveFiles', args: {}, setApi: setDriveList,
+            fail: (detail) => transportReset(`socket reset at ${detail}`), calls: 3,
+            error: { code: 'SERVICE_UNAVAILABLE', status: 503, retryable: true, reason: 'service-unavailable' }, text: ['temporarily unavailable'] },
+        { name: 'keeps a real registered Gmail mutation throttled at 403 without replaying it', tool: 'modifyMessage', args: { ids: ['message-1'] }, setApi: setGmailBatchModify,
+            fail: (detail) => apiError(403, 'userRateLimitExceeded', `rate limited at ${detail}`), calls: 1, error: rateLimited(403), text: ['Retry after a delay'] },
+        { name: 'keeps a real registered Gmail mutation throttled at 429 without replaying it', tool: 'modifyMessage', args: { ids: ['message-1'] }, setApi: setGmailBatchModify,
+            fail: (detail) => apiError(429, 'rateLimitExceeded', `rate limited at ${detail}`), calls: 1, error: rateLimited(429), text: ['Retry after a delay'] },
+        { name: 'marks a real registered Gmail mutation with a 503 API response as outcome-unknown', tool: 'modifyMessage', args: { ids: ['message-1'] }, setApi: setGmailBatchModify,
+            fail: (detail) => apiError(503, 'backendError', `backend unavailable at ${detail}`), calls: 1, error: OUTCOME_UNKNOWN,
+            text: ['did not confirm whether this change completed', 'partial tool state before retrying'] },
+        { name: 'marks a real registered Gmail mutation with a closed Node transport as outcome-unknown', tool: 'modifyMessage', args: { ids: ['message-1'] }, setApi: setGmailBatchModify,
+            fail: (detail) => transportReset(`socket reset at ${detail}`), calls: 1, error: OUTCOME_UNKNOWN,
+            text: ['did not confirm whether this change completed', 'partial tool state before retrying'] },
+    ])('$name', async ({ tool, args, setApi, fail, calls: expectedCalls, error, text }) => {
+        const privateDetail = `C:/private/${tool}/token.json`;
         let calls = 0;
-        const privateDetail = `rate limit at C:/private/${toolName}/token.json`;
         setApi(async () => {
             calls += 1;
-            throw apiError(403, 'userRateLimitExceeded', privateDetail);
+            throw fail(privateDetail);
         });
-        const handler = await createProductionHandler();
-        try {
-            const response = await (await handler.fetch(toolRequest(toolName, args))).json();
-            expect(calls).toBe(3);
-            expect(response.result.structuredContent.error).toEqual({
-                code: 'RATE_LIMITED', status: 403, retryable: true, reason: 'rate-limit',
-            });
-            expect(response.result.content[0].text).toContain('Retry after a delay');
-            expect(JSON.stringify(response.result)).not.toContain(privateDetail);
-        } finally {
-            await handler.close();
-        }
-    });
-
-    it('retries a real Drive read after a closed Node transport error without exposing its cause', async () => {
-        let calls = 0;
-        const privateDetail = 'socket reset at C:/private/drive/token.json';
-        driveList = async () => {
-            calls += 1;
-            throw Object.assign(new Error(privateDetail), { code: 'ECONNRESET' });
-        };
-        const handler = await createProductionHandler();
-        try {
-            const response = await (await handler.fetch(toolRequest('listDriveFiles'))).json();
-            expect(calls).toBe(3);
-            expect(response.result.structuredContent.error).toEqual({
-                code: 'SERVICE_UNAVAILABLE', status: 503, retryable: true, reason: 'service-unavailable',
-            });
-            expect(response.result.content[0].text).toContain('temporarily unavailable');
-            expect(JSON.stringify(response.result)).not.toContain(privateDetail);
-        } finally {
-            await handler.close();
-        }
+        const result = await callProductionTool(tool, args);
+        expect(calls).toBe(expectedCalls);
+        expect(result.structuredContent.error).toEqual(error);
+        for (const expected of text) expect(result.content[0].text).toContain(expected);
+        expect(JSON.stringify(result)).not.toContain(privateDetail);
     });
 
     it('does not replay a real interrupted download after it writes local bytes', async () => {
@@ -259,75 +260,20 @@ describe('production registered tool diagnostics', () => {
             return { data: Readable.from((async function* () {
                 emittedChunks += 1;
                 yield Buffer.from('partial download');
-                throw Object.assign(new Error(privateDetail), { code: 'ECONNRESET' });
+                throw transportReset(privateDetail);
             }())) };
         };
-        const handler = await createProductionHandler();
         try {
-            const response = await (await handler.fetch(toolRequest('downloadFile', {
-                fileId: 'file-1', localPath: destination,
-            }))).json();
+            const result = await callProductionTool('downloadFile', { fileId: 'file-1', localPath: destination });
             expect(mediaCalls).toBe(1);
             expect(emittedChunks).toBe(1);
             await expect(fs.access(destination)).resolves.toBeUndefined();
-            expect(response.result.structuredContent.error).toEqual({
-                code: 'SERVICE_UNAVAILABLE', status: 503, retryable: false, reason: 'outcome-unknown',
-            });
-            expect(response.result.content[0].text).toContain('local output may have been written');
-            expect(response.result.content[0].text).not.toContain('Google did not confirm');
-            expect(JSON.stringify(response.result)).not.toContain(privateDetail);
+            expect(result.structuredContent.error).toEqual(OUTCOME_UNKNOWN);
+            expect(result.content[0].text).toContain('local output may have been written');
+            expect(result.content[0].text).not.toContain('Google did not confirm');
+            expect(JSON.stringify(result)).not.toContain(privateDetail);
         } finally {
-            await handler.close();
             await fs.rm(tempDir, { recursive: true, force: true });
-        }
-    });
-
-    it.each([
-        [403, 'userRateLimitExceeded'],
-        [429, 'rateLimitExceeded'],
-    ])('keeps a real registered Gmail mutation throttled at %i without replaying it', async (status, reason) => {
-        const privateDetail = `rate limited at C:/private/gmail/${status}/token.json`;
-        let calls = 0;
-        gmailBatchModify = async () => {
-            calls += 1;
-            throw apiError(status, reason, privateDetail);
-        };
-        const handler = await createProductionHandler();
-        try {
-            const response = await (await handler.fetch(toolRequest('modifyMessage', { ids: ['message-1'] }))).json();
-            expect(calls).toBe(1);
-            expect(response.result.structuredContent.error).toEqual({
-                code: 'RATE_LIMITED', status, retryable: true, reason: 'rate-limit',
-            });
-            expect(response.result.content[0].text).toContain('Retry after a delay');
-            expect(JSON.stringify(response.result)).not.toContain(privateDetail);
-        } finally {
-            await handler.close();
-        }
-    });
-
-    it.each([
-        ['a 503 API response', () => apiError(503, 'backendError', 'backend unavailable at C:/private/gmail/token.json')],
-        ['a closed Node transport', () => Object.assign(new Error('socket reset at C:/private/gmail/token.json'), { code: 'ECONNRESET' })],
-    ])('marks a real registered Gmail mutation with %s as outcome-unknown', async (_label, makeError) => {
-        let calls = 0;
-        const privateDetail = 'C:/private/gmail/token.json';
-        gmailBatchModify = async () => {
-            calls += 1;
-            throw makeError();
-        };
-        const handler = await createProductionHandler();
-        try {
-            const response = await (await handler.fetch(toolRequest('modifyMessage', { ids: ['message-1'] }))).json();
-            expect(calls).toBe(1);
-            expect(response.result.structuredContent.error).toEqual({
-                code: 'SERVICE_UNAVAILABLE', status: 503, retryable: false, reason: 'outcome-unknown',
-            });
-            expect(response.result.content[0].text).toContain('did not confirm whether this change completed');
-            expect(response.result.content[0].text).toContain('partial tool state before retrying');
-            expect(JSON.stringify(response.result)).not.toContain(privateDetail);
-        } finally {
-            await handler.close();
         }
     });
 });

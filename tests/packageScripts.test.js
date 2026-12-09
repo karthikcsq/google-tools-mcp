@@ -16,20 +16,10 @@ describe('package.json scripts', () => {
         pkg = JSON.parse(readFileSync(resolve(repoRoot, 'package.json'), 'utf8'));
     });
 
-    it('defines a start script that runs the dist entry point', () => {
+    // Pinning both exact values also pins that they resolve to the same file.
+    it('runs one dist entry point from both the start script and the bin entry, and that file exists', () => {
         expect(pkg.scripts.start).toBe('node dist/index.js');
-    });
-
-    it('exposes the bin entry pointing at the same dist entry point', () => {
         expect(pkg.bin['google-tools-mcp']).toBe('dist/index.js');
-    });
-
-    it('start script and bin resolve to the same entry file', () => {
-        const startTarget = pkg.scripts.start.replace(/^node\s+/, '');
-        expect(startTarget).toBe(pkg.bin['google-tools-mcp']);
-    });
-
-    it('the referenced entry file exists on disk', () => {
         expect(existsSync(resolve(repoRoot, 'dist/index.js'))).toBe(true);
     });
 });

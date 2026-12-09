@@ -4,9 +4,10 @@ import { checkServiceScope, guardMethods, parseAuthService, requestedScopes } fr
 it('parses targeted auth and rejects invalid arguments', () => {
     expect(parseAuthService([])).toBeUndefined();
     expect(parseAuthService(['--service', 'calendar'])).toBe('calendar');
-    for (const args of [['--service'], ['--service', 'unknown'], ['calendar']]) {
-        expect(() => parseAuthService(args)).toThrow('Usage');
-    }
+});
+
+it.each([[['--service']], [['--service', 'unknown']], [['calendar']]])('rejects auth arguments %p with usage', (args) => {
+    expect(() => parseAuthService(args)).toThrow('Usage');
 });
 
 it.each([
@@ -43,7 +44,10 @@ it.each([
 
 it('offers a usable consent path for every guarded method', async () => {
     const { methodScopes } = await import('../dist/googleMethodScopes.js');
+    // Guard against a vacuous pass: the loops below must visit real methods.
+    expect(Object.keys(methodScopes).length).toBeGreaterThan(0);
     for (const [service, methods] of Object.entries(methodScopes)) {
+        expect(Object.keys(methods).length).toBeGreaterThan(0);
         for (const [method, accepted] of Object.entries(methods)) {
             expect({ method, covered: accepted.some(scope => requestedScopes(service).includes(scope) || (service === 'gmail' && requestedScopes('gmail-delete').includes(scope))) }).toEqual({ method, covered: true });
         }

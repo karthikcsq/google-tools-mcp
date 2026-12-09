@@ -38,6 +38,15 @@ function resolvedTransportInFreshProcess(xdgRoot) {
     });
 }
 
+async function withTempDir(prefix, fn) {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), `google-tools-mcp-${prefix}-`));
+    try { return await fn(dir); } finally { await fs.rm(dir, { recursive: true, force: true }); }
+}
+
+const quietUi = (confirm = async () => true) => ({
+    confirm, isCancel: () => false, log: { error: jest.fn(), message: jest.fn(), success: jest.fn() },
+});
+
 function adapter(entry, failures = {}) {
     const calls = [];
     return {
@@ -180,121 +189,109 @@ describe('setup client reconciliation', () => {
         })).rejects.toThrow(/dead endpoint/);
     });
 
-    it('persists an HTTP setup selection for a fresh process', async () => {
-        const configDir = await fs.mkdtemp(path.join(os.tmpdir(), 'google-tools-mcp-http-selection-'));
-        try {
-            await persistTransportSelection('http', { configDir });
-            expect(await fs.readFile(path.join(configDir, '.env'), 'utf8')).toBe('GOOGLE_MCP_TRANSPORT=http\n');
-        } finally { await fs.rm(configDir, { recursive: true, force: true }); }
-    });
+    it('persists an HTTP setup selection for a fresh process', () => withTempDir('http-selection', async (configDir) => {
+        await persistTransportSelection('http', { configDir });
+        expect(await fs.readFile(path.join(configDir, '.env'), 'utf8')).toBe('GOOGLE_MCP_TRANSPORT=http\n');
+    }));
 
-    it('persists a stdio selection over a previously persisted HTTP one, down to a fresh process', async () => {
-        const xdgRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'google-tools-mcp-stdio-selection-'));
+    it('persists a stdio selection over a previously persisted HTTP one, down to a fresh process', () => withTempDir('stdio-selection', async (xdgRoot) => {
         const configDir = path.join(xdgRoot, 'google-tools-mcp');
-        try {
-            // The state a previous "shared HTTP" setup run leaves behind.
-            await fs.mkdir(configDir, { recursive: true });
-            await fs.writeFile(path.join(configDir, '.env'), 'GOOGLE_MCP_TRANSPORT=http\n');
-            expect(await resolvedTransportInFreshProcess(xdgRoot)).toBe('http');
+        // The state a previous "shared HTTP" setup run leaves behind.
+        await fs.mkdir(configDir, { recursive: true });
+        await fs.writeFile(path.join(configDir, '.env'), 'GOOGLE_MCP_TRANSPORT=http\n');
+        expect(await resolvedTransportInFreshProcess(xdgRoot)).toBe('http');
 
-            const env = { GOOGLE_MCP_TRANSPORT: 'http' };
-            const result = await configureTransport({ command: 'node', args: ['index.js'] }, {
-                select: async () => 'stdio', configDir, env,
-                ensureToken: async () => { throw new Error('stdio must not mint an HTTP token'); },
-                startService: async () => { throw new Error('stdio must not start a shared service'); },
-            });
+        const env = { GOOGLE_MCP_TRANSPORT: 'http' };
+        const result = await configureTransport({ command: 'node', args: ['index.js'] }, {
+            select: async () => 'stdio', configDir, env,
+            ensureToken: async () => { throw new Error('stdio must not mint an HTTP token'); },
+            startService: async () => { throw new Error('stdio must not start a shared service'); },
+        });
 
-            expect(result).toEqual({ transport: 'stdio' });
-            // Written, not deleted: a lower-priority cwd or package .env could
-            // otherwise reactivate HTTP on the next launch.
-            expect(await fs.readFile(path.join(configDir, '.env'), 'utf8')).toBe('GOOGLE_MCP_TRANSPORT=stdio\n');
-            expect(env.GOOGLE_MCP_TRANSPORT).toBe('stdio');
-            expect(await resolvedTransportInFreshProcess(xdgRoot)).toBe('stdio');
-        } finally { await fs.rm(xdgRoot, { recursive: true, force: true }); }
-    });
-
-    it('adds a missing entry', async () => {
-        const client = adapter();
-        await expect(reconcileClientEntry(client, desired)).resolves.toMatchObject({ ok: true, status: 'added' });
-        expect(client.calls).toEqual([['add', desired]]);
-    });
+        expect(result).toEqual({ transport: 'stdio' });
+        // Written, not deleted: a lower-priority cwd or package .env could
+        // otherwise reactivate HTTP on the next launch.
+        expect(await fs.readFile(path.join(configDir, '.env'), 'utf8')).toBe('GOOGLE_MCP_TRANSPORT=stdio\n');
+        expect(env.GOOGLE_MCP_TRANSPORT).toBe('stdio');
+        expect(await resolvedTransportInFreshProcess(xdgRoot)).toBe('stdio');
+    }));
 
     it('keeps direct registration helper calls side-effect free until a profile directory is supplied', async () => {
         const writeManifest = jest.fn();
         const client = { ...adapter(), name: 'Codex', detect: async () => true };
-        const ui = { confirm: async () => true, isCancel: () => false,
-            log: { error: jest.fn(), message: jest.fn(), success: jest.fn() } };
-        await expect(registerClients(desired, { transport: 'stdio' }, { adapters: [client], ui, writeManifest }))
+        await expect(registerClients(desired, { transport: 'stdio' }, { adapters: [client], ui: quietUi(), writeManifest }))
             .resolves.toEqual({ detected: true });
         expect(writeManifest).not.toHaveBeenCalled();
     });
 
-    it('persists each completed selection before a later new client registration is declined', async () => {
-        const configDir = await fs.mkdtemp(path.join(os.tmpdir(), 'google-tools-mcp-selected-clients-'));
-        try {
-            const codex = { ...adapter(), name: 'Codex', detect: async () => true };
-            const declinedClaude = { ...adapter({ command: 'old-node', args: [] }), name: 'Claude Code', detect: async () => true };
-            const ui = { confirm: async ({ message }) => !message.includes('Claude Code'), isCancel: () => false,
-                log: { error: jest.fn(), message: jest.fn(), success: jest.fn() } };
-            await expect(registerClients(desired, { transport: 'stdio' }, {
-                adapters: [codex, declinedClaude], configDir, profile: 'work', ui,
-            })).rejects.toThrow(/Claude Code MCP registration declined/);
-            expect(await readSetupManifest({ configDir })).toEqual(expect.objectContaining({
-                profile: 'work', transport: 'stdio', selectedClients: ['codex'], supervisor: null,
-            }));
-            expect(declinedClaude.calls).toEqual([]);
-        } finally {
-            await fs.rm(configDir, { recursive: true, force: true });
-        }
+    it.each([
+        {
+            name: 'persists each completed selection before a later new client registration is declined',
+            seeded: null, manifest: { profile: 'work', transport: 'stdio', selectedClients: ['codex'], supervisor: null },
+        },
+        {
+            name: 'retains a previously selected client when it is declined after another registration succeeds',
+            seeded: ['ClaudeCode'], manifest: { selectedClients: ['claude', 'codex'], supervisor: null },
+        },
+    ])('$name', ({ seeded, manifest }) => withTempDir('selected-clients', async (configDir) => {
+        if (seeded) await writeSetupManifest({ configDir, profile: 'work', transport: 'stdio', selectedClients: seeded });
+        const codex = { ...adapter(), name: 'Codex', detect: async () => true };
+        const declinedClaude = { ...adapter({ command: 'old-node', args: [] }), name: 'Claude Code', detect: async () => true };
+        await expect(registerClients(desired, { transport: 'stdio' }, {
+            adapters: [codex, declinedClaude], configDir, profile: 'work',
+            ui: quietUi(async ({ message }) => !message.includes('Claude Code')),
+        })).rejects.toThrow(/Claude Code MCP registration declined/);
+        expect(await readSetupManifest({ configDir })).toEqual(expect.objectContaining(manifest));
+        expect(declinedClaude.calls).toEqual([]);
+    }));
+
+    const withEnv = { ...desired, env: { PROFILE: 'work' } };
+    const keyOrderActual = { command: 'node', args: ['server.js'], env: { B: '2', A: '1' }, headers: { Z: 'last', A: 'first' } };
+    const keyOrderExpected = { headers: { A: 'first', Z: 'last' }, env: { A: '1', B: '2' }, args: ['server.js'], command: 'node' };
+    const oldEntry = { command: 'old-node', args: ['server.js'] };
+    const oldNoArgs = { command: 'old-node', args: [] };
+    const manualCommand = `fake remove\nfake add ${JSON.stringify(desired)}`;
+    // Each row: the client's current entry, adapter failure switches, reconcile
+    // options, the whole reported result, and every adapter call made.
+    it.each([
+        { name: 'adds a missing entry', current: undefined, result: { ok: true, status: 'added' }, calls: [['add', desired]] },
+        { name: 'leaves an identical full entry alone', current: withEnv, want: withEnv, result: { ok: true, status: 'unchanged' }, calls: [] },
+        {
+            name: 'treats nested object key order as equal and skips repair',
+            current: keyOrderActual, want: keyOrderExpected, result: { ok: true, status: 'unchanged' }, calls: [],
+        },
+        {
+            name: 'replaces a different entry after confirmation', current: { command: 'npx', args: ['-y', 'google-tools-mcp@latest'] },
+            options: { confirm: async () => true }, result: { ok: true, status: 'replaced' }, calls: [['remove'], ['add', desired]],
+        },
+        {
+            name: 'leaves a different entry untouched when repair is declined', current: oldEntry,
+            options: { confirm: async () => false }, result: { ok: false, status: 'declined', manualCommand }, calls: [],
+        },
+        {
+            name: 'reports remove failure instead of declaring success', current: oldNoArgs, failures: { remove: true },
+            result: { ok: false, status: 'remove-failed', manualCommand }, calls: [['remove']],
+        },
+        {
+            name: 'rolls back the captured old entry when replacement add fails', current: oldEntry, failures: { add: true },
+            result: { ok: false, status: 'add-failed-rolled-back' }, calls: [['remove'], ['add', desired], ['add', oldEntry]],
+        },
+        {
+            name: 'prints the exact desired replacement commands when rollback fails', current: oldNoArgs, failures: { add: true, rollback: true },
+            result: { ok: false, status: 'rollback-failed', manualCommand }, calls: [['remove'], ['add', desired], ['add', oldNoArgs]],
+        },
+    ])('$name', async ({ current, want = desired, failures, options, result, calls }) => {
+        const client = adapter(current, failures);
+        await expect(reconcileClientEntry(client, want, options)).resolves.toMatchObject(result);
+        expect(client.calls).toEqual(calls);
     });
 
-    it('retains a previously selected client when it is declined after another registration succeeds', async () => {
-        const configDir = await fs.mkdtemp(path.join(os.tmpdir(), 'google-tools-mcp-selected-clients-'));
-        try {
-            await writeSetupManifest({ configDir, profile: 'work', transport: 'stdio', selectedClients: ['ClaudeCode'] });
-            const codex = { ...adapter(), name: 'Codex', detect: async () => true };
-            const declinedClaude = { ...adapter({ command: 'old-node', args: [] }), name: 'Claude Code', detect: async () => true };
-            const ui = { confirm: async ({ message }) => !message.includes('Claude Code'), isCancel: () => false,
-                log: { error: jest.fn(), message: jest.fn(), success: jest.fn() } };
-            await expect(registerClients(desired, { transport: 'stdio' }, {
-                adapters: [codex, declinedClaude], configDir, profile: 'work', ui,
-            })).rejects.toThrow(/Claude Code MCP registration declined/);
-            expect(await readSetupManifest({ configDir })).toEqual(expect.objectContaining({
-                selectedClients: ['claude', 'codex'], supervisor: null,
-            }));
-        } finally {
-            await fs.rm(configDir, { recursive: true, force: true });
-        }
-    });
-
-    it('leaves an identical full entry alone', async () => {
-        const client = adapter({ ...desired, env: { PROFILE: 'work' } });
-        await expect(reconcileClientEntry(client, { ...desired, env: { PROFILE: 'work' } })).resolves.toMatchObject({ status: 'unchanged' });
-        expect(client.calls).toEqual([]);
-    });
-
-    it('treats nested object key order as equal and skips repair', async () => {
-        const actual = { command: 'node', args: ['server.js'], env: { B: '2', A: '1' }, headers: { Z: 'last', A: 'first' } };
-        const expected = { headers: { A: 'first', Z: 'last' }, env: { A: '1', B: '2' }, args: ['server.js'], command: 'node' };
-        const client = adapter(actual);
-        expect(entriesEqual(actual, expected)).toBe(true);
-        await expect(reconcileClientEntry(client, expected)).resolves.toMatchObject({ ok: true, status: 'unchanged' });
-        expect(client.calls).toEqual([]);
-    });
-
-    it('replaces a different entry after confirmation', async () => {
-        const client = adapter({ command: 'npx', args: ['-y', 'google-tools-mcp@latest'] });
-        const result = await reconcileClientEntry(client, desired, { confirm: async () => true });
-        expect(result).toMatchObject({ ok: true, status: 'replaced' });
-        expect(client.calls).toEqual([['remove'], ['add', desired]]);
-    });
-
-    it('leaves a different entry untouched when repair is declined', async () => {
-        const client = adapter({ command: 'old-node', args: ['server.js'] });
-        const result = await reconcileClientEntry(client, desired, { confirm: async () => false });
-        expect(result).toMatchObject({ ok: false, status: 'declined' });
-        expect(result.manualCommand).toBe(`fake remove\nfake add ${JSON.stringify(desired)}`);
-        expect(client.calls).toEqual([]);
+    it.each([
+        ['nested object key order', keyOrderActual, keyOrderExpected, true],
+        ['an extra env block', { ...desired, env: { A: '1' } }, desired, false],
+        ['an unknown transport field', { ...desired, headers: { Authorization: 'Bearer x' } }, desired, false],
+    ])('entriesEqual compares %s as a meaningful (in)equality', (_, actual, expected, equal) => {
+        expect(entriesEqual(actual, expected)).toBe(equal);
     });
 
     it('refuses unsupported Codex HTTP auth without printing the bearer token', async () => {
@@ -495,32 +492,6 @@ describe('setup client reconciliation', () => {
         expect(output).not.toContain('Setup complete');
         expect(client.calls).toEqual([]);
     });
-
-    it('reports remove failure instead of declaring success', async () => {
-        const client = adapter({ command: 'old-node', args: [] }, { remove: true });
-        await expect(reconcileClientEntry(client, desired)).resolves.toMatchObject({
-            ok: false, status: 'remove-failed', manualCommand: `fake remove\nfake add ${JSON.stringify(desired)}`,
-        });
-    });
-
-    it('rolls back the captured old entry when replacement add fails', async () => {
-        const old = { command: 'old-node', args: ['server.js'] };
-        const client = adapter(old, { add: true });
-        await expect(reconcileClientEntry(client, desired)).resolves.toMatchObject({ ok: false, status: 'add-failed-rolled-back' });
-        expect(client.calls).toEqual([['remove'], ['add', desired], ['add', old]]);
-    });
-
-    it('prints the exact desired replacement commands when rollback fails', async () => {
-        const client = adapter({ command: 'old-node', args: [] }, { add: true, rollback: true });
-        await expect(reconcileClientEntry(client, desired)).resolves.toMatchObject({
-            ok: false, status: 'rollback-failed', manualCommand: `fake remove\nfake add ${JSON.stringify(desired)}`,
-        });
-    });
-
-    it('treats env and unknown transport fields as meaningful differences', () => {
-        expect(entriesEqual({ ...desired, env: { A: '1' } }, desired)).toBe(false);
-        expect(entriesEqual({ ...desired, headers: { Authorization: 'Bearer x' } }, desired)).toBe(false);
-    });
 });
 
 describe('setup inspection', () => {
@@ -551,125 +522,109 @@ describe('setup inspection', () => {
 });
 
 describe('setup backups', () => {
-    it('merges credentials after a final line without a newline using an atomic same-directory 0600 file', async () => {
-        const root = await fs.mkdtemp(path.join(os.tmpdir(), 'google-tools-mcp-env-'));
-        try {
-            const envPath = path.join(root, '.env');
-            await fs.writeFile(envPath, 'GOOGLE_MCP_PORT=3939');
-            let renameCalled = false;
-            await mergeCredentialEnv(envPath, { GOOGLE_CLIENT_ID: 'new', GOOGLE_CLIENT_SECRET: 'secret' }, {
-                rename: async (from, to) => {
-                    renameCalled = true;
-                    expect(path.dirname(from)).toBe(path.dirname(to));
-                    expect(to).toBe(envPath);
-                    return fs.rename(from, to);
-                },
-            });
-            const text = await fs.readFile(envPath, 'utf8');
-            expect(text).toContain('GOOGLE_MCP_PORT=3939\nGOOGLE_CLIENT_ID=new\n');
-            expect(text).toContain('GOOGLE_CLIENT_ID=new');
-            expect(text).toContain('GOOGLE_CLIENT_SECRET=secret');
-            expect(renameCalled).toBe(true);
-            if (process.platform !== 'win32') {
-                expect((await fs.stat(envPath)).mode & 0o777).toBe(0o600);
-                expect((await fs.stat(root)).mode & 0o777).toBe(0o700);
-            }
-        } finally { await fs.rm(root, { recursive: true, force: true }); }
-    });
+    const modeOf = async (target) => (await fs.stat(target)).mode & 0o777;
 
-    it('refuses a symlinked credential env without changing its target or renaming a temp file', async () => {
-        const root = await fs.mkdtemp(path.join(os.tmpdir(), 'google-tools-mcp-env-link-'));
-        try {
-            const target = path.join(root, 'target.env');
-            const envPath = path.join(root, '.env');
-            await fs.writeFile(target, 'UNCHANGED=yes\n');
-            try { await fs.symlink(target, envPath, 'file'); }
-            catch (error) { if (process.platform === 'win32' && ['EPERM', 'EACCES'].includes(error?.code)) return; throw error; }
-            const rename = jest.fn();
-            await expect(mergeCredentialEnv(envPath, { GOOGLE_CLIENT_SECRET: 'secret' }, { rename })).rejects.toThrow(/unsafe credential.*path/i);
-            expect(await fs.readFile(target, 'utf8')).toBe('UNCHANGED=yes\n');
-            expect(rename).not.toHaveBeenCalled();
-            expect((await fs.readdir(root)).filter(name => name.includes('.tmp-'))).toEqual([]);
-        } finally { await fs.rm(root, { recursive: true, force: true }); }
-    });
-    it('keeps two recoverable credential backups and redacts client secrets', async () => {
-        const root = await fs.mkdtemp(path.join(os.tmpdir(), 'google-tools-mcp-setup-backup-'));
-        try {
-            const envPath = path.join(root, '.env');
-            await fs.writeFile(envPath, 'GOOGLE_CLIENT_SECRET=old');
-            const creationModes = [];
-            const open = async (target, flags, mode) => { creationModes.push({ target, flags, mode }); return fs.open(target, flags, mode); };
-            await backupEnvFile(envPath, { open });
-            await backupEnvFile(envPath, { open });
-            await backupEnvFile(envPath, { open });
-            expect(creationModes).toHaveLength(3);
-            expect(creationModes.every(({ flags, mode }) => flags === 'wx' && mode === 0o600)).toBe(true);
-            const backups = (await fs.readdir(root)).filter(name => name.startsWith('.env.bak.'));
-            expect(backups).toHaveLength(2);
-            if (process.platform !== 'win32') {
-                for (const backup of backups) expect((await fs.stat(path.join(root, backup))).mode & 0o777).toBe(0o600);
-            }
-            await backupClientEntry({ name: 'Fake' }, {
-                command: 'node', env: { API_TOKEN: 'secret-value' },
-                headers: { Authorization: 'Bearer http-secret-value' },
-            }, { configDir: root });
-            const log = await fs.readFile(path.join(root, 'client-config-backups.log'), 'utf8');
-            expect(log).toContain('[REDACTED]');
-            expect(log).not.toContain('secret-value');
-            expect(log).not.toContain('http-secret-value');
-        } finally { await fs.rm(root, { recursive: true, force: true }); }
-    });
+    it('merges credentials after a final line without a newline using an atomic same-directory 0600 file', () => withTempDir('env', async (root) => {
+        const envPath = path.join(root, '.env');
+        await fs.writeFile(envPath, 'GOOGLE_MCP_PORT=3939');
+        let renameCalled = false;
+        await mergeCredentialEnv(envPath, { GOOGLE_CLIENT_ID: 'new', GOOGLE_CLIENT_SECRET: 'secret' }, {
+            rename: async (from, to) => {
+                renameCalled = true;
+                expect(path.dirname(from)).toBe(path.dirname(to));
+                expect(to).toBe(envPath);
+                return fs.rename(from, to);
+            },
+        });
+        const text = await fs.readFile(envPath, 'utf8');
+        expect(text).toContain('GOOGLE_MCP_PORT=3939\nGOOGLE_CLIENT_ID=new\n');
+        expect(text).toContain('GOOGLE_CLIENT_SECRET=secret');
+        expect(renameCalled).toBe(true);
+        if (process.platform !== 'win32') {
+            expect(await modeOf(envPath)).toBe(0o600);
+            expect(await modeOf(root)).toBe(0o700);
+        }
+    }));
 
-    it('redacts every env/header value regardless of key name and repairs a pre-existing loose config directory', async () => {
+    it('refuses a symlinked credential env without changing its target or renaming a temp file', () => withTempDir('env-link', async (root) => {
+        const target = path.join(root, 'target.env');
+        const envPath = path.join(root, '.env');
+        await fs.writeFile(target, 'UNCHANGED=yes\n');
+        try { await fs.symlink(target, envPath, 'file'); }
+        catch (error) { if (process.platform === 'win32' && ['EPERM', 'EACCES'].includes(error?.code)) return; throw error; }
+        const rename = jest.fn();
+        await expect(mergeCredentialEnv(envPath, { GOOGLE_CLIENT_SECRET: 'secret' }, { rename })).rejects.toThrow(/unsafe credential.*path/i);
+        expect(await fs.readFile(target, 'utf8')).toBe('UNCHANGED=yes\n');
+        expect(rename).not.toHaveBeenCalled();
+        expect((await fs.readdir(root)).filter(name => name.includes('.tmp-'))).toEqual([]);
+    }));
+
+    it('keeps two recoverable credential backups and redacts client secrets', () => withTempDir('setup-backup', async (root) => {
+        const envPath = path.join(root, '.env');
+        await fs.writeFile(envPath, 'GOOGLE_CLIENT_SECRET=old');
+        const creationModes = [];
+        const open = async (target, flags, mode) => { creationModes.push({ target, flags, mode }); return fs.open(target, flags, mode); };
+        for (let run = 0; run < 3; run += 1) await backupEnvFile(envPath, { open });
+        expect(creationModes).toHaveLength(3);
+        expect(creationModes.every(({ flags, mode }) => flags === 'wx' && mode === 0o600)).toBe(true);
+        const backups = (await fs.readdir(root)).filter(name => name.startsWith('.env.bak.'));
+        expect(backups).toHaveLength(2);
+        if (process.platform !== 'win32') {
+            for (const backup of backups) expect(await modeOf(path.join(root, backup))).toBe(0o600);
+        }
+        await backupClientEntry({ name: 'Fake' }, {
+            command: 'node', env: { API_TOKEN: 'secret-value' },
+            headers: { Authorization: 'Bearer http-secret-value' },
+        }, { configDir: root });
+        const log = await fs.readFile(path.join(root, 'client-config-backups.log'), 'utf8');
+        expect(log).toContain('[REDACTED]');
+        expect(log).not.toContain('secret-value');
+        expect(log).not.toContain('http-secret-value');
+    }));
+
+    it('redacts every env/header value regardless of key name and repairs a pre-existing loose config directory', () => withTempDir('backup-secrets', async (root) => {
         // GOOGLE_MAPS_API_KEY and API_KEY do not match /token|secret|password|
         // authorization/, so the old key-name heuristic let them through. And a
         // config directory created before this fix (or by another tool) can
         // still be 0755; a returning stdio setup must not leave the backup
         // file world-readable inside it.
-        const root = await fs.mkdtemp(path.join(os.tmpdir(), 'google-tools-mcp-backup-secrets-'));
-        try {
-            if (process.platform !== 'win32') await fs.chmod(root, 0o755);
-            await backupClientEntry({ name: 'Fake' }, {
-                command: 'node', args: ['server.js'],
-                env: { GOOGLE_MAPS_API_KEY: 'maps-secret-value', API_KEY: 'plain-secret-value' },
-            }, { configDir: root });
-            const log = await fs.readFile(path.join(root, 'client-config-backups.log'), 'utf8');
-            expect(log).toContain('[REDACTED]');
-            expect(log).not.toContain('maps-secret-value');
-            expect(log).not.toContain('plain-secret-value');
-            const parsed = JSON.parse(log.trim());
-            expect(parsed.entry).toMatchObject({
-                command: 'node', args: ['server.js'],
-                env: { GOOGLE_MAPS_API_KEY: '[REDACTED]', API_KEY: '[REDACTED]' },
-            });
-            if (process.platform !== 'win32') {
-                expect((await fs.stat(root)).mode & 0o777).toBe(0o700);
-                expect((await fs.stat(path.join(root, 'client-config-backups.log'))).mode & 0o777).toBe(0o600);
-            }
-        } finally { await fs.rm(root, { recursive: true, force: true }); }
-    });
+        if (process.platform !== 'win32') await fs.chmod(root, 0o755);
+        await backupClientEntry({ name: 'Fake' }, {
+            command: 'node', args: ['server.js'],
+            env: { GOOGLE_MAPS_API_KEY: 'maps-secret-value', API_KEY: 'plain-secret-value' },
+        }, { configDir: root });
+        const log = await fs.readFile(path.join(root, 'client-config-backups.log'), 'utf8');
+        expect(log).toContain('[REDACTED]');
+        expect(log).not.toContain('maps-secret-value');
+        expect(log).not.toContain('plain-secret-value');
+        expect(JSON.parse(log.trim()).entry).toMatchObject({
+            command: 'node', args: ['server.js'],
+            env: { GOOGLE_MAPS_API_KEY: '[REDACTED]', API_KEY: '[REDACTED]' },
+        });
+        if (process.platform !== 'win32') {
+            expect(await modeOf(root)).toBe(0o700);
+            expect(await modeOf(path.join(root, 'client-config-backups.log'))).toBe(0o600);
+        }
+    }));
 
-    it('creates token.json and its config directory privately without OAuth or home access', async () => {
-        const parent = await fs.mkdtemp(path.join(os.tmpdir(), 'google-tools-mcp-token-mode-'));
+    it('creates token.json and its config directory privately without OAuth or home access', () => withTempDir('token-mode', async (parent) => {
         const configDir = path.join(parent, 'config');
         const openModes = [];
         const mkdirModes = [];
-        try {
-            const tokenPath = await persistTokenCredentials({ clientId: 'id', clientSecret: 'secret', refreshToken: 'refresh' }, {
-                configDir,
-                mkdir: async (target, options) => { mkdirModes.push({ target, options }); return fs.mkdir(target, options); },
-                open: async (target, flags, mode) => { openModes.push({ target, flags, mode }); return fs.open(target, flags, mode); },
-            });
-            expect(tokenPath).toBe(path.join(configDir, 'token.json'));
-            expect(mkdirModes).toContainEqual({ target: configDir, options: { recursive: true, mode: 0o700 } });
-            expect(openModes).toHaveLength(1);
-            expect(openModes[0]).toMatchObject({ flags: 'wx', mode: 0o600 });
-            expect(path.dirname(openModes[0].target)).toBe(configDir);
-            expect(JSON.parse(await fs.readFile(tokenPath, 'utf8'))).toMatchObject({ client_id: 'id', client_secret: 'secret', refresh_token: 'refresh' });
-            if (process.platform !== 'win32') {
-                expect((await fs.stat(configDir)).mode & 0o777).toBe(0o700);
-                expect((await fs.stat(tokenPath)).mode & 0o777).toBe(0o600);
-            }
-        } finally { await fs.rm(parent, { recursive: true, force: true }); }
-    });
+        const tokenPath = await persistTokenCredentials({ clientId: 'id', clientSecret: 'secret', refreshToken: 'refresh' }, {
+            configDir,
+            mkdir: async (target, options) => { mkdirModes.push({ target, options }); return fs.mkdir(target, options); },
+            open: async (target, flags, mode) => { openModes.push({ target, flags, mode }); return fs.open(target, flags, mode); },
+        });
+        expect(tokenPath).toBe(path.join(configDir, 'token.json'));
+        expect(mkdirModes).toContainEqual({ target: configDir, options: { recursive: true, mode: 0o700 } });
+        expect(openModes).toHaveLength(1);
+        expect(openModes[0]).toMatchObject({ flags: 'wx', mode: 0o600 });
+        expect(path.dirname(openModes[0].target)).toBe(configDir);
+        expect(JSON.parse(await fs.readFile(tokenPath, 'utf8'))).toMatchObject({ client_id: 'id', client_secret: 'secret', refresh_token: 'refresh' });
+        if (process.platform !== 'win32') {
+            expect(await modeOf(configDir)).toBe(0o700);
+            expect(await modeOf(tokenPath)).toBe(0o600);
+        }
+    }));
 });

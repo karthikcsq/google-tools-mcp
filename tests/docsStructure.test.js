@@ -5,25 +5,22 @@ function kinds(nodes) {
     return nodes.map((n) => n.kind);
 }
 
+const walk = (document, options) => [...walkDocument(document, options)];
+const bodyOf = (...content) => ({ body: { content } });
+
+function textParagraph(text, start = 1, end = start + text.length) {
+    return {
+        startIndex: start,
+        endIndex: end,
+        paragraph: { elements: [{ startIndex: start, endIndex: end, textRun: { content: text } }] },
+    };
+}
+
 describe('walkDocument: legacy body-only document', () => {
     it('walks paragraphs and text runs with null tabId', () => {
-        const document = {
-            body: {
-                content: [
-                    {
-                        startIndex: 1,
-                        endIndex: 6,
-                        paragraph: {
-                            elements: [
-                                { startIndex: 1, endIndex: 6, textRun: { content: 'Hello' } },
-                            ],
-                        },
-                    },
-                ],
-            },
-        };
+        const document = bodyOf(textParagraph('Hello', 1, 6));
 
-        const nodes = [...walkDocument(document)];
+        const nodes = walk(document);
         expect(kinds(nodes)).toEqual([NODE_KINDS.PARAGRAPH, NODE_KINDS.TEXT_RUN]);
         expect(nodes[0]).toMatchObject({ startIndex: 1, endIndex: 6, tabId: null, depth: 0 });
         expect(nodes[1]).toMatchObject({ startIndex: 1, endIndex: 6, tabId: null, depth: 1 });
@@ -32,45 +29,26 @@ describe('walkDocument: legacy body-only document', () => {
     });
 
     it('returns no nodes for an empty document', () => {
-        expect([...walkDocument({ body: { content: [] } })]).toEqual([]);
-        expect([...walkDocument({})]).toEqual([]);
+        expect(walk(bodyOf())).toEqual([]);
+        expect(walk({})).toEqual([]);
         expect(collectText({ body: { content: [] } })).toBe('');
     });
 
     it('does not yield a tab filter match against a body-only document', () => {
-        const document = { body: { content: [{ startIndex: 1, endIndex: 2, paragraph: { elements: [] } }] } };
-        expect([...walkDocument(document, { tabId: 'anything' })]).toEqual([]);
+        const document = bodyOf({ startIndex: 1, endIndex: 2, paragraph: { elements: [] } });
+        expect(walk(document, { tabId: 'anything' })).toEqual([]);
     });
 });
 
 describe('walkDocument: tables', () => {
     it('walks rows, cells (with indices), and nested structural elements inside cells', () => {
-        const cellParagraph = {
-            startIndex: 20,
-            endIndex: 25,
-            paragraph: { elements: [{ startIndex: 20, endIndex: 25, textRun: { content: 'cell' } }] },
-        };
-        const document = {
-            body: {
-                content: [
-                    {
-                        startIndex: 1,
-                        endIndex: 30,
-                        table: {
-                            tableRows: [
-                                {
-                                    tableCells: [
-                                        { startIndex: 5, endIndex: 26, content: [cellParagraph] },
-                                    ],
-                                },
-                            ],
-                        },
-                    },
-                ],
-            },
-        };
+        const document = bodyOf({
+            startIndex: 1,
+            endIndex: 30,
+            table: { tableRows: [{ tableCells: [{ startIndex: 5, endIndex: 26, content: [textParagraph('cell', 20, 25)] }] }] },
+        });
 
-        const nodes = [...walkDocument(document)];
+        const nodes = walk(document);
         expect(kinds(nodes)).toEqual([
             NODE_KINDS.TABLE,
             NODE_KINDS.TABLE_ROW,
@@ -93,24 +71,18 @@ describe('walkDocument: tables', () => {
         function makeCell(label) {
             return { startIndex: 0, endIndex: 1, content: [] , label };
         }
-        const document = {
-            body: {
-                content: [
-                    {
-                        startIndex: 1,
-                        endIndex: 2,
-                        table: {
-                            tableRows: [
-                                { tableCells: [makeCell('r0c0'), makeCell('r0c1')] },
-                                { tableCells: [makeCell('r1c0'), makeCell('r1c1')] },
-                            ],
-                        },
-                    },
+        const document = bodyOf({
+            startIndex: 1,
+            endIndex: 2,
+            table: {
+                tableRows: [
+                    { tableCells: [makeCell('r0c0'), makeCell('r0c1')] },
+                    { tableCells: [makeCell('r1c0'), makeCell('r1c1')] },
                 ],
             },
-        };
+        });
 
-        const cells = [...walkDocument(document)].filter((n) => n.kind === NODE_KINDS.TABLE_CELL);
+        const cells = walk(document).filter((n) => n.kind === NODE_KINDS.TABLE_CELL);
         expect(cells.map((c) => c.node.label)).toEqual(['r0c0', 'r0c1', 'r1c0', 'r1c1']);
         expect(cells.map((c) => [c.rowIndex, c.columnIndex])).toEqual([[0, 0], [0, 1], [1, 0], [1, 1]]);
     });
@@ -118,35 +90,18 @@ describe('walkDocument: tables', () => {
 
 describe('walkDocument: sectionBreak and tableOfContents', () => {
     it('yields a sectionBreak leaf with no descendants', () => {
-        const document = {
-            body: { content: [{ startIndex: 1, endIndex: 2, sectionBreak: {} }] },
-        };
-        const nodes = [...walkDocument(document)];
+        const nodes = walk(bodyOf({ startIndex: 1, endIndex: 2, sectionBreak: {} }));
         expect(kinds(nodes)).toEqual([NODE_KINDS.SECTION_BREAK]);
         expect(nodes[0]).toMatchObject({ startIndex: 1, endIndex: 2, depth: 0 });
     });
 
     it('recurses into tableOfContents content', () => {
-        const document = {
-            body: {
-                content: [
-                    {
-                        startIndex: 1,
-                        endIndex: 10,
-                        tableOfContents: {
-                            content: [
-                                {
-                                    startIndex: 2,
-                                    endIndex: 9,
-                                    paragraph: { elements: [{ startIndex: 2, endIndex: 9, textRun: { content: 'TOC entry' } }] },
-                                },
-                            ],
-                        },
-                    },
-                ],
-            },
-        };
-        const nodes = [...walkDocument(document)];
+        const document = bodyOf({
+            startIndex: 1,
+            endIndex: 10,
+            tableOfContents: { content: [textParagraph('TOC entry', 2, 9)] },
+        });
+        const nodes = walk(document);
         expect(kinds(nodes)).toEqual([
             NODE_KINDS.TABLE_OF_CONTENTS,
             NODE_KINDS.PARAGRAPH,
@@ -160,23 +115,16 @@ describe('walkDocument: sectionBreak and tableOfContents', () => {
 
 describe('walkDocument: paragraph elements other than textRun', () => {
     it('yields a generic paragraphElement node carrying its elementType', () => {
-        const document = {
-            body: {
-                content: [
-                    {
-                        startIndex: 1,
-                        endIndex: 3,
-                        paragraph: {
-                            elements: [
-                                { startIndex: 1, endIndex: 2, pageBreak: {} },
-                                { startIndex: 2, endIndex: 3, textRun: { content: 'x' } },
-                            ],
-                        },
-                    },
+        const nodes = walk(bodyOf({
+            startIndex: 1,
+            endIndex: 3,
+            paragraph: {
+                elements: [
+                    { startIndex: 1, endIndex: 2, pageBreak: {} },
+                    { startIndex: 2, endIndex: 3, textRun: { content: 'x' } },
                 ],
             },
-        };
-        const nodes = [...walkDocument(document)];
+        }));
         expect(kinds(nodes)).toEqual([NODE_KINDS.PARAGRAPH, NODE_KINDS.PARAGRAPH_ELEMENT, NODE_KINDS.TEXT_RUN]);
         expect(nodes[1]).toMatchObject({ elementType: 'pageBreak', startIndex: 1, endIndex: 2, depth: 1 });
     });
@@ -191,14 +139,6 @@ describe('walkDocument: tabs', () => {
         };
     }
 
-    function textParagraph(text, start = 1, end = start + text.length) {
-        return {
-            startIndex: start,
-            endIndex: end,
-            paragraph: { elements: [{ startIndex: start, endIndex: end, textRun: { content: text } }] },
-        };
-    }
-
     it('walks multiple top-level tabs, propagating tabId and resetting content depth per tab', () => {
         const document = {
             tabs: [
@@ -206,7 +146,7 @@ describe('walkDocument: tabs', () => {
                 tab('tab-b', { content: [textParagraph('B')] }),
             ],
         };
-        const nodes = [...walkDocument(document)];
+        const nodes = walk(document);
         expect(kinds(nodes)).toEqual([
             NODE_KINDS.TAB, NODE_KINDS.PARAGRAPH, NODE_KINDS.TEXT_RUN,
             NODE_KINDS.TAB, NODE_KINDS.PARAGRAPH, NODE_KINDS.TEXT_RUN,
@@ -229,7 +169,7 @@ describe('walkDocument: tabs', () => {
                 }),
             ],
         };
-        const nodes = [...walkDocument(document)];
+        const nodes = walk(document);
         expect(kinds(nodes)).toEqual([
             NODE_KINDS.TAB, NODE_KINDS.PARAGRAPH, NODE_KINDS.TEXT_RUN,
             NODE_KINDS.TAB, NODE_KINDS.PARAGRAPH, NODE_KINDS.TEXT_RUN,
@@ -244,7 +184,7 @@ describe('walkDocument: tabs', () => {
 
     it('handles a tab with no documentTab body without throwing', () => {
         const document = { tabs: [{ tabProperties: { tabId: 'empty-tab' }, childTabs: [] }] };
-        const nodes = [...walkDocument(document)];
+        const nodes = walk(document);
         expect(kinds(nodes)).toEqual([NODE_KINDS.TAB]);
         expect(nodes[0]).toMatchObject({ tabId: 'empty-tab' });
     });
@@ -259,7 +199,7 @@ describe('walkDocument: tabs', () => {
                 }),
             ],
         };
-        const nodes = [...walkDocument(document, { tabId: 'tab-b-child' })];
+        const nodes = walk(document, { tabId: 'tab-b-child' });
         expect(kinds(nodes)).toEqual([NODE_KINDS.TAB, NODE_KINDS.PARAGRAPH, NODE_KINDS.TEXT_RUN]);
         expect(nodes.every((n) => n.tabId === 'tab-b-child')).toBe(true);
         expect(collectText(document, { tabId: 'tab-b-child' })).toBe('BC');
@@ -267,7 +207,7 @@ describe('walkDocument: tabs', () => {
 
     it('omits tab nodes when includeTabNodes is false', () => {
         const document = { tabs: [tab('only', { content: [textParagraph('X')] })] };
-        const nodes = [...walkDocument(document, { includeTabNodes: false })];
+        const nodes = walk(document, { includeTabNodes: false });
         expect(kinds(nodes)).toEqual([NODE_KINDS.PARAGRAPH, NODE_KINDS.TEXT_RUN]);
     });
 });
@@ -280,8 +220,8 @@ describe('walkDocument: raw node references', () => {
             endIndex: 3,
             table: { tableRows: [{ tableCells: [{ startIndex: 2, endIndex: 3, content: [] }] }] },
         };
-        const document = { body: { content: [paragraphElement, tableElement] } };
-        const nodes = [...walkDocument(document)];
+        const document = bodyOf(paragraphElement, tableElement);
+        const nodes = walk(document);
         const paragraphNode = nodes.find((n) => n.kind === NODE_KINDS.PARAGRAPH);
         const tableNode = nodes.find((n) => n.kind === NODE_KINDS.TABLE);
         const cellNode = nodes.find((n) => n.kind === NODE_KINDS.TABLE_CELL);
@@ -291,8 +231,7 @@ describe('walkDocument: raw node references', () => {
     });
 
     it('skips unrecognized structural element shapes without throwing', () => {
-        const document = { body: { content: [{ startIndex: 1, endIndex: 2, futureFeature: {} }] } };
-        expect(() => [...walkDocument(document)]).not.toThrow();
-        expect([...walkDocument(document)]).toEqual([]);
+        const document = bodyOf({ startIndex: 1, endIndex: 2, futureFeature: {} });
+        expect(walk(document)).toEqual([]);
     });
 });

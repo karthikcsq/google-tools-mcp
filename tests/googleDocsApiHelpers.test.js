@@ -14,46 +14,17 @@ import {
 // getDefaultTextColor / buildDefaultColorStyleRequest (issue #14)
 // ---------------------------------------------------------------------------
 describe('getDefaultTextColor', () => {
-    it('returns the rgb color of the NORMAL_TEXT named style', async () => {
-        const rgb = { red: 0.2, green: 0.3, blue: 0.4 };
-        const docs = {
-            documents: {
-                get: async () => ({
-                    data: {
-                        namedStyles: {
-                            styles: [
-                                { namedStyleType: 'TITLE' },
-                                { namedStyleType: 'NORMAL_TEXT', textStyle: { foregroundColor: { color: { rgbColor: rgb } } } },
-                            ],
-                        },
-                    },
-                }),
-            },
-        };
-        const result = await getDefaultTextColor(docs, 'doc-1');
-        expect(result).toEqual({ color: rgb, error: null });
-    });
+    const docsWithStyles = (styles) => ({ documents: { get: async () => ({ data: { namedStyles: { styles } } }) } });
+    const normalText = (color) => ({ namedStyleType: 'NORMAL_TEXT', textStyle: { foregroundColor: { color } } });
+    const EXPLICIT_BLACK = { red: 0, green: 0, blue: 1 / 255 };
 
-    it('returns a representable explicit black when NORMAL_TEXT uses a theme color', async () => {
-        const docs = {
-            documents: {
-                get: async () => ({
-                    data: {
-                        namedStyles: {
-                            styles: [{ namedStyleType: 'NORMAL_TEXT', textStyle: { foregroundColor: { color: { themeColor: 'TEXT1' } } } }],
-                        },
-                    },
-                }),
-            },
-        };
-        const result = await getDefaultTextColor(docs, 'doc-1');
-        expect(result).toEqual({ color: { red: 0, green: 0, blue: 1 / 255 }, error: null });
-    });
-
-    it('uses a representable explicit black when NORMAL_TEXT is absent', async () => {
-        const docs = { documents: { get: async () => ({ data: { namedStyles: { styles: [] } } }) } };
-        const result = await getDefaultTextColor(docs, 'doc-1');
-        expect(result).toEqual({ color: { red: 0, green: 0, blue: 1 / 255 }, error: null });
+    it.each([
+        ['the rgb color of the NORMAL_TEXT named style', [{ namedStyleType: 'TITLE' }, normalText({ rgbColor: { red: 0.2, green: 0.3, blue: 0.4 } })],
+            { red: 0.2, green: 0.3, blue: 0.4 }],
+        ['a representable explicit black when NORMAL_TEXT uses a theme color', [normalText({ themeColor: 'TEXT1' })], EXPLICIT_BLACK],
+        ['a representable explicit black when NORMAL_TEXT is absent', [], EXPLICIT_BLACK],
+    ])('returns %s', async (_label, styles, color) => {
+        expect(await getDefaultTextColor(docsWithStyles(styles), 'doc-1')).toEqual({ color, error: null });
     });
 
     it('does not throw on fetch failure — returns the error for the caller to log', async () => {
@@ -68,121 +39,64 @@ describe('getDefaultTextColor', () => {
 describe('buildDefaultColorStyleRequest', () => {
     const rgb = { red: 1, green: 0, blue: 0 };
 
-    it('builds an updateTextStyle request painting the range with the given color', () => {
-        const req = buildDefaultColorStyleRequest(5, 10, rgb);
-        expect(req).toEqual({
+    it.each([
+        [undefined, { startIndex: 5, endIndex: 10 }],
+        ['tab-1', { startIndex: 5, endIndex: 10, tabId: 'tab-1' }],
+    ])('builds an updateTextStyle request painting the range with the given color (tabId %p)', (tabId, range) => {
+        expect(buildDefaultColorStyleRequest(5, 10, rgb, tabId)).toEqual({
             updateTextStyle: {
-                range: { startIndex: 5, endIndex: 10 },
+                range,
                 textStyle: { foregroundColor: { color: { rgbColor: rgb } } },
                 fields: 'foregroundColor',
             },
         });
     });
 
-    it('includes tabId when provided', () => {
-        const req = buildDefaultColorStyleRequest(5, 10, rgb, 'tab-1');
-        expect(req.updateTextStyle.range.tabId).toBe('tab-1');
-    });
-
-    it('returns null when color is null', () => {
-        expect(buildDefaultColorStyleRequest(5, 10, null)).toBeNull();
-    });
-
-    it('returns null when the range is empty (endIndex <= startIndex)', () => {
-        expect(buildDefaultColorStyleRequest(5, 5, rgb)).toBeNull();
-        expect(buildDefaultColorStyleRequest(10, 5, rgb)).toBeNull();
+    it.each([
+        ['color is null', 5, 10, null],
+        ['the range is empty (endIndex == startIndex)', 5, 5, rgb],
+        ['the range is backwards (endIndex < startIndex)', 10, 5, rgb],
+    ])('returns null when %s', (_label, start, end, color) => {
+        expect(buildDefaultColorStyleRequest(start, end, color)).toBeNull();
     });
 });
 
 // ---------------------------------------------------------------------------
-// findTabById
+// findTabById / getAllTabs
 // ---------------------------------------------------------------------------
+const tab = (tabId, childTabs = [], extra = {}) => ({ tabProperties: { tabId, ...extra }, childTabs });
+
 describe('findTabById', () => {
+    const docTab = (tabId, title, childTabs) => ({ ...tab(tabId, childTabs, { title }), documentTab: { body: { content: [] } } });
     const docWithTabs = {
-        tabs: [
-            {
-                tabProperties: { tabId: 'tab-1', title: 'Tab One' },
-                documentTab: { body: { content: [] } },
-                childTabs: [
-                    {
-                        tabProperties: { tabId: 'tab-1a', title: 'Child Tab' },
-                        documentTab: { body: { content: [] } },
-                        childTabs: [],
-                    },
-                ],
-            },
-            {
-                tabProperties: { tabId: 'tab-2', title: 'Tab Two' },
-                documentTab: { body: { content: [] } },
-                childTabs: [],
-            },
-        ],
+        tabs: [docTab('tab-1', 'Tab One', [docTab('tab-1a', 'Child Tab')]), docTab('tab-2', 'Tab Two')],
     };
 
-    it('finds top-level tab by ID', () => {
-        const tab = findTabById(docWithTabs, 'tab-1');
-        expect(tab).not.toBeNull();
-        expect(tab.tabProperties.title).toBe('Tab One');
+    it.each([
+        ['a top-level tab', 'tab-1', 'Tab One'],
+        ['a nested child tab', 'tab-1a', 'Child Tab'],
+    ])('finds %s by ID', (_label, tabId, title) => {
+        const found = findTabById(docWithTabs, tabId);
+        expect(found.tabProperties).toEqual({ tabId, title });
     });
 
-    it('finds nested child tab by ID', () => {
-        const tab = findTabById(docWithTabs, 'tab-1a');
-        expect(tab).not.toBeNull();
-        expect(tab.tabProperties.title).toBe('Child Tab');
-    });
-
-    it('returns null for non-existent tab ID', () => {
-        expect(findTabById(docWithTabs, 'non-existent')).toBeNull();
-    });
-
-    it('returns null when doc has no tabs', () => {
-        expect(findTabById({}, 'tab-1')).toBeNull();
-        expect(findTabById({ tabs: [] }, 'tab-1')).toBeNull();
+    it.each([
+        ['a non-existent tab ID', docWithTabs, 'non-existent'],
+        ['a doc with no tabs key', {}, 'tab-1'],
+        ['a doc with an empty tab list', { tabs: [] }, 'tab-1'],
+    ])('returns null for %s', (_label, doc, tabId) => {
+        expect(findTabById(doc, tabId)).toBeNull();
     });
 });
 
-// ---------------------------------------------------------------------------
-// getAllTabs
-// ---------------------------------------------------------------------------
 describe('getAllTabs', () => {
     it('returns flat list of all tabs with level info', () => {
-        const doc = {
-            tabs: [
-                {
-                    tabProperties: { tabId: 'a' },
-                    childTabs: [
-                        {
-                            tabProperties: { tabId: 'a1' },
-                            childTabs: [
-                                {
-                                    tabProperties: { tabId: 'a1i' },
-                                    childTabs: [],
-                                },
-                            ],
-                        },
-                    ],
-                },
-                {
-                    tabProperties: { tabId: 'b' },
-                    childTabs: [],
-                },
-            ],
-        };
-        const allTabs = getAllTabs(doc);
-        expect(allTabs).toHaveLength(4);
-        expect(allTabs[0].tabProperties.tabId).toBe('a');
-        expect(allTabs[0].level).toBe(0);
-        expect(allTabs[1].tabProperties.tabId).toBe('a1');
-        expect(allTabs[1].level).toBe(1);
-        expect(allTabs[2].tabProperties.tabId).toBe('a1i');
-        expect(allTabs[2].level).toBe(2);
-        expect(allTabs[3].tabProperties.tabId).toBe('b');
-        expect(allTabs[3].level).toBe(0);
+        const allTabs = getAllTabs({ tabs: [tab('a', [tab('a1', [tab('a1i')])]), tab('b')] });
+        expect(allTabs.map((t) => [t.tabProperties.tabId, t.level])).toEqual([['a', 0], ['a1', 1], ['a1i', 2], ['b', 0]]);
     });
 
-    it('returns empty array for doc with no tabs', () => {
-        expect(getAllTabs({})).toEqual([]);
-        expect(getAllTabs({ tabs: [] })).toEqual([]);
+    it.each([[{}], [{ tabs: [] }]])('returns empty array for doc with no tabs (%j)', (doc) => {
+        expect(getAllTabs(doc)).toEqual([]);
     });
 });
 
@@ -190,124 +104,52 @@ describe('getAllTabs', () => {
 // getTabTextLength
 // ---------------------------------------------------------------------------
 describe('getTabTextLength', () => {
-    it('counts text in paragraphs', () => {
-        const documentTab = {
-            body: {
-                content: [
-                    {
-                        paragraph: {
-                            elements: [
-                                { textRun: { content: 'Hello ' } },
-                                { textRun: { content: 'World' } },
-                            ],
-                        },
-                    },
-                ],
-            },
-        };
-        expect(getTabTextLength(documentTab)).toBe(11);
-    });
+    const paragraph = (...texts) => ({ paragraph: { elements: texts.map((content) => ({ textRun: { content } })) } });
 
-    it('counts text inside tables', () => {
-        const documentTab = {
-            body: {
-                content: [
-                    {
-                        table: {
-                            tableRows: [
-                                {
-                                    tableCells: [
-                                        {
-                                            content: [
-                                                {
-                                                    paragraph: {
-                                                        elements: [
-                                                            { textRun: { content: 'Cell A' } },
-                                                        ],
-                                                    },
-                                                },
-                                            ],
-                                        },
-                                        {
-                                            content: [
-                                                {
-                                                    paragraph: {
-                                                        elements: [
-                                                            { textRun: { content: 'Cell B' } },
-                                                        ],
-                                                    },
-                                                },
-                                            ],
-                                        },
-                                    ],
-                                },
-                            ],
-                        },
-                    },
-                ],
-            },
-        };
-        expect(getTabTextLength(documentTab)).toBe(12); // "Cell A" + "Cell B"
-    });
-
-    it('returns 0 for empty document tab', () => {
-        expect(getTabTextLength(null)).toBe(0);
-        expect(getTabTextLength({})).toBe(0);
-        expect(getTabTextLength({ body: {} })).toBe(0);
-        expect(getTabTextLength({ body: { content: [] } })).toBe(0);
+    it.each([
+        ['text in paragraphs', { body: { content: [paragraph('Hello ', 'World')] } }, 11],
+        // "Cell A" + "Cell B"
+        ['text inside tables', { body: { content: [{ table: { tableRows: [{
+            tableCells: [{ content: [paragraph('Cell A')] }, { content: [paragraph('Cell B')] }],
+        }] } }] } }, 12],
+        ['a null document tab', null, 0],
+        ['an empty document tab', {}, 0],
+        ['a body without content', { body: {} }, 0],
+        ['an empty body', { body: { content: [] } }, 0],
+    ])('counts %s', (_label, documentTab, expected) => {
+        expect(getTabTextLength(documentTab)).toBe(expected);
     });
 });
 
 // ---------------------------------------------------------------------------
-// buildUpdateTextStyleRequest
+// buildUpdateTextStyleRequest / buildUpdateParagraphStyleRequest
 // ---------------------------------------------------------------------------
+/** The whole { request, fields } result a style builder returns for `style` over 1-10. */
+const styleResult = (kind, styleKey, style, tabId) => ({
+    request: {
+        [kind]: {
+            range: { startIndex: 1, endIndex: 10, ...(tabId ? { tabId } : {}) },
+            [styleKey]: style,
+            fields: Object.keys(style).join(','),
+        },
+    },
+    fields: Object.keys(style),
+});
+
 describe('buildUpdateTextStyleRequest', () => {
-    it('builds bold style request', () => {
-        const result = buildUpdateTextStyleRequest(1, 10, { bold: true });
-        expect(result).not.toBeNull();
-        expect(result.request.updateTextStyle.textStyle.bold).toBe(true);
-        expect(result.fields).toContain('bold');
-        expect(result.request.updateTextStyle.range).toEqual({ startIndex: 1, endIndex: 10 });
-    });
-
-    it('builds multiple style fields', () => {
-        const result = buildUpdateTextStyleRequest(1, 10, {
-            bold: true,
-            italic: true,
-            fontSize: 14,
-            fontFamily: 'Arial',
-        });
-        expect(result.fields).toEqual(['bold', 'italic', 'fontSize', 'weightedFontFamily']);
-        expect(result.request.updateTextStyle.textStyle.fontSize).toEqual({
-            magnitude: 14,
-            unit: 'PT',
-        });
-        expect(result.request.updateTextStyle.textStyle.weightedFontFamily).toEqual({
-            fontFamily: 'Arial',
-        });
-    });
-
-    it('builds foreground color from hex', () => {
-        const result = buildUpdateTextStyleRequest(1, 10, { foregroundColor: '#FF0000' });
-        expect(result.request.updateTextStyle.textStyle.foregroundColor.color.rgbColor).toEqual({
-            red: 1, green: 0, blue: 0,
-        });
-    });
-
-    it('builds link URL', () => {
-        const result = buildUpdateTextStyleRequest(1, 10, { linkUrl: 'https://example.com' });
-        expect(result.request.updateTextStyle.textStyle.link).toEqual({ url: 'https://example.com' });
-        expect(result.fields).toContain('link');
-    });
-
-    it('includes tabId in range when provided', () => {
-        const result = buildUpdateTextStyleRequest(1, 10, { bold: true }, 'tab-42');
-        expect(result.request.updateTextStyle.range.tabId).toBe('tab-42');
+    it.each([
+        ['bold', { bold: true }, undefined, { bold: true }],
+        ['multiple style fields', { bold: true, italic: true, fontSize: 14, fontFamily: 'Arial' }, undefined,
+            { bold: true, italic: true, fontSize: { magnitude: 14, unit: 'PT' }, weightedFontFamily: { fontFamily: 'Arial' } }],
+        ['foreground color from hex', { foregroundColor: '#FF0000' }, undefined, { foregroundColor: { color: { rgbColor: { red: 1, green: 0, blue: 0 } } } }],
+        ['link URL', { linkUrl: 'https://example.com' }, undefined, { link: { url: 'https://example.com' } }],
+        ['tabId in the range', { bold: true }, 'tab-42', { bold: true }],
+    ])('builds %s', (_label, style, tabId, textStyle) => {
+        expect(buildUpdateTextStyleRequest(1, 10, style, tabId)).toEqual(styleResult('updateTextStyle', 'textStyle', textStyle, tabId));
     });
 
     it('returns null when no styles are provided', () => {
-        const result = buildUpdateTextStyleRequest(1, 10, {});
-        expect(result).toBeNull();
+        expect(buildUpdateTextStyleRequest(1, 10, {})).toBeNull();
     });
 
     it('throws on invalid hex color', () => {
@@ -315,55 +157,21 @@ describe('buildUpdateTextStyleRequest', () => {
     });
 });
 
-// ---------------------------------------------------------------------------
-// buildUpdateParagraphStyleRequest
-// ---------------------------------------------------------------------------
 describe('buildUpdateParagraphStyleRequest', () => {
-    it('builds alignment request', () => {
-        const result = buildUpdateParagraphStyleRequest(1, 10, { alignment: 'CENTER' });
-        expect(result).not.toBeNull();
-        expect(result.request.updateParagraphStyle.paragraphStyle.alignment).toBe('CENTER');
-        expect(result.fields).toContain('alignment');
-    });
-
-    it('builds indentation with PT units', () => {
-        const result = buildUpdateParagraphStyleRequest(1, 10, {
-            indentStart: 36,
-            indentEnd: 18,
-        });
-        expect(result.request.updateParagraphStyle.paragraphStyle.indentStart).toEqual({
-            magnitude: 36,
-            unit: 'PT',
-        });
-        expect(result.request.updateParagraphStyle.paragraphStyle.indentEnd).toEqual({
-            magnitude: 18,
-            unit: 'PT',
-        });
-    });
-
-    it('builds spacing with PT units', () => {
-        const result = buildUpdateParagraphStyleRequest(1, 10, {
-            spaceAbove: 12,
-            spaceBelow: 6,
-        });
-        expect(result.request.updateParagraphStyle.paragraphStyle.spaceAbove).toEqual({
-            magnitude: 12,
-            unit: 'PT',
-        });
-    });
-
-    it('builds named style type', () => {
-        const result = buildUpdateParagraphStyleRequest(1, 10, { namedStyleType: 'HEADING_1' });
-        expect(result.request.updateParagraphStyle.paragraphStyle.namedStyleType).toBe('HEADING_1');
-    });
-
-    it('includes tabId in range when provided', () => {
-        const result = buildUpdateParagraphStyleRequest(1, 10, { alignment: 'CENTER' }, 'tab-99');
-        expect(result.request.updateParagraphStyle.range.tabId).toBe('tab-99');
+    it.each([
+        ['alignment', { alignment: 'CENTER' }, undefined, { alignment: 'CENTER' }],
+        ['indentation with PT units', { indentStart: 36, indentEnd: 18 }, undefined,
+            { indentStart: { magnitude: 36, unit: 'PT' }, indentEnd: { magnitude: 18, unit: 'PT' } }],
+        ['spacing with PT units', { spaceAbove: 12, spaceBelow: 6 }, undefined,
+            { spaceAbove: { magnitude: 12, unit: 'PT' }, spaceBelow: { magnitude: 6, unit: 'PT' } }],
+        ['named style type', { namedStyleType: 'HEADING_1' }, undefined, { namedStyleType: 'HEADING_1' }],
+        ['tabId in the range', { alignment: 'CENTER' }, 'tab-99', { alignment: 'CENTER' }],
+    ])('builds %s', (_label, style, tabId, paragraphStyle) => {
+        expect(buildUpdateParagraphStyleRequest(1, 10, style, tabId))
+            .toEqual(styleResult('updateParagraphStyle', 'paragraphStyle', paragraphStyle, tabId));
     });
 
     it('returns null when no styles are provided', () => {
-        const result = buildUpdateParagraphStyleRequest(1, 10, {});
-        expect(result).toBeNull();
+        expect(buildUpdateParagraphStyleRequest(1, 10, {})).toBeNull();
     });
 });

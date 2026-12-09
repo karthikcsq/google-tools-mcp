@@ -1,11 +1,25 @@
 import { jest } from '@jest/globals';
 import { compileCriteria, previewFilter, writeFilter } from '../dist/tools/gmail/filterOperations.js';
 
-test('compiles supported fields and refuses incomplete or unsupported criteria', () => {
+test('compiles supported fields, normalizes subject phrases, and scopes literal words', () => {
     expect(compileCriteria({ from: 'A', to: 'B', subject: 'report', query: 'is:read', negatedQuery: 'draft', hasAttachment: true, size: 8, sizeComparison: 'larger' }))
         .toBe('from:A {to:B cc:B bcc:B} subject:"report" (is:read) -draft has:attachment larger:8 -in:sent -in:drafts -in:spam -in:trash');
-    for (const criteria of [{}, { excludeChats: true }, { size: 1 }, { sizeComparison: 'larger' }, { future: true }])
-        expect(() => compileCriteria(criteria)).toThrow();
+    expect(compileCriteria({ subject: '  weekly   OR report  ' })).toContain('subject:"weekly OR report"');
+    expect(compileCriteria({ from: 'A', excludeChats: false })).toContain('-in:sent -in:drafts');
+});
+
+test.each([
+    // Incomplete or unsupported criteria.
+    {}, { excludeChats: true }, { size: 1 }, { sizeComparison: 'larger' }, { future: true },
+    // Ambiguous syntax.
+    { negatedQuery: 'a b' }, { from: 'a OR b' }, { subject: 'a"b' },
+    ...[...'(){}":'].map((char) => ({ to: 'a' + char })),
+    // The current-user search alias and a trailing at sign in sender/recipient.
+    { from: 'Me' }, { to: 'Me' }, { from: 'example@' }, { to: 'example@' },
+    // Search keywords in negatedQuery.
+    { negatedQuery: 'OR' }, { negatedQuery: 'AND' }, { negatedQuery: 'AROUND' },
+])('refuses criteria %j', (criteria) => {
+    expect(() => compileCriteria(criteria)).toThrow();
 });
 
 function fixture() {
@@ -61,14 +75,6 @@ test('preview counts IDs and requests only sample metadata', async () => {
     expect(messages.batchModify).not.toHaveBeenCalled();
 });
 
-test('normalizes subject phrases, scopes literal words, and refuses ambiguous syntax', () => {
-    expect(compileCriteria({ subject: '  weekly   OR report  ' })).toContain('subject:"weekly OR report"');
-    for (const criteria of [{ negatedQuery: 'a b' }, { from: 'a OR b' }, { subject: 'a"b' }, { excludeChats: true }])
-        expect(() => compileCriteria(criteria)).toThrow();
-    for (const char of '(){}":') expect(() => compileCriteria({ to: 'a' + char })).toThrow();
-    expect(compileCriteria({ from: 'A', excludeChats: false })).toContain('-in:sent -in:drafts');
-});
-
 test('pages by token, returning a lower bound at the budget and leaving broad backfills untouched', async () => {
     const { messages, gmail } = fixture();
     messages.list.mockImplementation(async ({ pageToken = '0', maxResults, includeSpamTrash }) => {
@@ -118,16 +124,4 @@ test('missing replacement id retains original', async () => {
     filters.create.mockResolvedValue({ data: {} });
     await expect(writeFilter(gmail, update)).rejects.toThrow(/ID missing/);
     expect(filters.delete).not.toHaveBeenCalled();
-});
-
-test('refuses the current-user search alias in sender and recipient criteria', () => {
-    for (const key of ['from', 'to']) expect(() => compileCriteria({ [key]: 'Me' })).toThrow();
-});
-
-test('refuses a trailing at sign in sender and recipient searches', () => {
-    for (const key of ['from', 'to']) expect(() => compileCriteria({ [key]: 'example@' })).toThrow();
-});
-
-test('refuses search keywords in negatedQuery', () => {
-    for (const keyword of ['OR', 'AND', 'AROUND']) expect(() => compileCriteria({ negatedQuery: keyword })).toThrow();
 });

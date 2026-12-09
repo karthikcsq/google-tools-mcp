@@ -18,6 +18,19 @@ import {
     makeOmissionStub,
 } from '../dist/helpers.js';
 
+const headerBlockOf = (raw) => Buffer.from(raw, 'base64url').toString('utf8').split('\r\n\r\n')[0];
+
+/** A Gmail stub whose thread has one message with the given headers. */
+const threadGmail = (headers) => ({
+    users: { threads: { get: async () => ({ data: { messages: [{ payload: { headers } }] } }) } },
+});
+
+const expectOctetsWithin = (lines, limit) => {
+    for (const line of lines) expect(Buffer.byteLength(line, 'utf8')).toBeLessThanOrEqual(limit);
+};
+
+const stubWithId = (item, maxChars) => makeOmissionStub(item, maxChars, id => `omitted: ${id}`);
+
 // ---------------------------------------------------------------------------
 // Header folding
 // ---------------------------------------------------------------------------
@@ -32,8 +45,7 @@ describe('header folding', () => {
             subject: 'Test',
             body: 'Hello',
         });
-        const decoded = Buffer.from(raw, 'base64url').toString('utf8');
-        const headerBlock = decoded.split('\r\n\r\n')[0];
+        const headerBlock = headerBlockOf(raw);
         const lines = headerBlock.split('\r\n');
         const ccStart = lines.findIndex(line => line.startsWith('Cc:'));
         const ccLines = [lines[ccStart]];
@@ -48,29 +60,18 @@ describe('header folding', () => {
         expect(ccLines.slice(1).every(line => line.startsWith(' '))).toBe(true);
     });
 
-    it('leaves short headers unchanged', () => {
-        expect(foldHeader('Subject', 'Short subject')).toBe('Subject: Short subject');
+    it.each([
+        ['leaves short headers unchanged', 'Short subject', 'Subject: Short subject'],
+        ['neutralizes an embedded lone CR', 'Hello\rBcc: evil@x.com', 'Subject: Hello Bcc: evil@x.com'],
+        ['neutralizes embedded CRLF and LF breaks', 'Hello\r\n  world\nagain', 'Subject: Hello world again'],
+    ])('%s', (_label, value, expected) => {
+        expect(foldHeader('Subject', value)).toBe(expected);
     });
 
     it('folds a 1000-character thread Subject within the RFC 5322 hard line limit', async () => {
-        const gmail = {
-            users: {
-                threads: {
-                    get: async () => ({
-                        data: {
-                            messages: [{
-                                payload: {
-                                    headers: [{ name: 'Subject', value: 'A'.repeat(1000) }],
-                                },
-                            }],
-                        },
-                    }),
-                },
-            },
-        };
+        const gmail = threadGmail([{ name: 'Subject', value: 'A'.repeat(1000) }]);
         const raw = await constructRawMessage(gmail, { threadId: 'thread-1', body: 'Reply' });
-        const headerBlock = Buffer.from(raw, 'base64url').toString('utf8').split('\r\n\r\n')[0];
-        const subjectLines = headerBlock.split('\r\n').filter(line => line === 'Subject:' || line.startsWith('Subject:') || line.startsWith(' '));
+        const subjectLines = headerBlockOf(raw).split('\r\n').filter(line => line === 'Subject:' || line.startsWith('Subject:') || line.startsWith(' '));
 
         expect(subjectLines.length).toBeGreaterThan(1);
         expect(subjectLines.every(line => Buffer.byteLength(line, 'utf8') <= 998)).toBe(true);
@@ -79,35 +80,15 @@ describe('header folding', () => {
     it('preserves literal message identifiers in thread In-Reply-To and References headers', async () => {
         const messageId = '<reply@example.com>';
         const previousId = '<previous@example.com>';
-        const gmail = {
-            users: {
-                threads: {
-                    get: async () => ({
-                        data: {
-                            messages: [{
-                                payload: {
-                                    headers: [
-                                        { name: 'Message-ID', value: messageId },
-                                        { name: 'References', value: previousId },
-                                    ],
-                                },
-                            }],
-                        },
-                    }),
-                },
-            },
-        };
-        const raw = await constructRawMessage(gmail, { threadId: 'thread-1', body: 'Reply' });
-        const headerBlock = Buffer.from(raw, 'base64url').toString('utf8').split('\r\n\r\n')[0];
+        const gmail = threadGmail([
+            { name: 'Message-ID', value: messageId },
+            { name: 'References', value: previousId },
+        ]);
+        const headerBlock = headerBlockOf(await constructRawMessage(gmail, { threadId: 'thread-1', body: 'Reply' }));
 
         expect(headerBlock).toContain(`In-Reply-To: ${messageId}`);
         expect(headerBlock).toContain(`References: ${previousId} ${messageId}`);
         expect(headerBlock).not.toContain('=3C');
-    });
-
-    it('neutralizes embedded line breaks, including a lone CR', () => {
-        expect(foldHeader('Subject', 'Hello\rBcc: evil@x.com')).toBe('Subject: Hello Bcc: evil@x.com');
-        expect(foldHeader('Subject', 'Hello\r\n  world\nagain')).toBe('Subject: Hello world again');
     });
 
     // RFC 5322 line limits are octets, not UTF-16 code units. These cases would
@@ -120,15 +101,11 @@ describe('header folding', () => {
         const lines = folded.split('\r\n');
 
         expect(lines.length).toBeGreaterThan(1);
-        for (const line of lines) {
-            expect(Buffer.byteLength(line, 'utf8')).toBeLessThanOrEqual(998);
-        }
+        expectOctetsWithin(lines, 998);
         // No corruption: the serialized bytes decode cleanly (no U+FFFD), and the
         // header unfolds back to the exact original value.
-        const decoded = Buffer.from(folded, 'utf8').toString('utf8');
-        expect(decoded).not.toContain('�');
-        const unfolded = folded.replace(/\r\n[ \t]+/g, ' ');
-        expect(unfolded).toBe(`Subject: ${subject}`);
+        expect(Buffer.from(folded, 'utf8').toString('utf8')).not.toContain('�');
+        expect(folded.replace(/\r\n[ \t]+/g, ' ')).toBe(`Subject: ${subject}`);
     });
 
     // RFC 5322 §2.2.3 defines unfolding as removing the CRLF only - the WSP
@@ -139,70 +116,40 @@ describe('header folding', () => {
     // flatly illegal for Message-ID/In-Reply-To/References. The only
     // RFC-legal move for a wordless, over-length token is to leave it whole
     // on one (possibly >998-octet) line rather than mutate it.
-    it('leaves an unbreakable over-length token whole instead of injecting a corrupting fold, but the composed path never produces one (issue #73)', async () => {
+    it.each([
         // 300 emoji, no whitespace -> ~1200 octets on one token. foldHeader is
         // the LAST stage and, on its own, still has no FWS-legal place to fold
-        // inside such a token, so it must survive as one line rather than be
-        // mutated. That contract is unchanged.
-        const run = '😀'.repeat(300);
-        const folded = foldHeader('Subject', run);
+        // inside such a token (issue #73).
+        ['an unbreakable emoji run', 'Subject', '😀'.repeat(300)],
+        // Filled to 1 octet short of the old 998 cutoff with ASCII, then an
+        // emoji, so a naive byte-count cut at 998 would land mid-character.
+        ['a multi-byte character straddling the old hard limit', 'Subject', 'a'.repeat(987) + '😀' + 'b'.repeat(10)],
+        // Folding inside '<local@domain>' would produce a token that no longer
+        // matches the Message-ID it references, breaking threading.
+        ['an over-length message-id atom (RFC 5322 §3.6.4: no internal CFWS)', 'In-Reply-To', `<${'a'.repeat(1100)}@example.com>`],
+        // Splitting inside the base64 encoded-text would produce two
+        // syntactically invalid encoded-words (RFC 2047 §2).
+        ['a caller-supplied RFC 2047 encoded-word', 'Subject', `=?UTF-8?B?${'QQ=='.repeat(300)}?=`],
+    ])('leaves %s whole on one line instead of injecting a corrupting fold', (_label, name, value) => {
+        const folded = foldHeader(name, value);
 
         expect(folded.split('\r\n')).toHaveLength(1);
         expect(Buffer.byteLength(folded, 'utf8')).toBeGreaterThan(998);
-        // True RFC unfolding (remove CRLF only - there isn't one here, so
-        // this is a no-op) reproduces the original byte-for-byte, with no
-        // manual space-stripping required.
-        expect(folded).toBe(`Subject: ${run}`);
+        // True RFC unfolding (remove CRLF only - there isn't one here) is a
+        // no-op that reproduces the original byte-for-byte.
+        expect(folded).toBe(`${name}: ${value}`);
         expect(Buffer.from(folded, 'utf8').toString('utf8')).not.toContain('�');
+    });
 
-        // The inverse is now what actually ships: nothing reaches foldHeader
-        // un-encoded any more, so the same subject sent through the real
-        // builder produces only legal lines. This is the assertion that
-        // replaced the old "our output exceeds 998 octets" expectation.
-        const raw = await constructRawMessage(null, { to: ['a@b.com'], subject: run, body: 'x' });
-        const headerBlock = Buffer.from(raw, 'base64url').toString('utf8').split('\r\n\r\n')[0];
-        const subjectLines = headerBlock.split('\r\n');
+    it('never ships an over-length line through the composed path: the subject is encoded before folding (issue #73)', async () => {
+        // Nothing reaches foldHeader un-encoded any more, so the unbreakable
+        // emoji subject sent through the real builder produces only legal
+        // lines. This replaced the old "our output exceeds 998 octets"
+        // expectation.
+        const raw = await constructRawMessage(null, { to: ['a@b.com'], subject: '😀'.repeat(300), body: 'x' });
+        const subjectLines = headerBlockOf(raw).split('\r\n');
         expect(subjectLines.length).toBeGreaterThan(1);
-        for (const line of subjectLines) {
-            expect(Buffer.byteLength(line, 'utf8')).toBeLessThanOrEqual(78);
-        }
-    });
-
-    it('does not split a multi-byte character straddling the old hard limit', () => {
-        // Fill to 1 octet short of the old 998 cutoff with ASCII, then place
-        // an emoji, so a naive byte-count cut at 998 would land mid-character.
-        // The whole thing is one token (no whitespace), so it must stay whole.
-        const subject = 'a'.repeat(987) + '😀' + 'b'.repeat(10);
-        const folded = foldHeader('Subject', subject);
-
-        expect(folded.split('\r\n')).toHaveLength(1);
-        expect(folded).toBe(`Subject: ${subject}`);
-        const decoded = Buffer.from(folded, 'utf8').toString('utf8');
-        expect(decoded).not.toContain('�');
-    });
-
-    it('never folds inside a message-id atom (RFC 5322 §3.6.4: no internal CFWS)', () => {
-        // A single, absurdly long msg-id with no internal whitespace. Even
-        // though it blows past both the soft and (old) hard limits, folding
-        // inside '<local@domain>' would produce a token that no longer
-        // matches the Message-ID it references, breaking threading.
-        const msgId = `<${'a'.repeat(1100)}@example.com>`;
-        const folded = foldHeader('In-Reply-To', msgId);
-
-        expect(folded.split('\r\n')).toHaveLength(1);
-        expect(folded).toBe(`In-Reply-To: ${msgId}`);
-    });
-
-    it('never fragments an RFC 2047 encoded-word (RFC 2047 §2: encoded-text MUST NOT continue across encoded-words)', () => {
-        // A caller-supplied, already-encoded value with a single very long
-        // encoded-word token (no internal whitespace). Splitting inside the
-        // base64 encoded-text would produce two syntactically invalid
-        // encoded-words and corrupt the decoded characters.
-        const encodedWord = `=?UTF-8?B?${'QQ=='.repeat(300)}?=`;
-        const folded = foldHeader('Subject', encodedWord);
-
-        expect(folded.split('\r\n')).toHaveLength(1);
-        expect(folded).toBe(`Subject: ${encodedWord}`);
+        expectOctetsWithin(subjectLines, 78);
     });
 
     it('still folds a normal multi-word header at existing whitespace, unfolding back exactly', () => {
@@ -215,20 +162,17 @@ describe('header folding', () => {
 
         expect(lines.length).toBeGreaterThan(1);
         expect(lines.slice(1).every(line => line.startsWith(' '))).toBe(true);
-        for (const line of lines) {
-            expect(Buffer.byteLength(line, 'utf8')).toBeLessThanOrEqual(78);
-        }
+        expectOctetsWithin(lines, 78);
         // True RFC unfolding: remove the CRLF only. Because each continuation
         // line's leading space is the fold marker that replaces the single
         // space trimmed off the end of the previous line, this reconstructs
         // the original exactly.
-        const unfolded = folded.replace(/\r\n/g, '');
-        expect(unfolded).toBe(`Subject: ${subject}`);
+        expect(folded.replace(/\r\n/g, '')).toBe(`Subject: ${subject}`);
     });
 });
 
 // ---------------------------------------------------------------------------
-// findHeader
+// findHeader / formatEmailList / isHtmlBody
 // ---------------------------------------------------------------------------
 describe('findHeader', () => {
     const headers = [
@@ -238,67 +182,43 @@ describe('findHeader', () => {
         { name: 'Date', value: 'Mon, 1 Jan 2024 00:00:00 +0000' },
     ];
 
-    it('finds header by exact name', () => {
-        expect(findHeader(headers, 'From')).toBe('alice@example.com');
-    });
-
-    it('is case-insensitive', () => {
-        expect(findHeader(headers, 'from')).toBe('alice@example.com');
-        expect(findHeader(headers, 'SUBJECT')).toBe('Test Subject');
-    });
-
-    it('returns undefined for missing header', () => {
-        expect(findHeader(headers, 'Bcc')).toBeUndefined();
-    });
-
-    it('returns undefined for null/empty inputs', () => {
-        expect(findHeader(null, 'From')).toBeUndefined();
-        expect(findHeader([], 'From')).toBeUndefined();
-        expect(findHeader(headers, null)).toBeUndefined();
-        expect(findHeader(headers, '')).toBeUndefined();
+    it.each([
+        ['an exact name', headers, 'From', 'alice@example.com'],
+        ['a lower-case name', headers, 'from', 'alice@example.com'],
+        ['an upper-case name', headers, 'SUBJECT', 'Test Subject'],
+        ['a missing header', headers, 'Bcc', undefined],
+        ['null headers', null, 'From', undefined],
+        ['empty headers', [], 'From', undefined],
+        ['a null name', headers, null, undefined],
+        ['an empty name', headers, '', undefined],
+    ])('looks up %s', (_label, list, name, expected) => {
+        expect(findHeader(list, name)).toBe(expected);
     });
 });
 
-// ---------------------------------------------------------------------------
-// formatEmailList
-// ---------------------------------------------------------------------------
 describe('formatEmailList', () => {
-    it('splits comma-separated emails', () => {
-        expect(formatEmailList('a@x.com, b@x.com')).toEqual(['a@x.com', 'b@x.com']);
-    });
-
-    it('trims whitespace', () => {
-        expect(formatEmailList('  a@x.com ,  b@x.com  ')).toEqual(['a@x.com', 'b@x.com']);
-    });
-
-    it('handles single email', () => {
-        expect(formatEmailList('a@x.com')).toEqual(['a@x.com']);
-    });
-
-    it('returns empty array for null/undefined', () => {
-        expect(formatEmailList(null)).toEqual([]);
-        expect(formatEmailList(undefined)).toEqual([]);
+    it.each([
+        ['a@x.com, b@x.com', ['a@x.com', 'b@x.com']],
+        ['  a@x.com ,  b@x.com  ', ['a@x.com', 'b@x.com']],
+        ['a@x.com', ['a@x.com']],
+        [null, []],
+        [undefined, []],
+    ])('splits and trims %p', (input, expected) => {
+        expect(formatEmailList(input)).toEqual(expected);
     });
 });
 
-// ---------------------------------------------------------------------------
-// isHtmlBody
-// ---------------------------------------------------------------------------
 describe('isHtmlBody', () => {
-    it('detects HTML tags', () => {
-        expect(isHtmlBody('<p>Hello</p>')).toBe(true);
-        expect(isHtmlBody('<div>Content</div>')).toBe(true);
-        expect(isHtmlBody('<br/>')).toBe(true);
-    });
-
-    it('returns false for plain text', () => {
-        expect(isHtmlBody('Hello, world!')).toBe(false);
-        expect(isHtmlBody('No HTML here')).toBe(false);
-    });
-
-    it('handles edge cases', () => {
-        expect(isHtmlBody('')).toBe(false);
-        expect(isHtmlBody('5 < 10 and 20 > 15')).toBe(false);
+    it.each([
+        ['<p>Hello</p>', true],
+        ['<div>Content</div>', true],
+        ['<br/>', true],
+        ['Hello, world!', false],
+        ['No HTML here', false],
+        ['', false],
+        ['5 < 10 and 20 > 15', false],
+    ])('classifies %p as HTML=%p', (body, expected) => {
+        expect(isHtmlBody(body)).toBe(expected);
     });
 });
 
@@ -400,6 +320,7 @@ describe('processMessagePart', () => {
         const parts = Array.from({ length: 3 }, () => plainPart('y'.repeat(50)));
         const result = processMessagePart({ mimeType: 'multipart/mixed', parts }, false, 10);
 
+        expect(result.parts).toHaveLength(3);
         for (const child of result.parts) {
             expect(child.body.data).toHaveLength(10);
             expect(child.body).toMatchObject({ bodyTruncated: true, totalChars: 50 });
@@ -415,30 +336,25 @@ describe('processMessagePart', () => {
 // unbounded).
 // ---------------------------------------------------------------------------
 describe('capArrayByResponseBudget', () => {
-    it('leaves the array untouched when it is already under budget', () => {
-        const items = [{ a: 1 }, { a: 2 }];
-        const result = capArrayByResponseBudget(items, 10000, 'start');
-        expect(result).toMatchObject({ items, truncated: false, totalCount: 2, includedCount: 2 });
+    it.each([
+        ['an array already under budget', [{ a: 1 }, { a: 2 }], 10000, { truncated: false, totalCount: 2, includedCount: 2 }],
+        ['an empty array', [], 100, { truncated: false, totalCount: 0, includedCount: 0 }],
+    ])('leaves %s untouched', (_label, items, maxChars, expected) => {
+        expect(capArrayByResponseBudget(items, maxChars, 'start')).toMatchObject({ items, ...expected });
     });
 
-    it('drops from the start (oldest-first) when dropFrom is "start"', () => {
+    it.each([
+        ['start (oldest-first)', 'start', 3, 1],
+        ['end (lowest-priority-last)', 'end', 1, 3],
+    ])('drops from the %s when over budget', (_label, dropFrom, keptEdgeId, droppedId) => {
         const items = [{ id: 1, pad: 'x'.repeat(50) }, { id: 2, pad: 'x'.repeat(50) }, { id: 3, pad: 'x'.repeat(50) }];
         const fullSize = JSON.stringify(items).length;
-        const result = capArrayByResponseBudget(items, fullSize - 1, 'start');
+        const result = capArrayByResponseBudget(items, fullSize - 1, dropFrom);
         expect(result.truncated).toBe(true);
         expect(result.totalCount).toBe(3);
-        expect(result.items[result.items.length - 1].id).toBe(3);
-        expect(result.items.some(i => i.id === 1)).toBe(false);
+        expect(result.items.at(dropFrom === 'start' ? -1 : 0).id).toBe(keptEdgeId);
+        expect(result.items.some(i => i.id === droppedId)).toBe(false);
         expect(JSON.stringify(result.items).length).toBeLessThanOrEqual(fullSize - 1);
-    });
-
-    it('drops from the end (lowest-priority-last) when dropFrom is "end"', () => {
-        const items = [{ id: 1, pad: 'x'.repeat(50) }, { id: 2, pad: 'x'.repeat(50) }, { id: 3, pad: 'x'.repeat(50) }];
-        const fullSize = JSON.stringify(items).length;
-        const result = capArrayByResponseBudget(items, fullSize - 1, 'end');
-        expect(result.truncated).toBe(true);
-        expect(result.items[0].id).toBe(1);
-        expect(result.items.some(i => i.id === 3)).toBe(false);
     });
 
     it('without a makeStub function, keeps the oversized last item as-is (low-level primitive, opt-in only)', () => {
@@ -459,22 +375,16 @@ describe('capArrayByResponseBudget', () => {
 
     it('with a makeStub function, replaces an oversized last item with its bounded stub instead of keeping it unbounded', () => {
         const items = [{ id: 'a', pad: 'x'.repeat(1000) }, { id: 'b', pad: 'x'.repeat(1000) }];
-        const makeStub = (item, maxChars) => makeOmissionStub(item, maxChars, id => `omitted: ${id}`);
-        const result = capArrayByResponseBudget(items, 60, 'start', makeStub);
+        const result = capArrayByResponseBudget(items, 60, 'start', stubWithId);
         expect(result.items).toHaveLength(1);
         expect(result.items[0]).toMatchObject({ id: 'b', responseOmitted: true });
         expect(result.items[0].pad).toBeUndefined();
         expect(JSON.stringify(result.items).length).toBeLessThanOrEqual(60);
     });
 
-    it('treats maxChars <= 0 as unlimited (opt-out)', () => {
+    it.each([0, undefined])('treats maxChars=%p as unlimited (opt-out)', (maxChars) => {
         const items = [{ pad: 'x'.repeat(1000) }, { pad: 'x'.repeat(1000) }];
-        expect(capArrayByResponseBudget(items, 0, 'start')).toMatchObject({ truncated: false, includedCount: 2 });
-        expect(capArrayByResponseBudget(items, undefined, 'start')).toMatchObject({ truncated: false, includedCount: 2 });
-    });
-
-    it('handles an empty array without throwing', () => {
-        expect(capArrayByResponseBudget([], 100, 'start')).toMatchObject({ items: [], truncated: false, totalCount: 0, includedCount: 0 });
+        expect(capArrayByResponseBudget(items, maxChars, 'start')).toMatchObject({ truncated: false, includedCount: 2 });
     });
 });
 
@@ -484,9 +394,7 @@ describe('capArrayByResponseBudget', () => {
 describe('makeOmissionStub', () => {
     it('includes the id and a reason that fits within maxChars', () => {
         const stub = makeOmissionStub({ id: 'msg-1' }, 500, id => `This item (${id}) was too large to include.`);
-        expect(stub.id).toBe('msg-1');
-        expect(stub.responseOmitted).toBe(true);
-        expect(stub.omittedReason).toBe('This item (msg-1) was too large to include.');
+        expect(stub).toEqual({ id: 'msg-1', responseOmitted: true, omittedReason: 'This item (msg-1) was too large to include.' });
         expect(JSON.stringify(stub).length).toBeLessThanOrEqual(500);
     });
 
@@ -519,19 +427,13 @@ describe('capToResponseBudget', () => {
     // returned the full, unbounded item once the internal per-attempt budget
     // was squeezed to 0, because capArrayByResponseBudget treats <= 0 as its
     // own "caller opted out" sentinel and the two meanings collided).
-    const attach = (state) => (items, truncated, totalCount, includedCount, maxChars) => {
-        state.items = items;
-        state.truncated = truncated;
-        state.totalCount = totalCount;
-        state.includedCount = includedCount;
-        state.maxChars = maxChars;
-        return { items, truncated, totalCount, includedCount };
-    };
+    const attachCounts = (items, truncated, totalCount, includedCount) => ({ items, truncated, totalCount, includedCount });
 
-    it('returns the untouched payload when it already fits, with no metadata attached', () => {
-        const state = {};
-        const items = [{ id: 1 }, { id: 2 }];
-        const result = capToResponseBudget(items, 10000, 'start', undefined, attach(state));
+    it.each([
+        ['already fits', [{ id: 1 }, { id: 2 }], 10000],
+        ['has maxChars <= 0 (unlimited)', [{ pad: 'x'.repeat(1000) }], 0],
+    ])('returns the untouched payload when it %s', (_label, items, maxChars) => {
+        const result = capToResponseBudget(items, maxChars, 'start', undefined, attachCounts);
         expect(result.ok).toBe(true);
         expect(result.payload.truncated).toBe(false);
         expect(result.payload.items).toBe(items);
@@ -546,46 +448,25 @@ describe('capToResponseBudget', () => {
         // single-item floor because a makeStub is supplied.
         const items = Array.from({ length: 10 }, (_, i) => ({ id: i, pad: 'y'.repeat(20) }));
         const bigNote = 'z'.repeat(150);
-        const makeStub = (item, maxChars) => makeOmissionStub(item, maxChars, id => `omitted: ${id}`);
-        const attachWithBigNote = (capped, truncated, totalCount, includedCount) => ({
-            items: capped,
-            truncated,
-            totalCount,
-            includedCount,
-            ...(truncated ? { note: bigNote } : {}),
-        });
+        const attachWithBigNote = (...args) => ({ ...attachCounts(...args), ...(args[1] ? { note: bigNote } : {}) });
         const maxChars = 400;
-        const result = capToResponseBudget(items, maxChars, 'start', makeStub, attachWithBigNote);
+        const result = capToResponseBudget(items, maxChars, 'start', stubWithId, attachWithBigNote);
         expect(result.ok).toBe(true);
         expect(JSON.stringify(result.payload).length).toBeLessThanOrEqual(maxChars);
         expect(result.payload.truncated).toBe(true);
         // Fewer items survive than would fit the array alone against the full
         // 400-char budget, proving room was actually reserved for `note`.
-        const arrayOnlyFit = capArrayByResponseBudget(items, maxChars, 'start', makeStub).includedCount;
+        const arrayOnlyFit = capArrayByResponseBudget(items, maxChars, 'start', stubWithId).includedCount;
         expect(result.payload.includedCount).toBeLessThan(arrayOnlyFit);
     });
 
     it('replaces a single oversized item with a bounded stub via the provided makeStub, keeping the final payload within maxChars', () => {
         const items = [{ id: 'only', pad: 'x'.repeat(1000) }];
-        const makeStub = (item, maxChars) => makeOmissionStub(item, maxChars, id => `omitted: ${id}`);
         const maxChars = 200;
-        const result = capToResponseBudget(items, maxChars, 'start', makeStub, (capped, truncated, totalCount, includedCount) => ({
-            items: capped,
-            truncated,
-            totalCount,
-            includedCount,
-        }));
+        const result = capToResponseBudget(items, maxChars, 'start', stubWithId, attachCounts);
         expect(result.ok).toBe(true);
         expect(JSON.stringify(result.payload).length).toBeLessThanOrEqual(maxChars);
         expect(result.payload.items[0].responseOmitted).toBe(true);
-    });
-
-    it('treats maxChars <= 0 as unlimited and returns the untouched payload', () => {
-        const items = [{ pad: 'x'.repeat(1000) }];
-        const result = capToResponseBudget(items, 0, 'start', undefined, (capped, truncated) => ({ items: capped, truncated }));
-        expect(result.ok).toBe(true);
-        expect(result.payload.truncated).toBe(false);
-        expect(result.payload.items).toBe(items);
     });
 
     it('never lets the internal per-attempt budget collide with capArrayByResponseBudget\'s own <= 0 opt-out sentinel', () => {
@@ -595,7 +476,6 @@ describe('capToResponseBudget', () => {
         // as the full unstubbed item (which is what happens if an internal
         // budget of 0 gets reinterpreted as "caller opted out").
         const bigItem = { id: 'oversized', body: 'y'.repeat(50000) };
-        const makeStub = (item, maxChars) => makeOmissionStub(item, maxChars, id => `omitted: ${id}`);
         const noteFor = (includedCount, totalCount) => `Showing ${includedCount} of ${totalCount}. `.padEnd(120, 'z');
         const attach = (capped, truncated, totalCount, includedCount, maxChars) => {
             const withoutNote = { items: capped, truncated, totalCount, includedCount };
@@ -606,17 +486,16 @@ describe('capToResponseBudget', () => {
             return note ? { ...withoutNote, note } : withoutNote;
         };
         for (let maxChars = 1; maxChars <= 2000; maxChars += 37) {
-            const result = capToResponseBudget([bigItem], maxChars, 'start', makeStub, attach);
+            const result = capToResponseBudget([bigItem], maxChars, 'start', stubWithId, attach);
+            // Whatever comes back is never the raw 50,000 char item.
+            expect(JSON.stringify(result.payload)).not.toContain('yyyyyyyyyy');
             if (result.ok) {
-                // The invariant the review demanded: whatever comes back
-                // actually fits, and is not the raw 50,000 char item.
+                // The invariant the review demanded: it actually fits.
                 expect(JSON.stringify(result.payload).length).toBeLessThanOrEqual(maxChars);
-                expect(JSON.stringify(result.payload)).not.toContain('yyyyyyyyyy');
             } else {
                 // Honest refusal: a concrete, larger-than-maxChars minimum is
                 // reported instead of a silently oversized payload.
                 expect(result.minimumViableChars).toBeGreaterThan(maxChars);
-                expect(JSON.stringify(result.payload)).not.toContain('yyyyyyyyyy');
             }
         }
     });
@@ -641,28 +520,8 @@ describe('quoted history stripping', () => {
         expect(result.quotedHistoryAmbiguous).toBeUndefined();
     });
 
-    it('keeps a trailing ">" block the sender authored (no attribution marker)', () => {
-        const body = 'Here is a quote I like:\n> To be or not to be';
-        expect(stripQuotedHistory(body)).toMatchObject({ text: body, quotedHistoryAmbiguous: false });
-    });
-
-    it('keeps a trailing block of bare header-like lines (pasted invite)', () => {
-        const body = "Let's meet. Details below:\nFrom: Conf Room A\nSent: Projector\nTo: All staff\nSubject: Q3\nDate: Tuesday";
-        expect(stripQuotedHistory(body)).toMatchObject({ text: body, quotedHistoryAmbiguous: false });
-    });
-
-    it('does not strip when a quote block is not preceded by an attribution', () => {
-        const body = '> old quoted\nFrom: Me\nTo: Team\nSubject: Weekly Update';
-        expect(stripQuotedHistory(body)).toMatchObject({ text: body, quotedHistoryAmbiguous: false });
-    });
-
-    it('keeps a wrapped attribution whose quote it cannot safely attribute', () => {
-        const body = 'Thanks!\nOn Mon, Jul 1, 2024 at 9:00 AM John Smith\n<john@example.com> wrote:\n> previous message';
-        expect(stripQuotedHistory(body)).toMatchObject({ text: body, quotedHistoryAmbiguous: false });
-    });
-
     // -------------------------------------------------------------------
-    // Hard delimiter (Outlook "-----Original Message-----") table.
+    // Hard delimiter (Outlook "-----Original Message-----") rows.
     //
     // Two earlier attempts at this got it wrong in opposite directions:
     // stripping the tail unconditionally silently deleted a real reply typed
@@ -683,24 +542,28 @@ describe('quoted history stripping', () => {
     // (blank/attribution/">"-quoted lines only, with at least one ">" line)
     // is stripped, exactly like the soft-marker path.
     // -------------------------------------------------------------------
-
     it('strips a hard delimiter body once quotedness is established by a ">" prefix', () => {
         const body = 'Reply here\n-----Original Message-----\n> the original text';
         expect(stripQuotedHistory(body)).toMatchObject({ text: 'Reply here', quotedHistoryAmbiguous: false });
     });
 
-    it('leaves a single-paragraph top-posted original in place when it has no ">" prefixes (quotedness not established)', () => {
-        const body = 'Sounds good, will do.\n-----Original Message-----\nFrom: Alice\nSent: Monday\nTo: Bob\nSubject: Q3 planning\n\nHi Bob, can you confirm the Q3 numbers?';
-        expect(stripQuotedHistory(body)).toMatchObject({ text: body, quotedHistoryAmbiguous: true });
-    });
-
-    it('leaves a multi-paragraph top-posted original in place rather than leak or guess (regression repro)', () => {
-        // This is the exact shape that broke the earlier "preserve trailing
-        // paragraph" heuristic: a blank line after the headers, then a quoted
-        // body spanning several paragraphs, no ">" prefixes anywhere. We can no
-        // longer tell where the quote ends, so nothing is stripped and the
-        // full body, including every paragraph, comes back unchanged.
-        const body = [
+    it.each([
+        ['a trailing ">" block the sender authored (no attribution marker)', 'Here is a quote I like:\n> To be or not to be', false],
+        ['a trailing block of bare header-like lines (pasted invite)', "Let's meet. Details below:\nFrom: Conf Room A\nSent: Projector\nTo: All staff\nSubject: Q3\nDate: Tuesday", false],
+        ['a quote block not preceded by an attribution', '> old quoted\nFrom: Me\nTo: Team\nSubject: Weekly Update', false],
+        ['a wrapped attribution whose quote it cannot safely attribute', 'Thanks!\nOn Mon, Jul 1, 2024 at 9:00 AM John Smith\n<john@example.com> wrote:\n> previous message', false],
+        ['inline replies written between quoted blocks', '> question one\nAnswer one\n> question two\nAnswer two', false],
+        ['bottom-posted replies below a Gmail-style quoted block (soft marker, unaffected by the hard-delimiter path)',
+            'On Mon, Jul 1, 2024 at 9:00 AM Alice <a@example.com> wrote:\n> Earlier message\n\nMy reply comes after the quote', false],
+        // Quotedness not established: no ">" prefixes after the delimiter.
+        ['a single-paragraph top-posted original with no ">" prefixes',
+            'Sounds good, will do.\n-----Original Message-----\nFrom: Alice\nSent: Monday\nTo: Bob\nSubject: Q3 planning\n\nHi Bob, can you confirm the Q3 numbers?', true],
+        // The exact shape that broke the earlier "preserve trailing paragraph"
+        // heuristic: a blank line after the headers, then a quoted body
+        // spanning several paragraphs, no ">" prefixes anywhere. We can no
+        // longer tell where the quote ends, so nothing is stripped (regression
+        // repro).
+        ['a multi-paragraph top-posted original rather than leak or guess', [
             'Sounds good, shipping today.',
             '-----Original Message-----',
             'From: Alice <alice@example.com>',
@@ -715,13 +578,11 @@ describe('quoted history stripping', () => {
             '',
             'Thanks,',
             'Alice',
-        ].join('\n');
-        expect(stripQuotedHistory(body)).toMatchObject({ text: body, quotedHistoryAmbiguous: true });
-    });
-
-    it('leaves a top-posted original in place when there is no blank line after the header block either', () => {
-        const body = 'Reply\n-----Original Message-----\nFrom: A\nSent: B\nTo: C\nSubject: D\nLine one of body\nLine two of body\nLine three of body';
-        expect(stripQuotedHistory(body)).toMatchObject({ text: body, quotedHistoryAmbiguous: true });
+        ].join('\n'), true],
+        ['a top-posted original with no blank line after the header block either',
+            'Reply\n-----Original Message-----\nFrom: A\nSent: B\nTo: C\nSubject: D\nLine one of body\nLine two of body\nLine three of body', true],
+    ])('keeps %s', (_label, body, quotedHistoryAmbiguous) => {
+        expect(stripQuotedHistory(body)).toMatchObject({ text: body, quotedHistoryAmbiguous });
     });
 
     it('default clean mode never deletes a bottom-posted reply typed after an Outlook delimiter (required regression test)', () => {
@@ -729,27 +590,14 @@ describe('quoted history stripping', () => {
         // mode must never have this authored line silently removed. It comes
         // back as part of the full, unstripped body, flagged as ambiguous.
         const body = 'Intro\n-----Original Message-----\nFrom: Alice\nOriginal body\n\nMy reply below the quote';
-        const stripped = stripQuotedHistory(body);
-        expect(stripped.text).toBe(body);
-        expect(stripped.text).toContain('My reply below the quote');
-        expect(stripped.quotedHistoryAmbiguous).toBe(true);
+        expect(body).toContain('My reply below the quote');
+        expect(stripQuotedHistory(body)).toMatchObject({ text: body, quotedHistoryAmbiguous: true });
 
         const result = formatMessageClean(message(body));
         expect(result.body).toBe(body);
-        expect(result.body).toContain('My reply below the quote');
         expect(result.quotedHistoryStripped).toBeUndefined();
         expect(result.quotedHistoryAmbiguous).toBe(true);
         expect(typeof result.quotedHistoryNote).toBe('string');
-    });
-
-    it('keeps inline replies written between quoted blocks', () => {
-        const body = '> question one\nAnswer one\n> question two\nAnswer two';
-        expect(stripQuotedHistory(body)).toMatchObject({ text: body, quotedHistoryAmbiguous: false });
-    });
-
-    it('keeps bottom-posted replies below a Gmail-style quoted block (soft marker, unaffected by the hard-delimiter path)', () => {
-        const body = 'On Mon, Jul 1, 2024 at 9:00 AM Alice <a@example.com> wrote:\n> Earlier message\n\nMy reply comes after the quote';
-        expect(stripQuotedHistory(body)).toMatchObject({ text: body, quotedHistoryAmbiguous: false });
     });
 
     it('keeps quoted history when includeQuoted is true, and never reports ambiguity when the check is skipped', () => {
@@ -764,32 +612,14 @@ describe('quoted history stripping', () => {
     });
 });
 
-// ---------------------------------------------------------------------------
-// getNestedHistory
-// ---------------------------------------------------------------------------
 describe('getNestedHistory', () => {
-    it('quotes text/plain body lines', () => {
-        const part = {
-            mimeType: 'text/plain',
-            body: { data: Buffer.from('Line 1\nLine 2').toString('base64') },
-        };
-        const result = getNestedHistory(part);
-        expect(result).toBe('> Line 1\n> Line 2');
-    });
-
-    it('handles already-quoted lines (no extra space)', () => {
-        const part = {
-            mimeType: 'text/plain',
-            body: { data: Buffer.from('> Already quoted').toString('base64') },
-        };
-        const result = getNestedHistory(part);
-        // Should not add extra space before '>'
-        expect(result).toBe('>> Already quoted');
-    });
-
-    it('returns empty for non-text parts with no sub-parts', () => {
-        const part = { mimeType: 'application/octet-stream' };
-        expect(getNestedHistory(part)).toBe('');
+    it.each([
+        ['quotes text/plain body lines', plainPart('Line 1\nLine 2'), '> Line 1\n> Line 2'],
+        // No extra space is added before an existing '>'.
+        ['handles already-quoted lines', plainPart('> Already quoted'), '>> Already quoted'],
+        ['returns empty for non-text parts with no sub-parts', { mimeType: 'application/octet-stream' }, ''],
+    ])('%s', (_label, part, expected) => {
+        expect(getNestedHistory(part)).toBe(expected);
     });
 });
 
@@ -818,29 +648,20 @@ describe('formatMessageForOutput', () => {
         },
     });
 
-    it("dispatches to formatMessageClean for format: 'clean'", () => {
-        const msg = fixtureMessage();
-        const result = formatMessageForOutput(msg, { format: 'clean', maxBodyChars: 3000, includeQuoted: false });
-        expect(result).toEqual(formatMessageClean(fixtureMessage(), 3000, false));
+    it.each([
+        ['formatMessageClean', { format: 'clean', maxBodyChars: 3000, includeQuoted: false }, () => formatMessageClean(fixtureMessage(), 3000, false)],
+        ['formatMessageMetadata', { format: 'metadata' }, () => formatMessageMetadata(fixtureMessage())],
+    ])('dispatches to %s', (_name, params, expected) => {
+        expect(formatMessageForOutput(fixtureMessage(), params)).toEqual(expected());
     });
 
-    it("dispatches to formatMessageMetadata for format: 'metadata'", () => {
+    it.each([
+        ["format: 'full'", { format: 'full', includeBodyHtml: false, maxBodyChars: 3000 }],
+        ['an undefined/omitted format', { maxBodyChars: 3000 }],
+    ])('falls through to processMessagePart (mutating payload in place) for %s', (_label, params) => {
         const msg = fixtureMessage();
-        const result = formatMessageForOutput(msg, { format: 'metadata' });
-        expect(result).toEqual(formatMessageMetadata(fixtureMessage()));
-    });
-
-    it("falls through to processMessagePart (mutating payload in place) for format: 'full'", () => {
-        const msg = fixtureMessage();
-        const result = formatMessageForOutput(msg, { format: 'full', includeBodyHtml: false, maxBodyChars: 3000 });
+        const result = formatMessageForOutput(msg, params);
         expect(result).toBe(msg); // same reference: full mode mutates and returns the input
-        expect(result.payload.body.data).toBe('Hello world');
-    });
-
-    it("treats an undefined/omitted format the same as 'full'", () => {
-        const msg = fixtureMessage();
-        const result = formatMessageForOutput(msg, { maxBodyChars: 3000 });
-        expect(result).toBe(msg);
         expect(result.payload.body.data).toBe('Hello world');
     });
 

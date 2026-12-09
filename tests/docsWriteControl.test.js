@@ -61,53 +61,35 @@ describe('Google Docs optimistic concurrency', () => {
         expect(getOperationCause(caught)).toBe(error);
     });
 
-    it('chains writeControl across split batches using each response revision', async () => {
+    const SPLIT_REQUESTS = [
+        { deleteContentRange: { range: { startIndex: 1, endIndex: 5 } } },
+        { insertText: { location: { index: 1 }, text: 'hello' } },
+        { updateTextStyle: { range: { startIndex: 1, endIndex: 5 }, textStyle: {}, fields: 'bold' } },
+    ];
+
+    it.each([
         // Each successful batchUpdate returns the document's new head revision.
         // The next batch must require that revision so a collaborator edit landing
-        // between our own batches is rejected as a conflict rather than applied.
+        // between our own batches is rejected as a conflict rather than applied:
+        // the first batch requires the revision from our read; each later batch
+        // the revision the previous batch produced.
+        ['chains writeControl across split batches using each response revision',
+            { requiredRevisionId: 'rev-1' },
+            [{ requiredRevisionId: 'rev-1' }, { requiredRevisionId: 'rev-after-1' }, { requiredRevisionId: 'rev-after-2' }]],
+        // A response revision must not silently start guarding a flow that never
+        // captured a revision at read time.
+        ['leaves split batches unguarded when no initial writeControl (legacy flow)',
+            undefined, [undefined, undefined, undefined]],
+    ])('%s', async (_name, initialWriteControl, sentWriteControls) => {
         let n = 0;
         const batchUpdate = jest.fn().mockImplementation(async () => ({
             data: { replies: [], writeControl: { requiredRevisionId: `rev-after-${++n}` } },
         }));
-        const docs = { documents: { batchUpdate } };
-        const requests = [
-            { deleteContentRange: { range: { startIndex: 1, endIndex: 5 } } },
-            { insertText: { location: { index: 1 }, text: 'hello' } },
-            { updateTextStyle: { range: { startIndex: 1, endIndex: 5 }, textStyle: {}, fields: 'bold' } },
-        ];
 
-        await executeBatchUpdateWithSplitting(docs, 'doc-1', requests, undefined, {
-            requiredRevisionId: 'rev-1',
-        });
+        await executeBatchUpdateWithSplitting({ documents: { batchUpdate } }, 'doc-1', SPLIT_REQUESTS, undefined, initialWriteControl);
 
         // Three phases (delete → insert → format) → three batches.
-        expect(batchUpdate.mock.calls.length).toBe(3);
-        // First batch requires the revision from our read; each later batch requires
-        // the revision the previous batch produced.
-        expect(batchUpdate.mock.calls[0][0].requestBody.writeControl).toEqual({ requiredRevisionId: 'rev-1' });
-        expect(batchUpdate.mock.calls[1][0].requestBody.writeControl).toEqual({ requiredRevisionId: 'rev-after-1' });
-        expect(batchUpdate.mock.calls[2][0].requestBody.writeControl).toEqual({ requiredRevisionId: 'rev-after-2' });
-    });
-
-    it('leaves split batches unguarded when no initial writeControl (legacy flow)', async () => {
-        // A response revision must not silently start guarding a flow that never
-        // captured a revision at read time.
-        const batchUpdate = jest.fn().mockResolvedValue({
-            data: { replies: [], writeControl: { requiredRevisionId: 'rev-x' } },
-        });
-        const docs = { documents: { batchUpdate } };
-        const requests = [
-            { deleteContentRange: { range: { startIndex: 1, endIndex: 5 } } },
-            { insertText: { location: { index: 1 }, text: 'hello' } },
-            { updateTextStyle: { range: { startIndex: 1, endIndex: 5 }, textStyle: {}, fields: 'bold' } },
-        ];
-
-        await executeBatchUpdateWithSplitting(docs, 'doc-1', requests, undefined, undefined);
-
-        expect(batchUpdate.mock.calls.length).toBe(3);
-        for (const call of batchUpdate.mock.calls) {
-            expect(call[0].requestBody.writeControl).toBeUndefined();
-        }
+        expect(batchUpdate.mock.calls.map(([{ requestBody }]) => requestBody.writeControl)).toStrictEqual(sentWriteControls);
     });
 
     it('turns a revision mismatch into a friendly UserError', async () => {

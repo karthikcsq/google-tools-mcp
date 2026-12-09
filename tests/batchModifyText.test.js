@@ -6,7 +6,7 @@
 // contract the tool sells — one snapshot, no overlaps, descending application,
 // one batch, never split — plus the dryRun preview contract, where a formatting
 // -only batch has to preview as something other than "no change".
-import { describe, it, expect, jest, beforeEach } from '@jest/globals';
+import { describe, it, expect, jest } from '@jest/globals';
 
 let fakeDocs;
 let fakeDrive;
@@ -25,18 +25,10 @@ const GDocsHelpers = await import('../dist/googleDocsApiHelpers.js');
 
 const noopLog = { info() {}, error() {}, warn() {}, debug() {} };
 
-function createMockServer() {
-    const tools = new Map();
-    return {
-        addTool(def) { tools.set(def.name, def); },
-        getTool(name) { return tools.get(name); },
-    };
-}
-
 function getTool() {
-    const server = createMockServer();
-    register(server);
-    return server.getTool('batchModifyText');
+    let tool;
+    register({ addTool(def) { tool = def; } });
+    return tool;
 }
 
 /** Body from a list of paragraph texts. Each occupies [start, start+len+1). */
@@ -64,7 +56,8 @@ function rangeOf(texts, i, needle) {
     return { startIndex: start + offset, endIndex: start + offset + needle.length };
 }
 
-function makeGoogle(body, { revisionId = 'rev-read', tabId = null, color = null } = {}) {
+// `defaultBody` is what a non-tab fetch returns; it defaults to `body`.
+function makeGoogle(body, { tabId = null, color = null, defaultBody = body } = {}) {
     const batches = [];
     const documentsGet = jest.fn(async ({ fields, includeTabsContent }) => {
         if (fields === 'namedStyles') {
@@ -81,12 +74,12 @@ function makeGoogle(body, { revisionId = 'rev-read', tabId = null, color = null 
         if (includeTabsContent) {
             return {
                 data: {
-                    revisionId,
+                    revisionId: 'rev-read',
                     tabs: [{ tabProperties: { tabId: tabId ?? 'tab-1' }, documentTab: { body } }],
                 },
             };
         }
-        return { data: { revisionId, body } };
+        return { data: { revisionId: 'rev-read', body: defaultBody } };
     });
     const batchUpdate = jest.fn(async ({ requestBody }) => {
         batches.push({ requests: requestBody.requests, writeControl: requestBody.writeControl });
@@ -102,26 +95,31 @@ const TEXTS = ['Alpha one', 'Beta two', 'Gamma three'];
 let docCounter = 0;
 const nextDocId = () => `batch-doc-${Date.now()}-${docCounter += 1}`;
 
+/** A fresh document read at rev-read, plus `execute(args)` bound to it. */
+function setup(texts = TEXTS, googleOptions) {
+    const documentId = nextDocId();
+    const google = makeGoogle(buildBody(texts), googleOptions);
+    trackRead(documentId, null, 'old', 'rev-read');
+    const execute = (args) => getTool().execute({ documentId, ...args }, { log: noopLog });
+    return { ...google, execute };
+}
+
 describe('batchModifyText — atomicity and ordering contract', () => {
     it('applies three ascending-position edits in ONE batch, highest index first', async () => {
-        const documentId = nextDocId();
-        const { batches, batchUpdate } = makeGoogle(buildBody(TEXTS));
-        trackRead(documentId, null, 'old', 'rev-read');
+        const { batches, batchUpdate, execute } = setup();
 
-        await getTool().execute({
-            documentId,
+        await execute({
             operations: [
                 { target: rangeOf(TEXTS, 0, 'one'), text: 'ONE' },
                 { target: rangeOf(TEXTS, 1, 'two'), text: 'TWO' },
                 { target: rangeOf(TEXTS, 2, 'three'), text: 'THREE' },
             ],
-        }, { log: noopLog });
+        });
 
         expect(batchUpdate).toHaveBeenCalledTimes(1);
-        const requests = batches[0].requests;
         // Every delete carries a strictly decreasing startIndex: that is what
         // makes all three callers' indices simultaneously valid.
-        const deleteStarts = requests
+        const deleteStarts = batches[0].requests
             .filter((r) => r.deleteContentRange)
             .map((r) => r.deleteContentRange.range.startIndex);
         expect(deleteStarts).toEqual([...deleteStarts].sort((a, b) => b - a));
@@ -131,98 +129,59 @@ describe('batchModifyText — atomicity and ordering contract', () => {
     });
 
     it('sends the whole batch under one writeControl from the guard', async () => {
-        const documentId = nextDocId();
-        const { batches } = makeGoogle(buildBody(TEXTS));
-        trackRead(documentId, null, 'old', 'rev-read');
+        const { batches, execute } = setup();
 
-        await getTool().execute({
-            documentId,
+        await execute({
             operations: [
                 { target: rangeOf(TEXTS, 0, 'one'), text: 'ONE' },
                 { target: rangeOf(TEXTS, 2, 'three'), text: 'THREE' },
             ],
-        }, { log: noopLog });
+        });
 
         expect(batches).toHaveLength(1);
         expect(batches[0].writeControl).toEqual({ requiredRevisionId: 'rev-read' });
     });
 
-    it('rejects overlapping operations by name, before any write', async () => {
-        const documentId = nextDocId();
-        const { batchUpdate } = makeGoogle(buildBody(TEXTS));
-        trackRead(documentId, null, 'old', 'rev-read');
-
-        const first = rangeOf(TEXTS, 0, 'Alpha one');
-        const second = rangeOf(TEXTS, 0, 'one');
-        await expect(getTool().execute({
-            documentId,
-            operations: [
-                { target: first, text: 'X', label: 'headline' },
-                { target: second, text: 'Y', label: 'word' },
-            ],
-        }, { log: noopLog })).rejects.toThrow(/operation 1 \("headline"\).*operation 2 \("word"\).*ranges overlap/s);
-
-        expect(batchUpdate).not.toHaveBeenCalled();
-    });
-
-    it('rejects an insertion point that lands inside another operation\'s range', async () => {
-        const documentId = nextDocId();
-        makeGoogle(buildBody(TEXTS));
-        trackRead(documentId, null, 'old', 'rev-read');
-
-        const range = rangeOf(TEXTS, 0, 'Alpha one');
-        await expect(getTool().execute({
-            documentId,
-            operations: [
-                { target: range, text: 'X' },
-                { target: { insertionIndex: range.startIndex + 2 }, text: 'Y' },
-            ],
-        }, { log: noopLog })).rejects.toThrow(/inserts text inside the range the other replaces/);
-    });
-
-    // Fix 8: an insertion point exactly AT a range operation's startIndex
-    // used to be accepted, but after sorting both land at the same index and
-    // caller order silently decides which text comes first — exactly the
-    // ambiguity the overlap contract exists to reject. The boundary at
-    // endIndex stays legal (covered by the "touch at a boundary" test above).
-    it('rejects an insertion point exactly at a range operation\'s startIndex, by name', async () => {
-        const documentId = nextDocId();
-        const { batchUpdate } = makeGoogle(buildBody(TEXTS));
-        trackRead(documentId, null, 'old', 'rev-read');
-
-        const range = rangeOf(TEXTS, 0, 'one'); // e.g. startIndex 10, endIndex 20-ish
-        await expect(getTool().execute({
-            documentId,
-            operations: [
-                { target: range, text: 'REPLACED', label: 'range-op' },
-                { target: { insertionIndex: range.startIndex }, text: 'X', label: 'point-op' },
-            ],
-        }, { log: noopLog })).rejects.toThrow(/operation 1 \("range-op"\).*operation 2 \("point-op"\)/s);
-
+    const wholeFirst = rangeOf(TEXTS, 0, 'Alpha one');
+    const wordOne = rangeOf(TEXTS, 0, 'one');
+    it.each([
+        ['overlapping operations by name', [
+            { target: wholeFirst, text: 'X', label: 'headline' },
+            { target: wordOne, text: 'Y', label: 'word' },
+        ], /operation 1 \("headline"\).*operation 2 \("word"\).*ranges overlap/s],
+        ['an insertion point that lands inside another operation\'s range', [
+            { target: wholeFirst, text: 'X' },
+            { target: { insertionIndex: wholeFirst.startIndex + 2 }, text: 'Y' },
+        ], /inserts text inside the range the other replaces/],
+        // Fix 8: an insertion point exactly AT a range operation's startIndex
+        // used to be accepted, but after sorting both land at the same index and
+        // caller order silently decides which text comes first — exactly the
+        // ambiguity the overlap contract exists to reject. The boundary at
+        // endIndex stays legal (covered by the "touch at a boundary" test below).
+        ['an insertion point exactly at a range operation\'s startIndex, by name', [
+            { target: wordOne, text: 'REPLACED', label: 'range-op' },
+            { target: { insertionIndex: wordOne.startIndex }, text: 'X', label: 'point-op' },
+        ], /operation 1 \("range-op"\).*operation 2 \("point-op"\)/s],
+    ])('rejects %s, before any write', async (_name, operations, message) => {
+        const { batchUpdate, execute } = setup();
+        await expect(execute({ operations })).rejects.toThrow(message);
         expect(batchUpdate).not.toHaveBeenCalled();
     });
 
     it('allows two edits that merely touch at a boundary', async () => {
-        const documentId = nextDocId();
-        const { batchUpdate } = makeGoogle(buildBody(TEXTS));
-        trackRead(documentId, null, 'old', 'rev-read');
+        const { batchUpdate, execute } = setup();
 
         const a = rangeOf(TEXTS, 0, 'Alpha');
         const b = { startIndex: a.endIndex, endIndex: a.endIndex + 4 };
-        await getTool().execute({
-            documentId,
-            operations: [{ target: a, text: 'A' }, { target: b, text: 'B' }],
-        }, { log: noopLog });
+        await execute({ operations: [{ target: a, text: 'A' }, { target: b, text: 'B' }] });
         expect(batchUpdate).toHaveBeenCalledTimes(1);
     });
 
     it('refuses rather than splits when the batch exceeds the request cap', async () => {
-        const documentId = nextDocId();
         // 81 operations x 5 requests each (delete, insert, default-colour
         // paint, text style, paragraph style) = 405, just over the cap.
         const texts = Array.from({ length: 90 }, (_, i) => `Line ${String(i).padStart(3, '0')} body`);
-        const { batchUpdate } = makeGoogle(buildBody(texts), { color: { red: 0.1 } });
-        trackRead(documentId, null, 'old', 'rev-read');
+        const { batchUpdate, execute } = setup(texts, { color: { red: 0.1 } });
 
         const operations = Array.from({ length: 81 }, (_, i) => ({
             target: rangeOf(texts, i, 'body'),
@@ -231,13 +190,8 @@ describe('batchModifyText — atomicity and ordering contract', () => {
             paragraphStyle: { alignment: 'CENTER' },
         }));
 
-        let thrown;
-        try {
-            await getTool().execute({ documentId, operations }, { log: noopLog });
-        } catch (error) {
-            thrown = error;
-        }
-        expect(thrown).toBeDefined();
+        const thrown = await execute({ operations }).catch((error) => error);
+        expect(thrown).toBeInstanceOf(Error);
         expect(thrown.message).toContain(`above this tool's limit of ${MAX_REQUESTS}`);
         expect(thrown.message).toContain('never split');
         // Fix 8: the real per-operation max is five requests (delete, insert,
@@ -251,15 +205,12 @@ describe('batchModifyText — atomicity and ordering contract', () => {
 
 describe('batchModifyText — request parity with modifyText', () => {
     it('emits exactly the requests buildModifyTextRequests produces per operation', async () => {
-        const documentId = nextDocId();
-        const { batches } = makeGoogle(buildBody(TEXTS), { color: { red: 0.2, green: 0.2, blue: 0.2 } });
-        trackRead(documentId, null, 'old', 'rev-read');
+        const { batches, execute } = setup(TEXTS, { color: { red: 0.2, green: 0.2, blue: 0.2 } });
 
         const target = rangeOf(TEXTS, 1, 'Beta two');
-        await getTool().execute({
-            documentId,
+        await execute({
             operations: [{ target, text: 'Beta TWO', style: { bold: true }, paragraphStyle: { alignment: 'CENTER' } }],
-        }, { log: noopLog });
+        });
 
         const expected = buildModifyTextRequests({
             startIndex: target.startIndex,
@@ -274,15 +225,9 @@ describe('batchModifyText — request parity with modifyText', () => {
     });
 
     it('normalizes literal \\n and \\t exactly as modifyText does', async () => {
-        const documentId = nextDocId();
-        const { batches } = makeGoogle(buildBody(TEXTS));
-        trackRead(documentId, null, 'old', 'rev-read');
+        const { batches, execute } = setup();
 
-        const target = rangeOf(TEXTS, 0, 'Alpha one');
-        await getTool().execute({
-            documentId,
-            operations: [{ target, text: 'first\\nsecond\\tindented' }],
-        }, { log: noopLog });
+        await execute({ operations: [{ target: rangeOf(TEXTS, 0, 'Alpha one'), text: 'first\\nsecond\\tindented' }] });
 
         const inserted = batches[0].requests.find((r) => r.insertText).insertText.text;
         expect(inserted).toBe('first\nsecond\tindented');
@@ -291,94 +236,63 @@ describe('batchModifyText — request parity with modifyText', () => {
 });
 
 describe('batchModifyText — snapshot target resolution', () => {
-    it('findTextRangeInDoc matches findTextRange across the whole fallback chain', async () => {
-        // Exact, markdown-list-marker-stripped, and unicode-normalized fixtures:
-        // the three strategies findTextRange falls through. A snapshot resolver
-        // that only did exact matching would pass a naive test and silently
-        // change behavior for every real caller.
-        const fixtures = [
-            { texts: ['Plain exact line'], search: 'exact line' },
-            { texts: ['bullet item text'], search: '- bullet item text' },
-            { texts: ['smart ‘quoted’ words'], search: "smart 'quoted' words" },
-            { texts: ['dash — separated'], search: 'dash -- separated' },
-        ];
-        for (const fixture of fixtures) {
-            const body = buildBody(fixture.texts);
-            makeGoogle(body);
-            const viaFetch = await GDocsHelpers.findTextRange(fakeDocs, 'doc-parity', fixture.search, undefined, undefined);
-            const viaSnapshot = GDocsHelpers.findTextRangeInDoc({ body }, fixture.search, undefined, undefined);
-            expect(viaSnapshot).toEqual(viaFetch);
-            expect(viaSnapshot.startIndex).toBeGreaterThan(0);
-        }
+    // Exact, markdown-list-marker-stripped, and unicode-normalized fixtures:
+    // the three strategies findTextRange falls through. A snapshot resolver
+    // that only did exact matching would pass a naive test and silently
+    // change behavior for every real caller.
+    it.each([
+        [['Plain exact line'], 'exact line'],
+        [['bullet item text'], '- bullet item text'],
+        [['smart ‘quoted’ words'], "smart 'quoted' words"],
+        [['dash — separated'], 'dash -- separated'],
+    ])('findTextRangeInDoc matches findTextRange for %j / %j', async (texts, search) => {
+        const body = buildBody(texts);
+        makeGoogle(body);
+        const viaFetch = await GDocsHelpers.findTextRange(fakeDocs, 'doc-parity', search, undefined, undefined);
+        const viaSnapshot = GDocsHelpers.findTextRangeInDoc({ body }, search, undefined, undefined);
+        expect(viaSnapshot).toEqual(viaFetch);
+        expect(viaSnapshot.startIndex).toBeGreaterThan(0);
     });
 
     it('resolves a textToFind operation against the requested TAB, not the default body', async () => {
-        const documentId = nextDocId();
         const tabId = 'tab-target';
-        const tabTexts = ['Only in the tab'];
-        const body = buildBody(tabTexts);
-        const batches = [];
         // The default body holds DIFFERENT text at different indices. A resolver
         // that ignored tabId would either miss or hit the wrong index.
-        const defaultBody = buildBody(['padding padding padding padding', 'Only in the tab']);
-        fakeDocs = {
-            documents: {
-                get: jest.fn(async ({ fields, includeTabsContent }) => {
-                    if (fields === 'namedStyles') return { data: { namedStyles: { styles: [] } } };
-                    if (includeTabsContent) {
-                        return { data: { revisionId: 'rev-read', tabs: [{ tabProperties: { tabId }, documentTab: { body } }] } };
-                    }
-                    return { data: { revisionId: 'rev-read', body: defaultBody } };
-                }),
-                batchUpdate: jest.fn(async ({ requestBody }) => {
-                    batches.push(requestBody.requests);
-                    return { data: { writeControl: { requiredRevisionId: 'rev-1' } } };
-                }),
-            },
-        };
-        fakeDrive = { files: { get: async () => ({ data: { modifiedTime: null } }) } };
-        trackRead(documentId, null, 'old', 'rev-read');
-
-        await getTool().execute({
-            documentId,
+        const { batches, execute } = setup(['Only in the tab'], {
             tabId,
-            operations: [{ target: { textToFind: 'Only in the tab' }, text: 'REPLACED' }],
-        }, { log: noopLog });
+            defaultBody: buildBody(['padding padding padding padding', 'Only in the tab']),
+        });
 
-        const del = batches[0].find((r) => r.deleteContentRange).deleteContentRange.range;
+        await execute({ tabId, operations: [{ target: { textToFind: 'Only in the tab' }, text: 'REPLACED' }] });
+
+        const del = batches[0].requests.find((r) => r.deleteContentRange).deleteContentRange.range;
         expect(del.startIndex).toBe(1); // tab-local index, not the default body's 33
         expect(del.tabId).toBe(tabId);
     });
 
     it('names the operation when its text search finds nothing', async () => {
-        const documentId = nextDocId();
-        makeGoogle(buildBody(TEXTS));
-        trackRead(documentId, null, 'old', 'rev-read');
+        const { batchUpdate, execute } = setup();
 
-        await expect(getTool().execute({
-            documentId,
+        await expect(execute({
             operations: [
                 { target: rangeOf(TEXTS, 0, 'Alpha'), text: 'A' },
                 { target: { textToFind: 'nowhere in this document at all' }, text: 'B', label: 'missing' },
             ],
-        }, { log: noopLog })).rejects.toThrow(/Operation 2 \("missing"\)/);
+        })).rejects.toThrow(/Operation 2 \("missing"\)/);
+        expect(batchUpdate).not.toHaveBeenCalled();
     });
 });
 
 describe('batchModifyText — dryRun preview contract', () => {
-    it('writes nothing and returns a proposed-vs-current diff for text operations', async () => {
-        const documentId = nextDocId();
-        const { batchUpdate } = makeGoogle(buildBody(TEXTS));
-        trackRead(documentId, null, 'old', 'rev-read');
+    const TEXT_OPERATIONS = [
+        { target: rangeOf(TEXTS, 0, 'one'), text: 'ONE' },
+        { target: rangeOf(TEXTS, 2, 'three'), text: 'THREE' },
+    ];
 
-        const result = await getTool().execute({
-            documentId,
-            dryRun: true,
-            operations: [
-                { target: rangeOf(TEXTS, 0, 'one'), text: 'ONE' },
-                { target: rangeOf(TEXTS, 2, 'three'), text: 'THREE' },
-            ],
-        }, { log: noopLog });
+    it('writes nothing and returns a proposed-vs-current diff for text operations', async () => {
+        const { batchUpdate, execute } = setup();
+
+        const result = await execute({ dryRun: true, operations: TEXT_OPERATIONS });
 
         expect(batchUpdate).not.toHaveBeenCalled();
         expect(result).toContain('DRY RUN — nothing was written.');
@@ -390,18 +304,15 @@ describe('batchModifyText — dryRun preview contract', () => {
     });
 
     it('previews a FORMATTING-ONLY batch structurally, with an explicitly empty diff', async () => {
-        const documentId = nextDocId();
-        const { batchUpdate } = makeGoogle(buildBody(TEXTS));
-        trackRead(documentId, null, 'old', 'rev-read');
+        const { batchUpdate, execute } = setup();
 
-        const result = await getTool().execute({
-            documentId,
+        const result = await execute({
             dryRun: true,
             operations: [
                 { target: rangeOf(TEXTS, 0, 'Alpha'), style: { bold: true }, label: 'bolden' },
                 { target: rangeOf(TEXTS, 1, 'Beta'), paragraphStyle: { namedStyleType: 'HEADING_2' } },
             ],
-        }, { log: noopLog });
+        });
 
         expect(batchUpdate).not.toHaveBeenCalled();
         // The half that would be empty...
@@ -415,15 +326,9 @@ describe('batchModifyText — dryRun preview contract', () => {
     });
 
     it('reports the deletion summary for a delete-only operation', async () => {
-        const documentId = nextDocId();
-        makeGoogle(buildBody(TEXTS));
-        trackRead(documentId, null, 'old', 'rev-read');
+        const { execute } = setup();
 
-        const result = await getTool().execute({
-            documentId,
-            dryRun: true,
-            operations: [{ target: rangeOf(TEXTS, 1, 'Beta two'), text: '' }],
-        }, { log: noopLog });
+        const result = await execute({ dryRun: true, operations: [{ target: rangeOf(TEXTS, 1, 'Beta two'), text: '' }] });
 
         expect(result).toContain('delete at');
         expect(result).toContain('removes 8 char(s): "Beta two"');
@@ -431,20 +336,8 @@ describe('batchModifyText — dryRun preview contract', () => {
     });
 
     it('a real write returns the SAME summary and diff, labelled as applied', async () => {
-        const documentId = nextDocId();
-        const operations = [
-            { target: rangeOf(TEXTS, 0, 'one'), text: 'ONE' },
-            { target: rangeOf(TEXTS, 2, 'three'), text: 'THREE' },
-        ];
-
-        makeGoogle(buildBody(TEXTS));
-        trackRead(documentId, null, 'old', 'rev-read');
-        const preview = await getTool().execute({ documentId, dryRun: true, operations }, { log: noopLog });
-
-        const documentId2 = nextDocId();
-        makeGoogle(buildBody(TEXTS));
-        trackRead(documentId2, null, 'old', 'rev-read');
-        const applied = await getTool().execute({ documentId: documentId2, operations }, { log: noopLog });
+        const preview = await setup().execute({ dryRun: true, operations: TEXT_OPERATIONS });
+        const applied = await setup().execute({ operations: TEXT_OPERATIONS });
 
         expect(applied).toContain('Applied 2 operation(s) in one atomic batchUpdate');
         expect(applied).toContain('--- APPLIED DIFF (before → after) ---');
@@ -455,35 +348,23 @@ describe('batchModifyText — dryRun preview contract', () => {
 });
 
 describe('batchModifyText — pure helpers', () => {
-    it('findOverlap treats two insertions at the same index as ambiguous', () => {
-        const ops = [
-            { position: 1, startIndex: 5, endIndex: undefined, source: { target: { insertionIndex: 5 } } },
-            { position: 2, startIndex: 5, endIndex: undefined, source: { target: { insertionIndex: 5 } } },
-        ];
-        expect(findOverlap(ops)?.reason).toMatch(/same index/);
+    const insertion = (position, index) =>
+        ({ position, startIndex: index, endIndex: undefined, source: { target: { insertionIndex: index } } });
+    const replacement = (position, startIndex, endIndex) =>
+        ({ position, startIndex, endIndex, source: { target: { startIndex, endIndex } } });
+
+    it.each([
+        ['treats two insertions at the same index as ambiguous', [insertion(1, 5), insertion(2, 5)], /same index/],
+        ['rejects an insertion point exactly at a range\'s startIndex (#fix8)',
+            [replacement(1, 10, 20), insertion(2, 10)], /inserts text inside the range/],
+    ])('findOverlap %s', (_name, ops, reason) => {
+        expect(findOverlap(ops)?.reason).toMatch(reason);
     });
 
-    it('findOverlap allows two insertions at different indices', () => {
-        const ops = [
-            { position: 1, startIndex: 5, endIndex: undefined, source: { target: { insertionIndex: 5 } } },
-            { position: 2, startIndex: 9, endIndex: undefined, source: { target: { insertionIndex: 9 } } },
-        ];
-        expect(findOverlap(ops)).toBeNull();
-    });
-
-    it('findOverlap rejects an insertion point exactly at a range\'s startIndex (#fix8)', () => {
-        const ops = [
-            { position: 1, startIndex: 10, endIndex: 20, source: { target: { startIndex: 10, endIndex: 20 } } },
-            { position: 2, startIndex: 10, endIndex: undefined, source: { target: { insertionIndex: 10 } } },
-        ];
-        expect(findOverlap(ops)?.reason).toMatch(/inserts text inside the range/);
-    });
-
-    it('findOverlap still allows an insertion point exactly at a range\'s endIndex', () => {
-        const ops = [
-            { position: 1, startIndex: 10, endIndex: 20, source: { target: { startIndex: 10, endIndex: 20 } } },
-            { position: 2, startIndex: 20, endIndex: undefined, source: { target: { insertionIndex: 20 } } },
-        ];
+    it.each([
+        ['allows two insertions at different indices', [insertion(1, 5), insertion(2, 9)]],
+        ['still allows an insertion point exactly at a range\'s endIndex', [replacement(1, 10, 20), insertion(2, 20)]],
+    ])('findOverlap %s', (_name, ops) => {
         expect(findOverlap(ops)).toBeNull();
     });
 

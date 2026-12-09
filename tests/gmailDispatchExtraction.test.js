@@ -21,26 +21,18 @@ const repoRoot = resolve(__dirname, '..');
 
 const DISPATCH_PATTERN = /params\.format === 'clean'[\s\S]{0,200}?params\.format === 'metadata'/;
 
+const source = (file) => readFileSync(resolve(repoRoot, file), 'utf8');
+
 describe('Gmail format dispatch is extracted to a single shared definition', () => {
-    it('no longer inlines the clean/metadata dispatch in gmail/messages.js', () => {
-        const src = readFileSync(resolve(repoRoot, 'dist/tools/gmail/messages.js'), 'utf8');
-        expect(src).not.toMatch(DISPATCH_PATTERN);
-    });
-
-    it('no longer inlines the clean/metadata dispatch in gmail/threads.js', () => {
-        const src = readFileSync(resolve(repoRoot, 'dist/tools/gmail/threads.js'), 'utf8');
-        expect(src).not.toMatch(DISPATCH_PATTERN);
-    });
-
-    it('both tool files call the shared formatMessageForOutput helper', () => {
-        const messagesSrc = readFileSync(resolve(repoRoot, 'dist/tools/gmail/messages.js'), 'utf8');
-        const threadsSrc = readFileSync(resolve(repoRoot, 'dist/tools/gmail/threads.js'), 'utf8');
-        expect(messagesSrc).toContain('formatMessageForOutput');
-        expect(threadsSrc).toContain('formatMessageForOutput');
-    });
+    it.each(['dist/tools/gmail/messages.js', 'dist/tools/gmail/threads.js'])(
+        '%s no longer inlines the clean/metadata dispatch and calls the shared formatMessageForOutput helper', (file) => {
+            const src = source(file);
+            expect(src).not.toMatch(DISPATCH_PATTERN);
+            expect(src).toContain('formatMessageForOutput');
+        },
+    );
 
     it('the dispatch pattern exists exactly once repo-wide: its definition in dist/helpers.js', () => {
-        const helpersSrc = readFileSync(resolve(repoRoot, 'dist/helpers.js'), 'utf8');
-        expect(helpersSrc).toMatch(DISPATCH_PATTERN);
+        expect(source('dist/helpers.js')).toMatch(DISPATCH_PATTERN);
     });
 });

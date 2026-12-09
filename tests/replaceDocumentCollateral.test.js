@@ -55,44 +55,25 @@ function buildBody(specs) {
         const text = spec.text ?? '';
         const start = index;
         const end = start + text.length + 1;
-        const run = {
+        const run = (headingId) => ({
             startIndex: start,
             endIndex: end,
             textRun: {
                 content: `${text}\n`,
-                ...(spec.link ? { textStyle: { link: { headingId: spec.link } } } : {}),
+                ...(headingId ? { textStyle: { link: { headingId } } } : {}),
             },
-        };
+        });
+        index = end;
         if (spec.cellLink) {
+            const cellParagraph = { startIndex: start, endIndex: end, paragraph: { elements: [run(spec.cellLink)] } };
             content.push({
                 startIndex: start,
                 endIndex: end,
-                table: {
-                    rows: 1,
-                    columns: 1,
-                    tableRows: [{
-                        tableCells: [{
-                            startIndex: start,
-                            endIndex: end,
-                            content: [{
-                                startIndex: start,
-                                endIndex: end,
-                                paragraph: {
-                                    elements: [{
-                                        startIndex: start,
-                                        endIndex: end,
-                                        textRun: { content: `${text}\n`, textStyle: { link: { headingId: spec.cellLink } } },
-                                    }],
-                                },
-                            }],
-                        }],
-                    }],
-                },
+                table: { rows: 1, columns: 1, tableRows: [{ tableCells: [{ startIndex: start, endIndex: end, content: [cellParagraph] }] }] },
             });
-            index = end;
             continue;
         }
-        const paragraph = { elements: [run] };
+        const paragraph = { elements: [run(spec.link)] };
         if (spec.style || spec.headingId) {
             paragraph.paragraphStyle = {
                 ...(spec.style ? { namedStyleType: spec.style } : {}),
@@ -100,7 +81,6 @@ function buildBody(specs) {
             };
         }
         content.push({ startIndex: start, endIndex: end, paragraph });
-        index = end;
     }
     return { content };
 }
@@ -183,20 +163,32 @@ const DOC = [
 const requestsOf = (batches, kind) => batches.flat().filter((r) => kind in r);
 
 let counter = 0;
-const nextDocId = () => `collateral-doc-${Date.now()}-${counter += 1}`;
+
+// Installs the Google fake for `body`, records a fresh tracked read of a new
+// document, and returns an `execute(args)` bound to that document.
+function prepare(body, googleOptions = {}) {
+    const documentId = `collateral-doc-${Date.now()}-${counter += 1}`;
+    const google = makeGoogle(body, googleOptions);
+    trackRead(documentId, null, 'old', 'rev-read');
+    const execute = (args) => getTool().execute({ documentId, ...args }, { log: noopLog });
+    return { ...google, documentId, execute };
+}
+
+function expectFragments(result, fragments) {
+    expect(fragments.length).toBeGreaterThan(0);
+    for (const fragment of fragments) {
+        if (typeof fragment === 'string') expect(result).toContain(fragment);
+        else expect(result).toMatch(fragment);
+    }
+}
 
 // --- dryRun -----------------------------------------------------------------
 
 describe('replaceDocumentWithMarkdown dryRun writes nothing at all', () => {
     it('performs no delete, no survivor cleanup, no insert, no workspace write and no post-write heading fetch', async () => {
-        const documentId = nextDocId();
-        const { calls, batchUpdate } = makeGoogle(buildBody(DOC), { comments: [comment('c1', 'Ship it by June')] });
-        trackRead(documentId, null, 'old', 'rev-read');
+        const { documentId, calls, batchUpdate, execute } = prepare(buildBody(DOC), { comments: [comment('c1', 'Ship it by June')] });
 
-        const result = await getTool().execute(
-            { documentId, markdown: '# Design Doc\n\nBrand new body.\n', dryRun: true },
-            { log: noopLog },
-        );
+        const result = await execute({ markdown: '# Design Doc\n\nBrand new body.\n', dryRun: true });
 
         // Asserted per destructive step, not as one aggregate.
         expect(batchUpdate).not.toHaveBeenCalled();          // no delete, no cleanup, no insert
@@ -205,65 +197,69 @@ describe('replaceDocumentWithMarkdown dryRun writes nothing at all', () => {
         expect(result).toContain('DRY RUN — nothing was written.');
         expect(result).toContain('No delete, no cleanup, no insert, no local working copy.');
     });
-
-    it('returns a proposed-vs-current unified diff and an explicit deletion summary', async () => {
-        const documentId = nextDocId();
-        makeGoogle(buildBody(DOC), { comments: [] });
-        trackRead(documentId, null, 'old', 'rev-read');
-
-        const result = await getTool().execute(
-            { documentId, markdown: '# Design Doc\n\nBrand new body.\n', dryRun: true },
-            { log: noopLog },
-        );
-
-        expect(result).toContain('--- DIFF (current → proposed) ---');
-        expect(result).toContain('+Brand new body.');
-        expect(result).toContain('-Ship it by June');
-        expect(result).toMatch(/Deletion summary: \d+ character\(s\) of the document body are deleted \(range 1-\d+\)/);
-        expect(result).toContain('the entire body');
-        expect(result).toContain('characters of markdown.');
-    });
 });
 
-// --- comment anchors (#93) ---------------------------------------------------
+// --- dry-run collateral reports: comment anchors (#93) and heading links (#95)
 
-describe('unresolved comment anchors are named before the body is deleted', () => {
-    it('names the unresolved comments and excludes the resolved one', async () => {
-        const documentId = nextDocId();
-        makeGoogle(buildBody(DOC), {
-            comments: [
+describe('dry-run collateral reports', () => {
+    it.each([
+        ['a proposed-vs-current unified diff and an explicit deletion summary',
+            DOC, {}, { markdown: '# Design Doc\n\nBrand new body.\n' }, [
+                '--- DIFF (current → proposed) ---', '+Brand new body.', '-Ship it by June',
+                /Deletion summary: \d+ character\(s\) of the document body are deleted \(range 1-\d+\)/,
+                'the entire body', 'characters of markdown.',
+            ]],
+        ['the unresolved comments, excluding the resolved one',
+            DOC, { comments: [
                 comment('c-unresolved-1', 'Background section text'),
                 comment('c-unresolved-2', 'Ship it by June'),
                 comment('c-resolved', 'Design Doc', { resolved: true }),
-            ],
-        });
-        trackRead(documentId, null, 'old', 'rev-read');
-
-        const result = await getTool().execute(
-            { documentId, markdown: '# New\n\nbody\n', dryRun: true },
-            { log: noopLog },
-        );
-
-        expect(result).toContain('2 unresolved comment anchor(s) will be removed');
-        expect(result).toContain('comment c-unresolved-1 by Ada on "Background section text"');
-        expect(result).toContain('comment c-unresolved-2 by Ada on "Ship it by June"');
-        expect(result).not.toContain('c-resolved');
+            ] }, { markdown: '# New\n\nbody\n' }, [
+                '2 unresolved comment anchor(s) will be removed',
+                'comment c-unresolved-1 by Ada on "Background section text"',
+                'comment c-unresolved-2 by Ada on "Ship it by June"',
+            ], ['c-resolved']],
+        // "shared phrase" appears in the preserved title paragraph AND below it,
+        // and Drive exposes the quote rather than the live anchor range, so it
+        // is reported as only MAYBE affected.
+        ['a quote on BOTH sides of a preserveTitle split as only MAYBE affected',
+            [{ text: 'Title with shared phrase', style: 'TITLE' }, { text: 'Body also has shared phrase in it' }],
+            { comments: [comment('c-ambiguous', 'shared phrase')] }, { markdown: 'new body\n', preserveTitle: true }, [
+                '1 unresolved comment anchor(s) MAY be removed', 'over-report by design', 'c-ambiguous',
+                'preserving the first paragraph as the title',
+            ]],
+        ['a comment whose quote no longer matches the document as unlocatable',
+            DOC, { comments: [comment('c-stale', 'text that is not in the document')] }, { markdown: 'x\n' },
+            ['1 unresolved comment(s) could not be located', 'c-stale']],
+        ['plainly that there is no collateral at all',
+            [{ text: 'plain text only' }], {}, { markdown: 'x\n' },
+            ['no unresolved comment anchors and no in-document heading links are affected']],
+        ['a heading link with its text and old target',
+            DOC, {}, { markdown: 'x\n' }, [
+                '1 in-document link(s) point at heading ids', '"See the roadmap" -> h.roadmap',
+                'will all be regenerated by this replace',
+            ]],
+        ['a heading link inside a TABLE CELL',
+            [{ text: 'intro' }, { text: 'link from a table', cellLink: 'h.buried' }], {}, { markdown: 'x\n' },
+            ['"link from a table" -> h.buried (inside a table)']],
+        ['collateral drawn from the TAB body, not the default body',
+            [{ text: 'tab link here', link: 'h.tabonly' }], { tabId: 'tab-7' }, { tabId: 'tab-7', markdown: 'x\n' },
+            ['"tab link here" -> h.tabonly', 'tab "tab-7"']],
+    ])('reports %s', async (_label, specs, googleOptions, args, expected, absent = []) => {
+        const { execute } = prepare(buildBody(specs), { comments: [], ...googleOptions });
+        const result = await execute({ ...args, dryRun: true });
+        expectFragments(result, expected);
+        for (const fragment of absent) expect(result).not.toContain(fragment);
     });
+});
 
+describe('unresolved comment anchors are named before the body is deleted', () => {
     it("onCollateral:'block' refuses the write and lists what it would have damaged", async () => {
-        const documentId = nextDocId();
-        const { batchUpdate } = makeGoogle(buildBody(DOC), { comments: [comment('c1', 'Ship it by June')] });
-        trackRead(documentId, null, 'old', 'rev-read');
+        const { batchUpdate, execute } = prepare(buildBody(DOC), { comments: [comment('c1', 'Ship it by June')] });
 
-        let thrown;
-        try {
-            await getTool().execute(
-                { documentId, markdown: '# New\n\nbody\n', onCollateral: 'block' },
-                { log: noopLog },
-            );
-        } catch (error) { thrown = error; }
+        const thrown = await execute({ markdown: '# New\n\nbody\n', onCollateral: 'block' }).catch((error) => error);
 
-        expect(thrown).toBeDefined();
+        expect(thrown).toBeInstanceOf(Error);
         expect(thrown.message).toContain('refused because onCollateral is set to "block"');
         expect(thrown.message).toContain('comment c1');
         expect(thrown.message).toContain('batchModifyText');
@@ -271,126 +267,29 @@ describe('unresolved comment anchors are named before the body is deleted', () =
     });
 
     it('follows nextPageToken and reports EVERY unresolved comment, not just the first page', async () => {
-        const documentId = nextDocId();
         // 120 comments across two pages. The hardcoded pageSize:100 of the
         // interactive listComments tool would have silently reported 100.
         const quotes = Array.from({ length: 120 }, (_, i) => `quote-${String(i).padStart(3, '0')}`);
-        const body = buildBody([{ text: quotes.join(' ') }]);
         const pages = [
             quotes.slice(0, 100).map((q, i) => comment(`c${i}`, q)),
             quotes.slice(100).map((q, i) => comment(`c${100 + i}`, q)),
         ];
-        const { commentsList } = makeGoogle(body, { comments: pages });
-        trackRead(documentId, null, 'old', 'rev-read');
+        const { commentsList, execute } = prepare(buildBody([{ text: quotes.join(' ') }]), { comments: pages });
 
-        const result = await getTool().execute(
-            { documentId, markdown: 'replacement\n', dryRun: true },
-            { log: noopLog },
-        );
+        const result = await execute({ markdown: 'replacement\n', dryRun: true });
 
         expect(commentsList).toHaveBeenCalledTimes(2);
         expect(result).toContain('120 unresolved comment anchor(s) will be removed');
         expect(result).toContain('… and 95 more');
     });
 
-    it('reports a quote occurring on BOTH sides of a preserveTitle split as only MAYBE affected', async () => {
-        const documentId = nextDocId();
-        // "shared phrase" appears in the preserved title paragraph AND below it,
-        // and Drive exposes the quote rather than the live anchor range.
-        const body = buildBody([
-            { text: 'Title with shared phrase', style: 'TITLE' },
-            { text: 'Body also has shared phrase in it' },
-        ]);
-        makeGoogle(body, { comments: [comment('c-ambiguous', 'shared phrase')] });
-        trackRead(documentId, null, 'old', 'rev-read');
-
-        const result = await getTool().execute(
-            { documentId, markdown: 'new body\n', preserveTitle: true, dryRun: true },
-            { log: noopLog },
-        );
-
-        expect(result).toContain('1 unresolved comment anchor(s) MAY be removed');
-        expect(result).toContain('over-report by design');
-        expect(result).toContain('c-ambiguous');
-        expect(result).toContain('preserving the first paragraph as the title');
-    });
-
-    it('reports a comment whose quote no longer matches the document as unlocatable', async () => {
-        const documentId = nextDocId();
-        makeGoogle(buildBody(DOC), { comments: [comment('c-stale', 'text that is not in the document')] });
-        trackRead(documentId, null, 'old', 'rev-read');
-
-        const result = await getTool().execute({ documentId, markdown: 'x\n', dryRun: true }, { log: noopLog });
-        expect(result).toContain('1 unresolved comment(s) could not be located');
-        expect(result).toContain('c-stale');
-    });
-
     it("degrades to a stated warning under 'warn' when comments cannot be listed, and refuses under 'block'", async () => {
-        const documentId = nextDocId();
-        makeGoogle(buildBody(DOC), { driveHasComments: false });
-        trackRead(documentId, null, 'old', 'rev-read');
-
-        const warned = await getTool().execute({ documentId, markdown: 'x\n', dryRun: true }, { log: noopLog });
+        const warned = await prepare(buildBody(DOC), { driveHasComments: false }).execute({ markdown: 'x\n', dryRun: true });
         expect(warned).toContain('Comment-anchor check UNAVAILABLE');
 
-        const documentId2 = nextDocId();
-        makeGoogle(buildBody(DOC), { driveHasComments: false });
-        trackRead(documentId2, null, 'old', 'rev-read');
-        await expect(getTool().execute(
-            { documentId: documentId2, markdown: 'x\n', onCollateral: 'block' },
-            { log: noopLog },
-        )).rejects.toThrow(/UNAVAILABLE/);
-    });
-
-    it('says so plainly when there is no collateral at all', async () => {
-        const documentId = nextDocId();
-        makeGoogle(buildBody([{ text: 'plain text only' }]), { comments: [] });
-        trackRead(documentId, null, 'old', 'rev-read');
-
-        const result = await getTool().execute({ documentId, markdown: 'x\n', dryRun: true }, { log: noopLog });
-        expect(result).toContain('no unresolved comment anchors and no in-document heading links are affected');
-    });
-});
-
-// --- heading links (#95) -----------------------------------------------------
-
-describe('in-document heading links are detected before the ids are regenerated', () => {
-    it('warns with the link text and the old target', async () => {
-        const documentId = nextDocId();
-        makeGoogle(buildBody(DOC), { comments: [] });
-        trackRead(documentId, null, 'old', 'rev-read');
-
-        const result = await getTool().execute({ documentId, markdown: 'x\n', dryRun: true }, { log: noopLog });
-        expect(result).toContain('1 in-document link(s) point at heading ids');
-        expect(result).toContain('"See the roadmap" -> h.roadmap');
-        expect(result).toContain('will all be regenerated by this replace');
-    });
-
-    it('finds a heading link inside a TABLE CELL', async () => {
-        const documentId = nextDocId();
-        const body = buildBody([
-            { text: 'intro' },
-            { text: 'link from a table', cellLink: 'h.buried' },
-        ]);
-        makeGoogle(body, { comments: [] });
-        trackRead(documentId, null, 'old', 'rev-read');
-
-        const result = await getTool().execute({ documentId, markdown: 'x\n', dryRun: true }, { log: noopLog });
-        expect(result).toContain('"link from a table" -> h.buried (inside a table)');
-    });
-
-    it('draws collateral from the TAB body, not the default body', async () => {
-        const documentId = nextDocId();
-        const tabBody = buildBody([{ text: 'tab link here', link: 'h.tabonly' }]);
-        makeGoogle(tabBody, { comments: [], tabId: 'tab-7' });
-        trackRead(documentId, null, 'old', 'rev-read');
-
-        const result = await getTool().execute(
-            { documentId, tabId: 'tab-7', markdown: 'x\n', dryRun: true },
-            { log: noopLog },
-        );
-        expect(result).toContain('"tab link here" -> h.tabonly');
-        expect(result).toContain('tab "tab-7"');
+        const { batchUpdate, execute } = prepare(buildBody(DOC), { driveHasComments: false });
+        await expect(execute({ markdown: 'x\n', onCollateral: 'block' })).rejects.toThrow(/UNAVAILABLE/);
+        expect(batchUpdate).not.toHaveBeenCalled();
     });
 });
 
@@ -398,19 +297,14 @@ describe('in-document heading links are detected before the ids are regenerated'
 
 describe('a real write reports what it did', () => {
     it('returns the post-write heading map from a narrow mask, with new ids', async () => {
-        const documentId = nextDocId();
         const postWriteBody = buildBody([
             { text: 'Fresh Title', style: 'TITLE', headingId: 'h.new-title' },
             { text: 'Fresh Section', style: 'HEADING_1', headingId: 'h.new-section' },
             { text: 'Unanchored', style: 'HEADING_2' },
         ]);
-        const { calls, documentsGet, batchUpdate } = makeGoogle(buildBody(DOC), { comments: [], postWriteBody });
-        trackRead(documentId, null, 'old', 'rev-read');
+        const { calls, documentsGet, batchUpdate, execute } = prepare(buildBody(DOC), { comments: [], postWriteBody });
 
-        const result = await getTool().execute(
-            { documentId, markdown: '# Fresh Title\n\n# Fresh Section\n\n## Unanchored\n' },
-            { log: noopLog },
-        );
+        const result = await execute({ markdown: '# Fresh Title\n\n# Fresh Section\n\n## Unanchored\n' });
 
         expect(batchUpdate).toHaveBeenCalled();
         expect(calls.headingMap).toBe(1);
@@ -425,14 +319,9 @@ describe('a real write reports what it did', () => {
     });
 
     it('returns the applied diff alongside the success message', async () => {
-        const documentId = nextDocId();
-        makeGoogle(buildBody(DOC), { comments: [] });
-        trackRead(documentId, null, 'old', 'rev-read');
+        const { execute } = prepare(buildBody(DOC), { comments: [] });
 
-        const result = await getTool().execute(
-            { documentId, markdown: '# Design Doc\n\nCompletely different body.\n' },
-            { log: noopLog },
-        );
+        const result = await execute({ markdown: '# Design Doc\n\nCompletely different body.\n' });
 
         expect(result).toContain('Successfully replaced document content');
         expect(result).toContain('--- APPLIED DIFF (before → after) ---');
@@ -441,14 +330,9 @@ describe('a real write reports what it did', () => {
     });
 
     it('still deletes and inserts once collateral is only warned about', async () => {
-        const documentId = nextDocId();
-        const { batches } = makeGoogle(buildBody(DOC), { comments: [comment('c1', 'Ship it by June')] });
-        trackRead(documentId, null, 'old', 'rev-read');
+        const { batches, execute } = prepare(buildBody(DOC), { comments: [comment('c1', 'Ship it by June')] });
 
-        const result = await getTool().execute(
-            { documentId, markdown: '# New\n\nbody\n', onCollateral: 'warn' },
-            { log: noopLog },
-        );
+        const result = await execute({ markdown: '# New\n\nbody\n', onCollateral: 'warn' });
 
         expect(requestsOf(batches, 'deleteContentRange')).not.toHaveLength(0);
         expect(requestsOf(batches, 'insertText')).not.toHaveLength(0);

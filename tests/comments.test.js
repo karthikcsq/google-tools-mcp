@@ -37,6 +37,17 @@ jest.unstable_mockModule('../dist/clients.js', () => ({
     },
 }));
 
+/** A Drive comment resource with sensible defaults. */
+const driveComment = (id, overrides = {}) => ({
+    id,
+    content: `${id} content`,
+    author: { displayName: 'Alice', me: false },
+    resolved: false,
+    replies: [],
+    ...overrides,
+});
+const reply = (id, me, content = 'ack') => ({ id, content, author: { displayName: me ? 'Me' : 'Alice', me }, createdTime: `t-${id}` });
+
 describe('Docs comment tools (#86)', () => {
     let tools;
 
@@ -54,21 +65,31 @@ describe('Docs comment tools (#86)', () => {
     const docId = 'doc-123';
     const log = { info() {}, error() {} };
     const execute = (name, args) => tools.get(name).execute(args, { log });
+    const LIST_ARGS = { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false };
+    /** Serve one listComments page and return the parsed tool output. */
+    const listPage = async (data, overrides = {}) => {
+        commentsList.mockResolvedValueOnce({ data });
+        return JSON.parse(await execute('listComments', { ...LIST_ARGS, ...overrides }));
+    };
 
     // -------------------------------------------------------------------
     // resolve -> verify
     // -------------------------------------------------------------------
     describe('resolveComment', () => {
-        it('resolves via replies.create with action: resolve, verifies, and never calls comments.update', async () => {
+        it.each([
+            ['without a note', undefined, { action: 'resolve' }],
+            // An optional note passes through as the resolve reply content.
+            ['with a note', 'Addressed in latest revision.', { action: 'resolve', content: 'Addressed in latest revision.' }],
+        ])('resolves via replies.create %s, verifies, and never calls comments.update', async (_label, note, requestBody) => {
             repliesCreate.mockResolvedValueOnce({ data: { id: 'reply-1', action: 'resolve' } });
             commentsGet.mockResolvedValueOnce({ data: { resolved: true } });
 
-            const result = await execute('resolveComment', { documentId: docId, commentId: 'c1' });
+            const result = await execute('resolveComment', { documentId: docId, commentId: 'c1', note });
 
             expect(repliesCreate).toHaveBeenCalledWith(expect.objectContaining({
                 fileId: docId,
                 commentId: 'c1',
-                requestBody: expect.objectContaining({ action: 'resolve' }),
+                requestBody: expect.objectContaining(requestBody),
             }));
             expect(commentsGet).toHaveBeenCalledWith(expect.objectContaining({
                 fileId: docId,
@@ -77,17 +98,6 @@ describe('Docs comment tools (#86)', () => {
             }));
             expect(commentsUpdate).not.toHaveBeenCalled();
             expect(result).toContain('has been marked as resolved');
-        });
-
-        it('passes an optional note through as the resolve reply content', async () => {
-            repliesCreate.mockResolvedValueOnce({ data: { id: 'reply-2', action: 'resolve' } });
-            commentsGet.mockResolvedValueOnce({ data: { resolved: true } });
-
-            await execute('resolveComment', { documentId: docId, commentId: 'c1', note: 'Addressed in latest revision.' });
-
-            expect(repliesCreate).toHaveBeenCalledWith(expect.objectContaining({
-                requestBody: expect.objectContaining({ content: 'Addressed in latest revision.' }),
-            }));
         });
 
         it('throws a hard failure (not a soft apology) when verification shows the comment is still unresolved', async () => {
@@ -105,28 +115,18 @@ describe('Docs comment tools (#86)', () => {
     // -------------------------------------------------------------------
     describe('listComments: reply metadata', () => {
         it('reports accurate replyCount and reply metadata for a commented thread', async () => {
-            commentsList.mockResolvedValueOnce({
-                data: {
-                    comments: [
-                        {
-                            id: 'c1',
-                            content: 'Please clarify this paragraph.',
-                            quotedFileContent: { value: 'the quoted text' },
-                            author: { displayName: 'Alice', me: false },
-                            createdTime: '2026-08-01T00:00:00Z',
-                            modifiedTime: '2026-08-02T00:00:00Z',
-                            resolved: false,
-                            replies: [
-                                { id: 'r1', content: 'Sure, here is why.', action: null, author: { displayName: 'Bob', me: true }, createdTime: '2026-08-01T01:00:00Z' },
-                                { id: 'r2', content: 'Thanks, makes sense.', action: null, author: { displayName: 'Alice', me: false }, createdTime: '2026-08-01T02:00:00Z' },
-                            ],
-                        },
+            const result = await listPage({
+                comments: [driveComment('c1', {
+                    content: 'Please clarify this paragraph.',
+                    quotedFileContent: { value: 'the quoted text' },
+                    createdTime: '2026-08-01T00:00:00Z',
+                    modifiedTime: '2026-08-02T00:00:00Z',
+                    replies: [
+                        { id: 'r1', content: 'Sure, here is why.', action: null, author: { displayName: 'Bob', me: true }, createdTime: '2026-08-01T01:00:00Z' },
+                        { id: 'r2', content: 'Thanks, makes sense.', action: null, author: { displayName: 'Alice', me: false }, createdTime: '2026-08-01T02:00:00Z' },
                     ],
-                },
+                })],
             });
-
-            const raw = await execute('listComments', { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false });
-            const result = JSON.parse(raw);
 
             expect(result.comments).toHaveLength(1);
             expect(result.comments[0].replyCount).toBe(2);
@@ -138,9 +138,7 @@ describe('Docs comment tools (#86)', () => {
         });
 
         it('requests replies and modifiedTime in the field mask', async () => {
-            commentsList.mockResolvedValueOnce({ data: { comments: [] } });
-
-            await execute('listComments', { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false });
+            await listPage({ comments: [] });
 
             const fields = commentsList.mock.calls[0][0].fields;
             expect(fields).toContain('replies(');
@@ -154,16 +152,7 @@ describe('Docs comment tools (#86)', () => {
     // -------------------------------------------------------------------
     describe('listComments: incremental filtering and pagination', () => {
         it('forwards updatedAfter as startModifiedTime, and includeDeleted/maxResults visibly alter the request', async () => {
-            commentsList.mockResolvedValueOnce({ data: { comments: [] } });
-
-            await execute('listComments', {
-                    documentId: docId,
-                    maxResults: 10,
-                    includeDeleted: true,
-                    includeQuotedText: true,
-                    unansweredOnly: false,
-                    updatedAfter: '2026-08-01T00:00:00.000Z',
-                });
+            await listPage({ comments: [] }, { maxResults: 10, includeDeleted: true, updatedAfter: '2026-08-01T00:00:00.000Z' });
 
             expect(commentsList).toHaveBeenCalledWith(expect.objectContaining({
                 fileId: docId,
@@ -174,33 +163,17 @@ describe('Docs comment tools (#86)', () => {
         });
 
         it('does not send startModifiedTime when updatedAfter is omitted', async () => {
-            commentsList.mockResolvedValueOnce({ data: { comments: [] } });
-
-            await execute('listComments', { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false });
+            await listPage({ comments: [] });
 
             expect(commentsList.mock.calls[0][0]).not.toHaveProperty('startModifiedTime');
         });
 
         it('walks a two-page result set: first call returns nextPageToken, second call with that pageToken returns page two', async () => {
-            commentsList.mockResolvedValueOnce({
-                data: {
-                    nextPageToken: 'page-2-token',
-                    comments: [{ id: 'c1', content: 'first page comment', author: {}, resolved: false, replies: [] }],
-                },
-            });
-            commentsList.mockResolvedValueOnce({
-                data: {
-                    comments: [{ id: 'c2', content: 'second page comment', author: {}, resolved: false, replies: [] }],
-                },
-            });
-
-            const firstRaw = await execute('listComments', { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false });
-            const firstPage = JSON.parse(firstRaw);
+            const firstPage = await listPage({ nextPageToken: 'page-2-token', comments: [driveComment('c1', { author: {} })] });
             expect(firstPage.comments.map((c) => c.id)).toEqual(['c1']);
             expect(firstPage.nextPageToken).toBe('page-2-token');
 
-            const secondRaw = await execute('listComments', { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false, pageToken: firstPage.nextPageToken });
-            const secondPage = JSON.parse(secondRaw);
+            const secondPage = await listPage({ comments: [driveComment('c2', { author: {} })] }, { pageToken: firstPage.nextPageToken });
             expect(secondPage.comments.map((c) => c.id)).toEqual(['c2']);
             expect(secondPage.nextPageToken).toBeUndefined();
             expect(commentsList.mock.calls[1][0].pageToken).toBe('page-2-token');
@@ -213,19 +186,12 @@ describe('Docs comment tools (#86)', () => {
         // real server's schema-application layer, same as every other test
         // here), so the default is asserted against the schema directly,
         // exactly what the real server runs before execute() ever sees args.
-        it('schema default for maxResults is 100, not 50', () => {
-            const parsed = tools.get('listComments').parameters.parse({ documentId: docId });
-            expect(parsed.maxResults).toBe(100);
-        });
-
-        it('sends pageSize 100 to the Drive API when maxResults is omitted (via schema default)', async () => {
+        it('defaults maxResults to 100 in the schema and sends pageSize 100 to the Drive API', async () => {
             commentsList.mockResolvedValueOnce({ data: { comments: [] } });
             const parsed = tools.get('listComments').parameters.parse({ documentId: docId });
+            expect(parsed.maxResults).toBe(100);
 
-            await tools.get('listComments').execute(
-                parsed,
-                { log: { info: () => {}, error: () => {} } },
-            );
+            await tools.get('listComments').execute(parsed, { log });
 
             expect(commentsList.mock.calls[0][0].pageSize).toBe(100);
         });
@@ -235,6 +201,7 @@ describe('Docs comment tools (#86)', () => {
     // update-in-place
     // -------------------------------------------------------------------
     describe('updateComment', () => {
+        // The exact requestBody also proves resolved status is never touched.
         it('sends only { content } in requestBody and surfaces modifiedTime', async () => {
             commentsUpdate.mockResolvedValueOnce({ data: { id: 'c1', content: 'edited text', modifiedTime: '2026-08-05T00:00:00Z' } });
 
@@ -248,15 +215,6 @@ describe('Docs comment tools (#86)', () => {
             });
             expect(result).toContain('2026-08-05T00:00:00Z');
         });
-
-        it('does not touch resolved status', async () => {
-            commentsUpdate.mockResolvedValueOnce({ data: { id: 'c1', content: 'x', modifiedTime: 't' } });
-
-            await execute('updateComment', { documentId: docId, commentId: 'c1', content: 'x' });
-
-            const body = commentsUpdate.mock.calls[0][0].requestBody;
-            expect(body).not.toHaveProperty('resolved');
-        });
     });
 
     // -------------------------------------------------------------------
@@ -264,59 +222,21 @@ describe('Docs comment tools (#86)', () => {
     // -------------------------------------------------------------------
     describe('listComments: unansweredOnly filter and content truncation', () => {
         const baseComments = () => [
-            {
-                id: 'unanswered-no-replies',
-                content: 'No one has replied yet.',
-                author: { displayName: 'Alice', me: false },
-                resolved: false,
-                replies: [],
-            },
-            {
-                id: 'unanswered-last-reply-other',
-                content: 'Still open, last reply from someone else.',
-                author: { displayName: 'Alice', me: false },
-                resolved: false,
-                replies: [
-                    { id: 'r1', content: 'ack', author: { displayName: 'Alice', me: false }, createdTime: 't1' },
-                ],
-            },
-            {
-                id: 'answered-last-reply-me',
-                content: 'I already answered this.',
-                author: { displayName: 'Alice', me: false },
-                resolved: false,
-                replies: [
-                    { id: 'r2', content: 'done', author: { displayName: 'Me', me: true }, createdTime: 't2' },
-                ],
-            },
-            {
-                id: 'resolved-comment',
-                content: 'Resolved thread.',
-                author: { displayName: 'Alice', me: false },
-                resolved: true,
-                replies: [],
-            },
+            driveComment('unanswered-no-replies'),
+            driveComment('unanswered-last-reply-other', { replies: [reply('r1', false)] }),
+            driveComment('answered-last-reply-me', { replies: [reply('r2', true, 'done')] }),
+            driveComment('resolved-comment', { resolved: true }),
         ];
 
-        it('unansweredOnly keeps unresolved/no-or-other-last-reply comments and drops resolved and self-answered ones', async () => {
-            commentsList.mockResolvedValueOnce({ data: { comments: baseComments() } });
+        it.each([
+            // Keeps unresolved/no-or-other-last-reply comments and drops
+            // resolved and self-answered ones.
+            [true, ['unanswered-last-reply-other', 'unanswered-no-replies']],
+            [false, ['answered-last-reply-me', 'resolved-comment', 'unanswered-last-reply-other', 'unanswered-no-replies']],
+        ])('unansweredOnly=%p returns exactly the expected comments', async (unansweredOnly, expectedIds) => {
+            const result = await listPage({ comments: baseComments() }, { unansweredOnly });
 
-            const raw = await execute('listComments', { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: true });
-            const result = JSON.parse(raw);
-
-            expect(result.comments.map((c) => c.id).sort()).toEqual([
-                'unanswered-last-reply-other',
-                'unanswered-no-replies',
-            ].sort());
-        });
-
-        it('leaves all comments when unansweredOnly is false', async () => {
-            commentsList.mockResolvedValueOnce({ data: { comments: baseComments() } });
-
-            const raw = await execute('listComments', { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false });
-            const result = JSON.parse(raw);
-
-            expect(result.comments).toHaveLength(4);
+            expect(result.comments.map((c) => c.id).sort()).toEqual(expectedIds);
         });
 
         // Fix 4(b): count is post-filter, nextPageToken is pre-filter. A page
@@ -325,73 +245,37 @@ describe('Docs comment tools (#86)', () => {
         // as "nothing left", which is wrong.
         it('adds a note when unansweredOnly filters a non-empty page down to zero, with a nextPageToken', async () => {
             const allAnswered = [
-                {
-                    id: 'answered-1',
-                    content: 'done',
-                    author: { displayName: 'Alice', me: false },
-                    resolved: false,
-                    replies: [{ id: 'r1', content: 'ack', author: { displayName: 'Me', me: true }, createdTime: 't1' }],
-                },
-                {
-                    id: 'resolved-1',
-                    content: 'resolved',
-                    author: { displayName: 'Alice', me: false },
-                    resolved: true,
-                    replies: [],
-                },
+                driveComment('answered-1', { replies: [reply('r1', true)] }),
+                driveComment('resolved-1', { resolved: true }),
             ];
-            commentsList.mockResolvedValueOnce({ data: { nextPageToken: 'page-2', comments: allAnswered } });
 
-            const raw = await execute('listComments', { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: true });
-            const result = JSON.parse(raw);
+            const result = await listPage({ nextPageToken: 'page-2', comments: allAnswered }, { unansweredOnly: true });
 
             expect(result.comments).toHaveLength(0);
             expect(result.count).toBe(0);
             expect(result.nextPageToken).toBe('page-2');
-            expect(result.note).toBeTruthy();
             expect(result.note).toMatch(/filtered out/i);
             expect(result.note).toMatch(/nextPageToken/);
         });
 
-        it('adds no note when unansweredOnly filters nothing out', async () => {
-            commentsList.mockResolvedValueOnce({ data: { comments: baseComments() } });
-
-            const raw = await execute('listComments', { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false });
-            const result = JSON.parse(raw);
-
-            expect(result.note).toBeUndefined();
-        });
-
-        it('adds no note when the fetched page was already empty', async () => {
-            commentsList.mockResolvedValueOnce({ data: { comments: [] } });
-
-            const raw = await execute('listComments', { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: true });
-            const result = JSON.parse(raw);
+        it.each([
+            ['unansweredOnly filters nothing out', baseComments, false],
+            ['the fetched page was already empty', () => [], true],
+        ])('adds no note when %s', async (_label, comments, unansweredOnly) => {
+            const result = await listPage({ comments: comments() }, { unansweredOnly });
 
             expect(result.note).toBeUndefined();
         });
 
         it('truncates comment content, reply content, and quoted text at the 2,000-char cap with a marker', async () => {
             const longText = 'x'.repeat(2500);
-            commentsList.mockResolvedValueOnce({
-                data: {
-                    comments: [
-                        {
-                            id: 'c-long',
-                            content: longText,
-                            quotedFileContent: { value: longText },
-                            author: { displayName: 'Alice', me: false },
-                            resolved: false,
-                            replies: [
-                                { id: 'r-long', content: longText, author: { displayName: 'Bob', me: false }, createdTime: 't' },
-                            ],
-                        },
-                    ],
-                },
+            const result = await listPage({
+                comments: [driveComment('c-long', {
+                    content: longText,
+                    quotedFileContent: { value: longText },
+                    replies: [reply('r-long', false, longText)],
+                })],
             });
-
-            const raw = await execute('listComments', { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false });
-            const result = JSON.parse(raw);
             const comment = result.comments[0];
 
             expect(comment.content.length).toBe(2000 + '…[truncated]'.length);
@@ -401,23 +285,9 @@ describe('Docs comment tools (#86)', () => {
         });
 
         it('omits quotedText entirely when includeQuotedText is false', async () => {
-            commentsList.mockResolvedValueOnce({
-                data: {
-                    comments: [
-                        {
-                            id: 'c1',
-                            content: 'short',
-                            quotedFileContent: { value: 'quoted' },
-                            author: { displayName: 'Alice', me: false },
-                            resolved: false,
-                            replies: [],
-                        },
-                    ],
-                },
-            });
-
-            const raw = await execute('listComments', { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: false, unansweredOnly: false });
-            const result = JSON.parse(raw);
+            const result = await listPage({
+                comments: [driveComment('c1', { content: 'short', quotedFileContent: { value: 'quoted' } })],
+            }, { includeQuotedText: false });
 
             expect(result.comments[0]).not.toHaveProperty('quotedText');
         });
@@ -437,41 +307,22 @@ describe('Docs comment tools (#86)', () => {
                 'replyToComment',
                 'resolveComment',
                 'updateComment',
-            ].sort());
+            ]);
         });
 
-        it('addComment uses the shared getDriveClient() mock, not a private client', async () => {
-            documentsGet.mockResolvedValueOnce({ data: { body: { content: [] } } });
-            commentsCreate.mockResolvedValueOnce({ data: { id: 'new-comment' } });
+        it.each([
+            ['addComment', commentsCreate, { data: { id: 'new-comment' } }, { startIndex: 1, endIndex: 5, content: 'note' }],
+            ['getComment', commentsGet, { data: { id: 'c1', author: {}, resolved: false, replies: [] } }, { commentId: 'c1' }],
+            ['replyToComment', repliesCreate, { data: { id: 'r1' } }, { commentId: 'c1', content: 'reply text' }],
+            ['deleteComment', commentsDelete, {}, { commentId: 'c1' }],
+        ])('%s uses the shared getDriveClient() mock, not a private client', async (name, mock, response, args) => {
+            if (name === 'addComment') documentsGet.mockResolvedValueOnce({ data: { body: { content: [] } } });
+            mock.mockResolvedValueOnce(response);
 
-            await execute('addComment', { documentId: docId, startIndex: 1, endIndex: 5, content: 'note' });
+            await execute(name, { documentId: docId, ...args });
 
-            expect(commentsCreate).toHaveBeenCalledTimes(1);
+            expect(mock).toHaveBeenCalledTimes(1);
             expect(getDriveClientCallCount).toBeGreaterThan(0);
-        });
-
-        it('getComment uses the shared getDriveClient() mock', async () => {
-            commentsGet.mockResolvedValueOnce({ data: { id: 'c1', author: {}, resolved: false, replies: [] } });
-
-            await execute('getComment', { documentId: docId, commentId: 'c1' });
-
-            expect(commentsGet).toHaveBeenCalledTimes(1);
-        });
-
-        it('replyToComment uses the shared getDriveClient() mock', async () => {
-            repliesCreate.mockResolvedValueOnce({ data: { id: 'r1' } });
-
-            await execute('replyToComment', { documentId: docId, commentId: 'c1', content: 'reply text' });
-
-            expect(repliesCreate).toHaveBeenCalledTimes(1);
-        });
-
-        it('deleteComment uses the shared getDriveClient() mock', async () => {
-            commentsDelete.mockResolvedValueOnce({});
-
-            await execute('deleteComment', { documentId: docId, commentId: 'c1' });
-
-            expect(commentsDelete).toHaveBeenCalledTimes(1);
         });
 
         // getAuthClient is wired to throw in this suite's mock, so any tool
@@ -487,14 +338,13 @@ describe('Docs comment tools (#86)', () => {
             documentsGet.mockResolvedValueOnce({ data: { body: { content: [] } } });
             commentsCreate.mockResolvedValueOnce({ data: { id: 'new' } });
 
-            const log = { info: () => {}, error: () => {} };
-            await tools.get('listComments').execute({ documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false }, { log });
-            await tools.get('getComment').execute({ documentId: docId, commentId: 'c1' }, { log });
-            await tools.get('resolveComment').execute({ documentId: docId, commentId: 'c1' }, { log });
-            await tools.get('updateComment').execute({ documentId: docId, commentId: 'c1', content: 'x' }, { log });
-            await tools.get('deleteComment').execute({ documentId: docId, commentId: 'c1' }, { log });
-            await tools.get('addComment').execute({ documentId: docId, startIndex: 1, endIndex: 5, content: 'note' }, { log });
-            await tools.get('replyToComment').execute({ documentId: docId, commentId: 'c1', content: 'reply' }, { log });
+            await execute('listComments', LIST_ARGS);
+            await execute('getComment', { documentId: docId, commentId: 'c1' });
+            await execute('resolveComment', { documentId: docId, commentId: 'c1' });
+            await execute('updateComment', { documentId: docId, commentId: 'c1', content: 'x' });
+            await execute('deleteComment', { documentId: docId, commentId: 'c1' });
+            await execute('addComment', { documentId: docId, startIndex: 1, endIndex: 5, content: 'note' });
+            await execute('replyToComment', { documentId: docId, commentId: 'c1', content: 'reply' });
 
             // If any tool had called getAuthClient(), it would have thrown
             // synchronously inside its try/catch and surfaced as a
@@ -511,8 +361,7 @@ describe('Docs comment tools (#86)', () => {
         it.each([
             ['resolveComment', repliesCreate, { documentId: docId, commentId: 'c1' },
                 'resolve document comment', 'ECONNRESET some internal detail', ['ECONNRESET', 'some internal detail']],
-            ['listComments', commentsList,
-                { documentId: docId, maxResults: 50, includeDeleted: false, includeQuotedText: true, unansweredOnly: false },
+            ['listComments', commentsList, LIST_ARGS,
                 'list document comments', 'raw internal stack trace text', ['raw internal stack trace text']],
             ['updateComment', commentsUpdate, { documentId: docId, commentId: 'c1', content: 'x' },
                 'update document comment', 'raw internal stack trace text', ['raw internal stack trace text']],

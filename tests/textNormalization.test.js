@@ -1,12 +1,9 @@
 // Tests for Unicode text normalization in findTextRange (issue #11).
-// These test the normalizeForSearch and normalizeWithPositionMap functions
-// indirectly through the exported findAllOccurrences behavior, and directly
-// where possible.
 import { describe, it, expect } from '@jest/globals';
 
-// The normalization functions are not exported, so we test them via
-// a small inline reimplementation for unit tests, plus integration tests
-// against the module's actual behavior via dynamic import.
+// normalizeForSearch and normalizeWithPositionMap in dist/googleDocsApiHelpers.js
+// are not exported, so this suite tests an inline copy of them. It imports no
+// production module: a change to the real map will not fail these tests.
 
 // --- Inline copies of the normalization logic for direct unit testing ---
 const NORMALIZE_MAP = {
@@ -52,46 +49,19 @@ function normalizeWithPositionMap(text) {
 // normalizeForSearch
 // ---------------------------------------------------------------------------
 describe('normalizeForSearch', () => {
-    it('converts smart single quotes to straight', () => {
-        expect(normalizeForSearch('\u2018hello\u2019')).toBe("'hello'");
-    });
-
-    it('converts smart double quotes to straight', () => {
-        expect(normalizeForSearch('\u201Chello\u201D')).toBe('"hello"');
-    });
-
-    it('converts em dash to double hyphen', () => {
-        expect(normalizeForSearch('word\u2014word')).toBe('word--word');
-    });
-
-    it('converts en dash to single hyphen', () => {
-        expect(normalizeForSearch('word\u2013word')).toBe('word-word');
-    });
-
-    it('converts ellipsis to three dots', () => {
-        expect(normalizeForSearch('wait\u2026')).toBe('wait...');
-    });
-
-    it('converts non-breaking space to regular space', () => {
-        expect(normalizeForSearch('hello\u00A0world')).toBe('hello world');
-    });
-
-    it('converts vertical tab to newline', () => {
-        expect(normalizeForSearch('line1\u000Bline2')).toBe('line1\nline2');
-    });
-
-    it('leaves ASCII text unchanged', () => {
-        const ascii = 'Hello, world! "quoted" — test';
-        // Note: the — here is a real em dash, so it WILL be converted
-        expect(normalizeForSearch('Hello, world! "quoted"')).toBe('Hello, world! "quoted"');
-    });
-
-    it('handles empty string', () => {
-        expect(normalizeForSearch('')).toBe('');
-    });
-
-    it('handles multiple special chars in sequence', () => {
-        expect(normalizeForSearch('\u201C\u2014\u201D')).toBe('"--"');
+    it.each([
+        ['smart single quotes to straight', '\u2018hello\u2019', "'hello'"],
+        ['smart double quotes to straight', '\u201Chello\u201D', '"hello"'],
+        ['em dash to double hyphen', 'word\u2014word', 'word--word'],
+        ['en dash to single hyphen', 'word\u2013word', 'word-word'],
+        ['ellipsis to three dots', 'wait\u2026', 'wait...'],
+        ['non-breaking space to regular space', 'hello\u00A0world', 'hello world'],
+        ['vertical tab to newline', 'line1\u000Bline2', 'line1\nline2'],
+        ['ASCII text unchanged', 'Hello, world! "quoted"', 'Hello, world! "quoted"'],
+        ['an empty string unchanged', '', ''],
+        ['multiple special chars in sequence', '\u201C\u2014\u201D', '"--"'],
+    ])('converts %s', (_label, input, expected) => {
+        expect(normalizeForSearch(input)).toBe(expected);
     });
 });
 
@@ -99,124 +69,48 @@ describe('normalizeForSearch', () => {
 // normalizeWithPositionMap
 // ---------------------------------------------------------------------------
 describe('normalizeWithPositionMap', () => {
-    it('returns identity map for ASCII text', () => {
-        const { normalized, posMap } = normalizeWithPositionMap('abc');
-        expect(normalized).toBe('abc');
-        expect(posMap).toEqual([0, 1, 2, 3]); // includes sentinel
-    });
-
-    it('maps em dash expansion correctly', () => {
-        // "a—b" → "a--b"
-        // positions: a(0) —(1) b(2)
-        // normalized: a(→0) -(→1) -(→1) b(→2) sentinel(→3)
-        const { normalized, posMap } = normalizeWithPositionMap('a\u2014b');
-        expect(normalized).toBe('a--b');
-        expect(posMap).toEqual([0, 1, 1, 2, 3]);
-    });
-
-    it('maps ellipsis expansion correctly', () => {
-        // "a…b" → "a...b"
-        // positions: a(0) …(1) b(2)
-        // normalized: a(→0) .(→1) .(→1) .(→1) b(→2) sentinel(→3)
-        const { normalized, posMap } = normalizeWithPositionMap('a\u2026b');
-        expect(normalized).toBe('a...b');
-        expect(posMap).toEqual([0, 1, 1, 1, 2, 3]);
-    });
-
-    it('maps single-char replacements correctly', () => {
-        // "\u2018x\u2019" → "'x'"
-        const { normalized, posMap } = normalizeWithPositionMap('\u2018x\u2019');
-        expect(normalized).toBe("'x'");
-        expect(posMap).toEqual([0, 1, 2, 3]); // same length, 1:1 mapping
-    });
-
-    it('handles empty string', () => {
-        const { normalized, posMap } = normalizeWithPositionMap('');
-        expect(normalized).toBe('');
-        expect(posMap).toEqual([0]); // just sentinel
-    });
-
-    it('sentinel maps to text length', () => {
-        const text = 'hello';
-        const { posMap } = normalizeWithPositionMap(text);
-        expect(posMap[posMap.length - 1]).toBe(text.length);
-    });
-
-    it('can round-trip positions back to original', () => {
-        // Search for "word" in normalized "a--word--b" (original "a—word—b")
-        const original = 'a\u2014word\u2014b';
-        const { normalized, posMap } = normalizeWithPositionMap(original);
-        expect(normalized).toBe('a--word--b');
-
-        const searchText = 'word';
-        const idx = normalized.indexOf(searchText);
-        expect(idx).toBe(3); // "a--" is 3 chars
-
-        const origStart = posMap[idx]; // position 2 in original (after "a—")
-        const origEnd = posMap[idx + searchText.length]; // position 6 in original
-        expect(original.slice(origStart, origEnd)).toBe('word');
+    // Each posMap entry is the original index of that normalized character,
+    // plus a trailing sentinel equal to the original text length.
+    it.each([
+        ['an identity map for ASCII text', 'abc', 'abc', [0, 1, 2, 3]],
+        // a(0) —(1) b(2) -> a(→0) -(→1) -(→1) b(→2) sentinel(→3)
+        ['an em dash expansion', 'a\u2014b', 'a--b', [0, 1, 1, 2, 3]],
+        // a(0) …(1) b(2) -> a(→0) .(→1) .(→1) .(→1) b(→2) sentinel(→3)
+        ['an ellipsis expansion', 'a\u2026b', 'a...b', [0, 1, 1, 1, 2, 3]],
+        // Same length, 1:1 mapping.
+        ['single-char replacements', '\u2018x\u2019', "'x'", [0, 1, 2, 3]],
+        ['an empty string (just the sentinel)', '', '', [0]],
+        ['the sentinel at the text length', 'hello', 'hello', [0, 1, 2, 3, 4, 5]],
+    ])('maps %s', (_label, text, normalized, posMap) => {
+        expect(normalizeWithPositionMap(text)).toEqual({ normalized, posMap });
     });
 });
 
 // ---------------------------------------------------------------------------
-// Integration: verify normalized matching finds text that exact match misses
+// Integration: verify normalized matching finds text that exact match misses,
+// and that matched positions map back to the original text.
 // ---------------------------------------------------------------------------
 describe('normalized search integration', () => {
-    it('finds text with smart quotes when searching with straight quotes', () => {
-        const docText = 'He said \u201CHello\u201D to everyone';
-        const search = 'He said "Hello" to everyone';
+    it.each([
+        ['smart quotes when searching with straight quotes', 'He said \u201CHello\u201D to everyone', 'He said "Hello" to everyone', -1],
+        ['an em dash when searching with double hyphen', 'do not pitch general audit \u2014 again', 'do not pitch general audit -- again', -1],
+        ['non-breaking spaces', 'value\u00A0=\u00A010', 'value = 10', -1],
+        // Exact match still works for ASCII text.
+        ['plain ASCII', 'Hello World', 'Hello World', 0],
+        ['a word between em dashes', 'before\u2014word\u2014after', 'word', 7],
+        // "a--word--b" (original "a—word—b"): "a--" is 3 normalized chars.
+        ['a word after an em dash expansion', 'a\u2014word\u2014b', 'word', 2],
+    ])('finds text with %s and maps it back to the original', (_label, docText, search, exactIndex) => {
+        expect(docText.indexOf(search)).toBe(exactIndex);
 
-        // Exact match fails
-        expect(docText.indexOf(search)).toBe(-1);
-
-        // Normalized match works
-        const { normalized: normDoc } = normalizeWithPositionMap(docText);
+        const { normalized, posMap } = normalizeWithPositionMap(docText);
         const normSearch = normalizeForSearch(search);
-        expect(normDoc.indexOf(normSearch)).toBeGreaterThanOrEqual(0);
+        const idx = normalized.indexOf(normSearch);
+        expect(idx).toBeGreaterThanOrEqual(0);
+        expect(docText.slice(posMap[idx], posMap[idx + normSearch.length])).toBe(exactIndex === -1 ? docText : search);
     });
 
-    it('finds text with em dash when searching with double hyphen', () => {
-        const docText = 'do not pitch general audit \u2014 again';
-        const search = 'do not pitch general audit -- again';
-
-        expect(docText.indexOf(search)).toBe(-1);
-
-        const { normalized: normDoc } = normalizeWithPositionMap(docText);
-        const normSearch = normalizeForSearch(search);
-        expect(normDoc.indexOf(normSearch)).toBeGreaterThanOrEqual(0);
-    });
-
-    it('finds text with non-breaking spaces', () => {
-        const docText = 'value\u00A0=\u00A010';
-        const search = 'value = 10';
-
-        expect(docText.indexOf(search)).toBe(-1);
-
-        const { normalized: normDoc } = normalizeWithPositionMap(docText);
-        const normSearch = normalizeForSearch(search);
-        expect(normDoc.indexOf(normSearch)).toBeGreaterThanOrEqual(0);
-    });
-
-    it('exact match still works for ASCII text', () => {
-        const docText = 'Hello World';
-        const search = 'Hello World';
-
-        // Exact match works
-        expect(docText.indexOf(search)).toBeGreaterThanOrEqual(0);
-    });
-
-    it('correctly maps positions back through em dash expansion', () => {
-        const original = 'before\u2014word\u2014after';
-        const { normalized, posMap } = normalizeWithPositionMap(original);
-        const search = normalizeForSearch('word');
-
-        const idx = normalized.indexOf(search);
-        expect(idx).toBeGreaterThan(-1);
-
-        const origStart = posMap[idx];
-        const origEnd = posMap[idx + search.length];
-
-        // The slice of the original text at the mapped positions should be 'word'
-        expect(original.slice(origStart, origEnd)).toBe('word');
+    it('locates the match at normalized index 3 after an em dash expansion', () => {
+        expect(normalizeWithPositionMap('a\u2014word\u2014b').normalized.indexOf('word')).toBe(3);
     });
 });

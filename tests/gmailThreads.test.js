@@ -109,59 +109,43 @@ describe('Gmail thread output controls', () => {
         for (const id of ids) getThread.mockResolvedValueOnce(threadWithMessages(id, 2, 1500));
     };
 
-    it('getThread budgets the full response and keeps the newest messages', async () => {
-        getThread.mockResolvedValueOnce(threadWithMessages('thread-budget', 5, 2000));
-        const result = JSON.parse(await get('thread-budget', { ...clean, maxResponseChars: 6000 }));
-
-        expect(result.messages.length).toBeLessThan(5);
-        expect(result.responseTruncated).toBe(true);
-        expect(result.totalMessages).toBe(5);
-        expect(result.includedMessages).toBe(result.messages.length);
-        expect(typeof result.truncationNote).toBe('string');
-        expect(JSON.stringify(result.messages).length).toBeLessThanOrEqual(6000);
-        expect(result.messages.at(-1).id).toBe('thread-budget-message-5');
-        expect(result.messages[0].id).not.toBe('thread-budget-message-1');
-    });
-
-    it('getThread keeps all messages with an unlimited response budget', async () => {
-        getThread.mockResolvedValueOnce(threadWithMessages('thread-nolimit', 5, 2000));
-        const result = JSON.parse(await get('thread-nolimit', { ...clean, maxResponseChars: 0 }));
-        expect(result.messages).toHaveLength(5);
-        expect(result.responseTruncated).toBeUndefined();
-    });
-
-    it('listThreads budgets the combined results even if every thread fits alone', async () => {
+    // Each row reads the truncated item list and the object carrying the
+    // aggregate truncation metadata, whose key names differ per tool.
+    it.each([
+        ['getThread', (ids, options) => get(ids[0], options), (r) => r.messages, (r) => r,
+            ['responseTruncated', 'totalMessages', 'includedMessages']],
+        ['listThreads', list, (r) => r.threads, (r) => r, ['responseTruncated', 'totalThreads', 'includedThreads']],
+        // batchGetThreads reports aggregate truncation on the last included thread.
+        ['batchGetThreads', batch, (r) => r, (r) => r.at(-1), ['batchResponseTruncated', 'totalThreadsRequested', 'includedThreads']],
+    ])('%s budgets the combined response even if every item fits alone', async (name, run, items, meta, [truncatedKey, totalKey, includedKey]) => {
         const ids = ['t1', 't2', 't3', 't4', 't5'];
-        mockThreads(ids);
-        const result = JSON.parse(await list(ids, { ...clean, maxResponseChars: 6000 }));
+        if (name === 'getThread') getThread.mockResolvedValueOnce(threadWithMessages('t1', 5, 2000));
+        else mockThreads(ids);
+        const result = JSON.parse(await run(ids, { ...clean, maxResponseChars: 6000 }));
 
-        expect(result.threads.length).toBeLessThan(5);
-        expect(result.responseTruncated).toBe(true);
-        expect(result.totalThreads).toBe(5);
-        expect(result.includedThreads).toBe(result.threads.length);
-        expect(typeof result.truncationNote).toBe('string');
-        expect(JSON.stringify(result.threads).length).toBeLessThanOrEqual(6000);
+        expect(items(result).length).toBeLessThan(5);
+        expect(meta(result)[truncatedKey]).toBe(true);
+        expect(meta(result)[totalKey]).toBe(5);
+        expect(meta(result)[includedKey]).toBe(items(result).length);
+        expect(typeof meta(result).truncationNote).toBe('string');
+        expect(JSON.stringify(items(result)).length).toBeLessThanOrEqual(6000);
+        if (name === 'getThread') {
+            // The newest messages are the ones kept.
+            expect(result.messages.at(-1).id).toBe('t1-message-5');
+            expect(result.messages[0].id).not.toBe('t1-message-1');
+        }
     });
 
-    it('batchGetThreads reports aggregate truncation on the last included thread', async () => {
-        const ids = ['b1', 'b2', 'b3', 'b4', 'b5'];
-        mockThreads(ids);
-        const result = JSON.parse(await batch(ids, { ...clean, maxResponseChars: 6000 }));
-
-        expect(result.length).toBeLessThan(5);
-        const last = result.at(-1);
-        expect(last.batchResponseTruncated).toBe(true);
-        expect(last.totalThreadsRequested).toBe(5);
-        expect(last.includedThreads).toBe(result.length);
-        expect(typeof last.truncationNote).toBe('string');
-    });
-
-    it('batchGetThreads keeps all threads with an unlimited response budget', async () => {
-        const ids = ['c1', 'c2', 'c3'];
-        mockThreads(ids);
-        const result = JSON.parse(await batch(ids, { ...clean, maxResponseChars: 0 }));
-        expect(result).toHaveLength(3);
-        expect(result[2].batchResponseTruncated).toBeUndefined();
+    it.each([
+        ['getThread', () => getThread.mockResolvedValueOnce(threadWithMessages('thread-nolimit', 5, 2000)),
+            () => get('thread-nolimit', { ...clean, maxResponseChars: 0 }), (r) => r.messages, (r) => r.responseTruncated, 5],
+        ['batchGetThreads', () => mockThreads(['c1', 'c2', 'c3']),
+            () => batch(['c1', 'c2', 'c3'], { ...clean, maxResponseChars: 0 }), (r) => r, (r) => r[2].batchResponseTruncated, 3],
+    ])('%s keeps every item with an unlimited response budget', async (_name, arrange, run, items, truncated, count) => {
+        arrange();
+        const result = JSON.parse(await run());
+        expect(items(result)).toHaveLength(count);
+        expect(truncated(result)).toBeUndefined();
     });
 
     it('getThread replaces a single oversized message with a bounded omission stub', async () => {
@@ -182,28 +166,21 @@ describe('Gmail thread output controls', () => {
         expect(result.includedMessages).toBe(1);
     });
 
-    it('listThreads omits an oversized message before budgeting the full response', async () => {
+    it.each([
+        // listThreads omits the oversized message before budgeting the full response.
+        ['listThreads', list, (r) => r.threads, (thread) => expect(thread.responseTruncated).toBe(true)],
+        // batchGetThreads budgets it without aggregate truncation.
+        ['batchGetThreads', batch, (r) => r, (thread) => expect(thread.batchResponseTruncated).toBeUndefined()],
+    ])('%s replaces a single oversized message with a stub within the budget', async (_name, run, threads, expectThreadFlag) => {
         getThread.mockResolvedValueOnce(largeMessageThread('t1', 'm1'));
-        const raw = await list(['t1'], { ...clean, maxResponseChars: 1500 });
+        const raw = await run(['t1'], { ...clean, maxResponseChars: 1500 });
 
         expect(raw.length).toBeLessThanOrEqual(1500);
-        const { threads } = JSON.parse(raw);
-        expect(threads).toHaveLength(1);
-        expect(threads[0].messages[0].responseOmitted).toBe(true);
-        expect(threads[0].messages[0].body).toBeUndefined();
-        expect(threads[0].responseTruncated).toBe(true);
-    });
-
-    it('batchGetThreads can budget a single oversized message without aggregate truncation', async () => {
-        getThread.mockResolvedValueOnce(largeMessageThread('bt1', 'm1'));
-        const raw = await batch(['bt1'], { ...clean, maxResponseChars: 1500 });
-
-        expect(raw.length).toBeLessThanOrEqual(1500);
-        const result = JSON.parse(raw);
-        expect(result).toHaveLength(1);
-        expect(result[0].messages[0].responseOmitted).toBe(true);
-        expect(result[0].messages[0].body).toBeUndefined();
-        expect(result[0].batchResponseTruncated).toBeUndefined();
+        const [thread, ...rest] = threads(JSON.parse(raw));
+        expect(rest).toHaveLength(0);
+        expect(thread.messages[0].responseOmitted).toBe(true);
+        expect(thread.messages[0].body).toBeUndefined();
+        expectThreadFlag(thread);
     });
 
     it('getThread reserves space for truncation metadata within the budget', async () => {

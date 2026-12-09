@@ -14,6 +14,7 @@
 // because there is no other way to make a successful write's settle fail.
 import { describe, it, expect, jest } from '@jest/globals';
 import { z } from 'zod';
+import { paragraphContent } from './fixtures/docsGuardFixture.js';
 
 let fakeDocs;
 let fakeDrive;
@@ -61,14 +62,7 @@ function getTool(register, name) {
 }
 
 function setUpGoogle() {
-    const text = 'Alpha one\n';
-    const body = {
-        content: [{
-            startIndex: 1,
-            endIndex: 1 + text.length,
-            paragraph: { elements: [{ startIndex: 1, endIndex: 1 + text.length, textRun: { content: text } }] },
-        }],
-    };
+    const body = { content: paragraphContent(['Alpha one\n']) };
     const batchUpdate = jest.fn(async () => ({ data: { writeControl: { requiredRevisionId: 'rev-after' } } }));
     fakeDocs = {
         documents: {
@@ -87,44 +81,28 @@ function setUpGoogle() {
 }
 
 describe('a successor-handle failure after a successful write', () => {
-    it('batchModifyText reports it as a warning, not as a failed write', async () => {
+    it.each([
+        ['batchModifyText', registerBatch, {
+            documentId: 'lease-doc-1',
+            operations: [{ target: { startIndex: 7, endIndex: 10 }, text: 'ONE' }],
+        }, 1, ['Applied 1 operation(s)', 'readDocument']],
+        ['replaceDocumentWithMarkdown', registerReplace, {
+            documentId: 'lease-doc-2',
+            markdown: '# Fresh\n\nbody\n',
+        }, 4, ['Successfully replaced document content']],
+    ])('%s reports it as a warning, not as a failed write', async (name, register, args, batches, successText) => {
         settled.completeCalls = 0;
         settled.failCalls = 0;
         const { batchUpdate } = setUpGoogle();
 
-        const result = await getTool(registerBatch, 'batchModifyText').execute({
-            documentId: 'lease-doc-1',
-            operations: [{ target: { startIndex: 7, endIndex: 10 }, text: 'ONE' }],
-        }, { log: noopLog });
+        const result = await getTool(register, name).execute(args, { log: noopLog });
 
-        expect(batchUpdate).toHaveBeenCalledTimes(1);
+        expect(batchUpdate).toHaveBeenCalledTimes(batches);
         expect(settled.completeCalls).toBe(1);
         // Crucially NOT settled as a failed write: the document really did change.
         expect(settled.failCalls).toBe(0);
-        expect(result).toContain('Applied 1 operation(s)');
-        expect(result).toContain('WARNING:');
-        expect(result).toContain('Do NOT retry this call');
-        expect(result).toContain('readDocument');
+        for (const text of [...successText, 'WARNING:', 'Do NOT retry this call']) expect(result).toContain(text);
         // The internal cause never reaches the caller.
-        expect(result).not.toContain('successor workspace could not be created');
-    });
-
-    it('replaceDocumentWithMarkdown reports it as a warning, not as a failed write', async () => {
-        settled.completeCalls = 0;
-        settled.failCalls = 0;
-        const { batchUpdate } = setUpGoogle();
-
-        const result = await getTool(registerReplace, 'replaceDocumentWithMarkdown').execute({
-            documentId: 'lease-doc-2',
-            markdown: '# Fresh\n\nbody\n',
-        }, { log: noopLog });
-
-        expect(batchUpdate).toHaveBeenCalled();
-        expect(settled.completeCalls).toBe(1);
-        expect(settled.failCalls).toBe(0);
-        expect(result).toContain('Successfully replaced document content');
-        expect(result).toContain('WARNING:');
-        expect(result).toContain('Do NOT retry this call');
         expect(result).not.toContain('successor workspace could not be created');
     });
 });

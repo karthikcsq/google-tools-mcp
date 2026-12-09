@@ -30,41 +30,19 @@ jest.unstable_mockModule('../dist/clients.js', () => ({
 const { register: registerReadDocument } = await import('../dist/tools/docs/readGoogleDoc.js');
 const { register: registerReadDriveFile } = await import('../dist/tools/extras/readDriveFile.js');
 
-function createServer() {
-    const tools = new Map();
-    return {
-        addTool(tool) {
-            tools.set(tool.name, tool);
-        },
-        getTool(name) {
-            return tools.get(name);
-        },
-    };
-}
-
 const log = { info() {}, error() {}, warn() {}, debug() {} };
 
 // A doc with an explicit foreground color run, so rich markdown differs
 // visibly from plain markdown for both tools.
 function fixtureDoc() {
-    return {
-        body: {
-            content: [
-                {
-                    paragraph: {
-                        elements: [
-                            {
-                                textRun: {
-                                    content: 'Colored text\n',
-                                    textStyle: { foregroundColor: { color: { rgbColor: { red: 1, green: 0, blue: 0 } } } },
-                                },
-                            },
-                        ],
-                    },
-                },
-            ],
-        },
-    };
+    const textStyle = { foregroundColor: { color: { rgbColor: { red: 1, green: 0, blue: 0 } } } };
+    return { body: { content: [{ paragraph: { elements: [{ textRun: { content: 'Colored text\n', textStyle } }] } }] } };
+}
+
+function getTool(register) {
+    let tool;
+    register({ addTool(definition) { tool = definition; } });
+    return tool;
 }
 
 // readDocument returns "markdown\n\n📄 Local file: ..." advice text appended;
@@ -90,52 +68,27 @@ afterEach(async () => {
 });
 
 describe('readDocument / readDriveFile markdown parity (#96)', () => {
-    it('produce byte-identical markdown content by default (plainMarkdown absent)', async () => {
-        const docServer = createServer();
-        registerReadDocument(docServer);
+    it.each([
+        ['by default (plainMarkdown absent)', {}, true],
+        ['with plainMarkdown: true', { plainMarkdown: true }, false],
+    ])('produce byte-identical markdown content %s', async (_label, flag, rich) => {
         const documentId = `parity-doc-${Date.now()}-${Math.random().toString(36).slice(2)}`;
         cleanupPaths.push(getWorkspacePath(documentId));
         documentsGet.mockResolvedValueOnce({ data: fixtureDoc() });
-        const docResult = await docServer.getTool('readDocument').execute(
-            { documentId, format: 'markdown', diffFromLastRead: false },
+        const docResult = await getTool(registerReadDocument).execute(
+            { documentId, format: 'markdown', diffFromLastRead: false, ...flag },
             { log }
         );
 
-        const driveServer = createServer();
-        registerReadDriveFile(driveServer);
         documentsGet.mockResolvedValueOnce({ data: fixtureDoc() });
-        const driveResult = await driveServer.getTool('readDriveFile').execute(
-            { fileId: documentId, format: 'markdown' },
-            { log }
-        );
-
-        expect(extractReadDocumentMarkdown(docResult)).toBe(extractReadDriveFileMarkdown(driveResult));
-        expect(extractReadDocumentMarkdown(docResult)).toContain('<span style=');
-    });
-
-    it('produce byte-identical markdown content with plainMarkdown: true', async () => {
-        const docServer = createServer();
-        registerReadDocument(docServer);
-        const documentId = `parity-doc-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-        cleanupPaths.push(getWorkspacePath(documentId));
-        documentsGet.mockResolvedValueOnce({ data: fixtureDoc() });
-        const docResult = await docServer.getTool('readDocument').execute(
-            { documentId, format: 'markdown', diffFromLastRead: false, plainMarkdown: true },
-            { log }
-        );
-
-        const driveServer = createServer();
-        registerReadDriveFile(driveServer);
-        documentsGet.mockResolvedValueOnce({ data: fixtureDoc() });
-        const driveResult = await driveServer.getTool('readDriveFile').execute(
-            { fileId: documentId, format: 'markdown', plainMarkdown: true },
+        const driveResult = await getTool(registerReadDriveFile).execute(
+            { fileId: documentId, format: 'markdown', ...flag },
             { log }
         );
 
         const docMarkdown = extractReadDocumentMarkdown(docResult);
-        const driveMarkdown = extractReadDriveFileMarkdown(driveResult);
-        expect(docMarkdown).toBe(driveMarkdown);
-        expect(docMarkdown).not.toContain('<span style=');
+        expect(docMarkdown).toBe(extractReadDriveFileMarkdown(driveResult));
+        expect(docMarkdown.includes('<span style=')).toBe(rich);
         expect(docMarkdown).toContain('Colored text');
     });
 });
