@@ -1196,6 +1196,63 @@ export async function insertText(docs, documentId, text, index) {
     };
     return executeBatchUpdate(docs, documentId, [request]);
 }
+// --- Table Cell Helper ---
+/**
+ * Finds the content range of a specific table cell.
+ * Returns the start and end indices of the cell's text content (excluding trailing newline).
+ */
+export async function getTableCellRange(docs, documentId, tableStartIndex, rowIndex, columnIndex, tabId) {
+    const res = await docs.documents.get({
+        documentId,
+        ...(tabId && { includeTabsContent: true }),
+    });
+    // Get body content from the correct tab or default
+    let bodyContent;
+    if (tabId) {
+        const allTabs = getAllTabs(res.data);
+        const tab = allTabs.find((t) => t.tabProperties?.tabId === tabId);
+        if (!tab)
+            throw publicError(`Tab with ID "${tabId}" not found.`);
+        bodyContent = tab.documentTab?.body?.content;
+    }
+    else {
+        bodyContent = res.data.body?.content;
+    }
+    if (!bodyContent) {
+        throw publicError(`No content found in document ${documentId}.`);
+    }
+    // Find the table element matching tableStartIndex
+    const tableElement = bodyContent.find((el) => el.table && el.startIndex === tableStartIndex);
+    if (!tableElement || !tableElement.table) {
+        throw publicError(`No table found at startIndex ${tableStartIndex}. Use readDocument with format='index' to find the correct table startIndex.`);
+    }
+    const table = tableElement.table;
+    const rows = table.tableRows;
+    if (!rows || rowIndex < 0 || rowIndex >= rows.length) {
+        throw publicError(`Row index ${rowIndex} is out of range. Table has ${rows?.length ?? 0} rows (0-based).`);
+    }
+    const cells = rows[rowIndex].tableCells;
+    if (!cells || columnIndex < 0 || columnIndex >= cells.length) {
+        throw publicError(`Column index ${columnIndex} is out of range. Row ${rowIndex} has ${cells?.length ?? 0} columns (0-based).`);
+    }
+    const cell = cells[columnIndex];
+    const cellContent = cell.content;
+    if (!cellContent || cellContent.length === 0) {
+        throw publicError(`Cell (${rowIndex}, ${columnIndex}) has no content elements.`);
+    }
+    // Cell always has at least one paragraph with a trailing \n.
+    // We want the range covering all content *before* that final \n.
+    const firstParagraph = cellContent[0];
+    const lastParagraph = cellContent[cellContent.length - 1];
+    const cellStartIndex = firstParagraph.startIndex;
+    // The endIndex of the last paragraph includes the trailing \n.
+    // We subtract 1 to exclude it so delete operations don't remove the cell structure.
+    const cellEndIndex = lastParagraph.endIndex;
+    if (cellStartIndex == null || cellEndIndex == null) {
+        throw publicError(`Could not determine content range for cell (${rowIndex}, ${columnIndex}).`);
+    }
+    return { startIndex: cellStartIndex, endIndex: cellEndIndex - 1 };
+}
 // --- Image Insertion Helpers ---
 /**
  * Inserts an inline image into a document from a publicly accessible URL
