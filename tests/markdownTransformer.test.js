@@ -4,173 +4,43 @@ import { docsJsonToMarkdown } from '../dist/markdown-transformer/docsToMarkdown.
 import { convertMarkdownToRequests } from '../dist/markdown-transformer/markdownToDocs.js';
 import { formatInsertResult } from '../dist/markdown-transformer/index.js';
 
-// ---------------------------------------------------------------------------
-// docsJsonToMarkdown — Docs JSON to markdown conversion
-// ---------------------------------------------------------------------------
+const textRun = (content, textStyle) => ({ textRun: { content, textStyle } });
+const paragraph = (elements, properties) => ({ paragraph: { elements, ...properties } });
+const body = (...content) => ({ body: { content } });
+
 describe('docsJsonToMarkdown', () => {
     it('converts a simple paragraph', () => {
-        const docData = {
-            body: {
-                content: [
-                    {
-                        paragraph: {
-                            elements: [
-                                {
-                                    textRun: { content: 'Hello world\n' },
-                                },
-                            ],
-                        },
-                    },
-                ],
-            },
-        };
-        const md = docsJsonToMarkdown(docData);
-        expect(md).toBe('Hello world');
+        expect(docsJsonToMarkdown(body(paragraph([textRun('Hello world\n')])))).toBe('Hello world');
     });
 
     it('converts headings', () => {
-        const docData = {
-            body: {
-                content: [
-                    {
-                        paragraph: {
-                            paragraphStyle: { namedStyleType: 'HEADING_1' },
-                            elements: [{ textRun: { content: 'Title\n' } }],
-                        },
-                    },
-                    {
-                        paragraph: {
-                            paragraphStyle: { namedStyleType: 'HEADING_2' },
-                            elements: [{ textRun: { content: 'Subtitle\n' } }],
-                        },
-                    },
-                ],
-            },
-        };
-        const md = docsJsonToMarkdown(docData);
+        const md = docsJsonToMarkdown(body(
+            paragraph([textRun('Title\n')], { paragraphStyle: { namedStyleType: 'HEADING_1' } }),
+            paragraph([textRun('Subtitle\n')], { paragraphStyle: { namedStyleType: 'HEADING_2' } }),
+        ));
         expect(md).toContain('# Title');
         expect(md).toContain('## Subtitle');
     });
 
     it('converts TITLE to H1', () => {
-        const docData = {
-            body: {
-                content: [
-                    {
-                        paragraph: {
-                            paragraphStyle: { namedStyleType: 'TITLE' },
-                            elements: [{ textRun: { content: 'Doc Title\n' } }],
-                        },
-                    },
-                ],
-            },
-        };
-        const md = docsJsonToMarkdown(docData);
-        expect(md).toBe('# Doc Title');
+        const doc = body(paragraph([textRun('Doc Title\n')], { paragraphStyle: { namedStyleType: 'TITLE' } }));
+        expect(docsJsonToMarkdown(doc)).toBe('# Doc Title');
     });
 
-    it('converts bold text', () => {
-        const docData = {
-            body: {
-                content: [
-                    {
-                        paragraph: {
-                            elements: [
-                                { textRun: { content: 'Normal ' } },
-                                {
-                                    textRun: {
-                                        content: 'bold',
-                                        textStyle: { bold: true },
-                                    },
-                                },
-                                { textRun: { content: ' text\n' } },
-                            ],
-                        },
-                    },
-                ],
-            },
-        };
-        const md = docsJsonToMarkdown(docData);
-        expect(md).toContain('**bold**');
-    });
-
-    it('converts italic text', () => {
-        const docData = {
-            body: {
-                content: [
-                    {
-                        paragraph: {
-                            elements: [
-                                {
-                                    textRun: {
-                                        content: 'emphasis',
-                                        textStyle: { italic: true },
-                                    },
-                                },
-                                { textRun: { content: '\n' } },
-                            ],
-                        },
-                    },
-                ],
-            },
-        };
-        const md = docsJsonToMarkdown(docData);
-        expect(md).toContain('*emphasis*');
-    });
-
-    it('converts links', () => {
-        const docData = {
-            body: {
-                content: [
-                    {
-                        paragraph: {
-                            elements: [
-                                {
-                                    textRun: {
-                                        content: 'Click here',
-                                        textStyle: {
-                                            link: { url: 'https://example.com' },
-                                        },
-                                    },
-                                },
-                                { textRun: { content: '\n' } },
-                            ],
-                        },
-                    },
-                ],
-            },
-        };
-        const md = docsJsonToMarkdown(docData);
-        expect(md).toContain('[Click here](https://example.com)');
+    it.each([
+        ['bold text', [textRun('Normal '), textRun('bold', { bold: true }), textRun(' text\n')], '**bold**'],
+        ['italic text', [textRun('emphasis', { italic: true }), textRun('\n')], '*emphasis*'],
+        ['links', [textRun('Click here', { link: { url: 'https://example.com' } }), textRun('\n')],
+            '[Click here](https://example.com)'],
+    ])('converts %s', (_name, elements, expected) => {
+        expect(docsJsonToMarkdown(body(paragraph(elements)))).toContain(expected);
     });
 
     it('converts unordered lists', () => {
-        const docData = {
-            body: {
-                content: [
-                    {
-                        paragraph: {
-                            bullet: { listId: 'list1', nestingLevel: 0 },
-                            elements: [{ textRun: { content: 'Item 1\n' } }],
-                        },
-                    },
-                    {
-                        paragraph: {
-                            bullet: { listId: 'list1', nestingLevel: 0 },
-                            elements: [{ textRun: { content: 'Item 2\n' } }],
-                        },
-                    },
-                ],
-            },
-            lists: {
-                list1: {
-                    listProperties: {
-                        nestingLevels: [{ glyphType: 'GLYPH_TYPE_UNSPECIFIED' }],
-                    },
-                },
-            },
-        };
-        const md = docsJsonToMarkdown(docData);
+        const bullet = { listId: 'list1', nestingLevel: 0 };
+        const doc = body(...['Item 1\n', 'Item 2\n'].map((item) => paragraph([textRun(item)], { bullet })));
+        doc.lists = { list1: { listProperties: { nestingLevels: [{ glyphType: 'GLYPH_TYPE_UNSPECIFIED' }] } } };
+        const md = docsJsonToMarkdown(doc);
         expect(md).toContain('- Item 1');
         expect(md).toContain('- Item 2');
     });
@@ -178,76 +48,34 @@ describe('docsJsonToMarkdown', () => {
     it('returns empty string for empty body', () => {
         expect(docsJsonToMarkdown({})).toBe('');
         expect(docsJsonToMarkdown({ body: {} })).toBe('');
-        expect(docsJsonToMarkdown({ body: { content: [] } })).toBe('');
+        expect(docsJsonToMarkdown(body())).toBe('');
     });
 
     it('ignores the boilerplate initial document section break', () => {
-        const docData = {
-            body: {
-                content: [
-                    { endIndex: 1, sectionBreak: {} },
-                    {
-                        paragraph: {
-                            elements: [{ textRun: { content: 'First paragraph\n' } }],
-                        },
-                    },
-                ],
-            },
-        };
-        const md = docsJsonToMarkdown(docData);
-        expect(md).toBe('First paragraph');
+        const doc = body({ endIndex: 1, sectionBreak: {} }, paragraph([textRun('First paragraph\n')]));
+        expect(docsJsonToMarkdown(doc)).toBe('First paragraph');
     });
 
     it('converts section breaks to horizontal rules', () => {
-        const docData = {
-            body: {
-                content: [
-                    {
-                        paragraph: {
-                            elements: [{ textRun: { content: 'Before\n' } }],
-                        },
-                    },
-                    { sectionBreak: {} },
-                    {
-                        paragraph: {
-                            elements: [{ textRun: { content: 'After\n' } }],
-                        },
-                    },
-                ],
-            },
-        };
-        const md = docsJsonToMarkdown(docData);
-        expect(md).toContain('---');
+        const doc = body(paragraph([textRun('Before\n')]), { sectionBreak: {} }, paragraph([textRun('After\n')]));
+        expect(docsJsonToMarkdown(doc)).toContain('---');
     });
 
+    const centered = { paragraphStyle: { alignment: 'CENTER' } };
+    const underlineAndRed = {
+        underline: true,
+        foregroundColor: { color: { rgbColor: { red: 1, green: 0, blue: 0 } } },
+    };
+
     it('emits rich markdown by default for Docs-only text styles', () => {
-        const docData = {
-            body: {
-                content: [
-                    {
-                        paragraph: {
-                            paragraphStyle: { alignment: 'CENTER' },
-                            elements: [
-                                {
-                                    textRun: {
-                                        content: 'Styled',
-                                        textStyle: {
-                                            underline: true,
-                                            foregroundColor: { color: { rgbColor: { red: 1, green: 0, blue: 0 } } },
-                                            backgroundColor: { color: { rgbColor: { red: 1, green: 1, blue: 0 } } },
-                                            fontSize: { magnitude: 14, unit: 'PT' },
-                                            weightedFontFamily: { fontFamily: 'Arial' },
-                                        },
-                                    },
-                                },
-                                { textRun: { content: '\n' } },
-                            ],
-                        },
-                    },
-                ],
-            },
+        const style = {
+            ...underlineAndRed,
+            backgroundColor: { color: { rgbColor: { red: 1, green: 1, blue: 0 } } },
+            fontSize: { magnitude: 14, unit: 'PT' },
+            weightedFontFamily: { fontFamily: 'Arial' },
         };
-        const md = docsJsonToMarkdown(docData);
+        const doc = body(paragraph([textRun('Styled', style), textRun('\n')], centered));
+        const md = docsJsonToMarkdown(doc);
         expect(md).toContain('<p align="center">');
         expect(md).toContain('<u>');
         expect(md).toContain('color:#ff0000');
@@ -257,83 +85,18 @@ describe('docsJsonToMarkdown', () => {
     });
 
     it('can opt out of rich markdown extensions', () => {
-        const docData = {
-            body: {
-                content: [
-                    {
-                        paragraph: {
-                            paragraphStyle: { alignment: 'CENTER' },
-                            elements: [
-                                {
-                                    textRun: {
-                                        content: 'Styled\n',
-                                        textStyle: {
-                                            underline: true,
-                                            foregroundColor: { color: { rgbColor: { red: 1, green: 0, blue: 0 } } },
-                                        },
-                                    },
-                                },
-                            ],
-                        },
-                    },
-                ],
-            },
-        };
-        const md = docsJsonToMarkdown(docData, { plainMarkdown: true });
-        expect(md).toBe('Styled');
+        const doc = body(paragraph([textRun('Styled\n', underlineAndRed)], centered));
+        expect(docsJsonToMarkdown(doc, { plainMarkdown: true })).toBe('Styled');
     });
 
     it('emits markdown table alignment from Google Docs table cells', () => {
-        const docData = {
-            body: {
-                content: [
-                    {
-                        table: {
-                            tableRows: [
-                                {
-                                    tableCells: [
-                                        {
-                                            content: [
-                                                {
-                                                    paragraph: {
-                                                        paragraphStyle: { alignment: 'CENTER' },
-                                                        elements: [{ textRun: { content: 'Name\n' } }],
-                                                    },
-                                                },
-                                            ],
-                                        },
-                                        {
-                                            content: [
-                                                {
-                                                    paragraph: {
-                                                        paragraphStyle: { alignment: 'END' },
-                                                        elements: [{ textRun: { content: 'Value\n' } }],
-                                                    },
-                                                },
-                                            ],
-                                        },
-                                    ],
-                                },
-                            ],
-                        },
-                    },
-                ],
-            },
-        };
-        const md = docsJsonToMarkdown(docData);
-        expect(md).toContain('| :---: | ---: |');
+        const tableCells = [['Name\n', 'CENTER'], ['Value\n', 'END']].map(([label, alignment]) => ({
+            content: [paragraph([textRun(label)], { paragraphStyle: { alignment } })],
+        }));
+        const doc = body({ table: { tableRows: [{ tableCells }] } });
+        expect(docsJsonToMarkdown(doc)).toContain('| :---: | ---: |');
     });
 
-    // -----------------------------------------------------------------------
-    // Issue #106: ordered-list nesting round-trip fidelity.
-    //
-    // A flat 2-space-per-level indent (the old behavior) is narrower than an
-    // ordered marker like "1. " (3 columns), so CommonMark parsers (including
-    // the markdown-it-based re-importer in markdownToDocs.js) read a nested
-    // ordered item as a sibling of its parent instead of a child, silently
-    // flattening the list on export. These tests pin the fix: indentation is
-    // derived from the actual rendered marker width of each ancestor level.
-    // -----------------------------------------------------------------------
     describe('ordered list nesting (#106)', () => {
         function bulletParagraph(level, text, listId = 'L1') {
             return {
