@@ -147,3 +147,6 @@ jobs:
 
       - name: Verify packed consumer
         run: npm run package:consumer-check -- --use-npm-cache
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
