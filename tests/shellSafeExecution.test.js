@@ -51,18 +51,24 @@ describe('shell-free external command execution', () => {
         expect(seen).toBe(2);
     });
 
-    it('opens the browser fallback through argv rather than a shell string', async () => {
-        const url = 'https://github.com/karthikcsq/google-tools-mcp/issues/new?title=a%3Bb%26c';
-        for (const [platform, expected] of [
-            ['win32', ['cmd', '/c', 'start', '', url]],
-            ['darwin', ['open', url]],
-            ['linux', ['xdg-open', url]],
-        ]) {
-            const calls = [];
-            await expect(openBrowser(url, { platform, run: async (argv) => { calls.push(argv); } })).resolves.toBe(true);
-            expect(calls).toEqual([expected]);
-        }
-        await expect(openBrowser(url, { platform: 'linux', run: async () => { throw new Error('no display'); } })).resolves.toBe(false);
+    const issueUrl = 'https://github.com/karthikcsq/google-tools-mcp/issues/new?title=a%3Bb%26c';
+    // auth.js, clients.js and setup.js all import this shared helper (pinned
+    // below), so the metacharacter row covers each residual caller's
+    // browser-open path without a shell.
+    const hostileUrl = 'https://example.test/?q=one;$(two)`three`&&"four';
+    it.each([
+        ['win32', issueUrl, ['cmd', '/c', 'start', '', issueUrl]],
+        ['darwin', issueUrl, ['open', issueUrl]],
+        ['linux', issueUrl, ['xdg-open', issueUrl]],
+        ['linux', hostileUrl, ['xdg-open', hostileUrl]],
+    ])('opens the browser fallback on %s through one argv, never a shell string: %s', async (platform, url, expected) => {
+        const calls = [];
+        await expect(openBrowser(url, { platform, run: async (argv) => { calls.push(argv); } })).resolves.toBe(true);
+        expect(calls).toEqual([expected]);
+    });
+
+    it('reports a browser that failed to open as false', async () => {
+        await expect(openBrowser(issueUrl, { platform: 'linux', run: async () => { throw new Error('no display'); } })).resolves.toBe(false);
     });
 
     it.each(['auth.js', 'clients.js', 'setup.js'])('routes %s browser opening through the shared argv helper', async (file) => {
@@ -71,22 +77,6 @@ describe('shell-free external command execution', () => {
         expect(source).toMatch(/openBrowser(?: as openBrowserSafely)?/);
         expect(source).not.toMatch(/function openBrowser\(url\)/);
         expect(source).not.toMatch(/let cmd;[\s\S]{0,300}start ""/);
-    });
-
-    it('keeps shell metacharacters in one browser-opener argv element for each residual caller', async () => {
-        const url = 'https://example.test/?q=one;$(two)`three`&&"four';
-        for (const caller of ['auth.js', 'clients.js', 'setup.js']) {
-            const calls = [];
-            await expect(openBrowser(url, {
-                platform: 'linux',
-                run: async (argv) => { calls.push(argv); },
-            })).resolves.toBe(true);
-            expect(calls).toEqual([['xdg-open', url]]);
-            expect(calls[0][1]).toBe(url);
-            // Each named caller imports this shared helper, so this injected
-            // argv assertion covers its browser-open path without a shell.
-            expect(caller).toMatch(/^(auth|clients|setup)\.js$/);
-        }
     });
 
     it('delivers metacharacters verbatim to a real child process and runs no second command', async () => {
@@ -117,17 +107,22 @@ describe('shell-free external command execution', () => {
         expect(() => runArgv([])).toThrow(/non-empty argv/);
     });
 
-    it('renders display-only commands with platform-correct quoting', () => {
+    it('renders display-only commands with bare values when no quoting is needed', () => {
         // Values that need no quoting stay bare, which is what keeps generated
         // client-registration instructions readable.
         expect(formatShellCommand(['codex', 'mcp', 'add', 'google', '--url', 'http://127.0.0.1:3939/mcp'], 'linux'))
             .toBe('codex mcp add google --url http://127.0.0.1:3939/mcp');
-        expect(shellQuote('/mcp;id;:', 'linux')).toBe("'/mcp;id;:'");
-        expect(shellQuote('a$b`c', 'linux')).toBe("'a$b`c'");
-        expect(shellQuote("it's", 'linux')).toBe("'it'\\''s'");
-        expect(shellQuote('a b', 'win32')).toBe('"a b"');
-        expect(shellQuote('', 'linux')).toBe("''");
+    });
+
+    it.each([
+        ['/mcp;id;:', 'linux', "'/mcp;id;:'"],
+        ['a$b`c', 'linux', "'a$b`c'"],
+        ["it's", 'linux', "'it'\\''s'"],
+        ['a b', 'win32', '"a b"'],
+        ['', 'linux', "''"],
         // `%` is never left bare, so a POSIX-rendered line is also paste-safe in cmd.exe.
-        expect(shellQuote('%PATH%', 'linux')).toBe("'%PATH%'");
+        ['%PATH%', 'linux', "'%PATH%'"],
+    ])('shellQuote(%p, %p) renders %p', (value, platform, expected) => {
+        expect(shellQuote(value, platform)).toBe(expected);
     });
 });
