@@ -1,4 +1,4 @@
-import { UserError, wrapOperationError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient, getSheetsClient } from '../../clients.js';
 import { trackRead } from '../../readTracker.js';
@@ -45,9 +45,7 @@ export function register(server) {
             }
             catch (error) {
                 log.error("Error getting spreadsheet info", `${args.spreadsheetId}: ${error.message || error}`);
-                if (error instanceof UserError)
-                    throw error;
-                throw wrapOperationError('get spreadsheet info', error, { status: error?.code });
+                throw toolError(error, 'get spreadsheet info');
             }
         },
     });

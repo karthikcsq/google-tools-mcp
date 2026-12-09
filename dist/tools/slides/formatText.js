@@ -1,6 +1,7 @@
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getSlidesClient } from '../../clients.js';
+import { rgbColor } from './colors.js';
 
 export function register(server) {
     server.addTool({
@@ -44,13 +45,7 @@ export function register(server) {
             if (args.fontFamily !== undefined) { textStyle.fontFamily = args.fontFamily; fields.push('fontFamily'); }
             if (args.foregroundColor) {
                 textStyle.foregroundColor = {
-                    opaqueColor: {
-                        rgbColor: {
-                            red: args.foregroundColor.red || 0,
-                            green: args.foregroundColor.green || 0,
-                            blue: args.foregroundColor.blue || 0,
-                        },
-                    },
+                    opaqueColor: rgbColor(args.foregroundColor),
                 };
                 fields.push('foregroundColor');
             }

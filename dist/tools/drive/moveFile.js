@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient } from '../../clients.js';
 export function register(server) {
@@ -19,7 +20,6 @@ export function register(server) {
             const drive = await getDriveClient();
             log.info("Moving file", `${args.fileId} to folder ${args.newParentId}`);
             try {
-                // First get the current parents
                 const fileInfo = await drive.files.get({
                     fileId: args.fileId,
                     fields: 'name,parents',
@@ -44,11 +44,10 @@ export function register(server) {
             catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error moving file:", error.message || error);
-                if (error.code === 404)
-                    throw publicError('File or destination folder not found. Check the IDs.', error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have write access to both source and destination.', error);
-throw wrapOperationError('move file', error, { status: error?.code });
+                throw toolError(error, 'move file', {
+                    404: 'File or destination folder not found. Check the IDs.',
+                    403: 'Permission denied. Make sure you have write access to both source and destination.',
+                });
             }
         },
     });

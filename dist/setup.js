@@ -83,6 +83,17 @@ function cancelled() {
     process.exit(0);
 }
 
+/** Ask a yes/no question; cancelling the prompt exits the wizard. */
+async function confirmStep(message, active = 'yes, continue') {
+    const answer = await p.confirm({
+        message,
+        active,
+        inactive: 'not yet',
+    });
+    if (p.isCancel(answer)) cancelled();
+    return answer;
+}
+
 // ---------------------------------------------------------------------------
 // Fast-launch install
 // ---------------------------------------------------------------------------
@@ -258,12 +269,7 @@ export async function runFirstInstallSetup() {
     if (wantManualEnable) {
         openBrowser(ENABLE_APIS_URL);
         p.log.message(chalk.dim(ENABLE_APIS_URL));
-        const manualDone = await p.confirm({
-            message: 'Done with manual enable?',
-            active: 'yes, continue',
-            inactive: 'not yet',
-        });
-        if (p.isCancel(manualDone)) cancelled();
+        await confirmStep('Done with manual enable?');
     }
 
     // ── Step 2: OAuth consent screen ─────────────────────────────────────
@@ -285,21 +291,11 @@ export async function runFirstInstallSetup() {
         chalk.yellow('We will add your email as a test user in the NEXT step — don\'t worry about that here yet.'),
     ].join('\n'));
 
-    const ready2 = await p.confirm({
-        message: 'Ready? This will open your browser.',
-        active: 'open browser',
-        inactive: 'not yet',
-    });
-    if (p.isCancel(ready2)) cancelled();
+    await confirmStep('Ready? This will open your browser.', 'open browser');
     openBrowser(CONSENT_SCREEN_URL);
     p.log.message(chalk.dim(CONSENT_SCREEN_URL));
 
-    const step2 = await p.confirm({
-        message: 'Done configuring consent screen?',
-        active: 'yes, continue',
-        inactive: 'not yet',
-    });
-    if (p.isCancel(step2)) cancelled();
+    await confirmStep('Done configuring consent screen?');
 
     // ── Step 2b: Add test user ───────────────────────────────────────────
     p.log.step(chalk.cyan.bold('Step 2b') + chalk.dim(' · ') + 'Set audience to External + add test user');
@@ -334,22 +330,12 @@ export async function runFirstInstallSetup() {
 
     p.log.message(chalk.bold(`→ Add ${chalk.cyan(authEmailTrimmed)} to the Test users list now.`));
 
-    const ready2b = await p.confirm({
-        message: 'Ready? This opens the Audience page directly.',
-        active: 'open browser',
-        inactive: 'not yet',
-    });
-    if (p.isCancel(ready2b)) cancelled();
+    await confirmStep('Ready? This opens the Audience page directly.', 'open browser');
     openBrowser(AUDIENCE_URL);
     p.log.message(chalk.dim(AUDIENCE_URL));
     p.log.message(chalk.dim('If that page doesn\'t show Test users, try: ') + chalk.dim(CONSENT_SCREEN_URL));
 
-    const step2b = await p.confirm({
-        message: `Confirmed: audience is External AND ${authEmailTrimmed} is in the Test users list.`,
-        active: 'yes, both done',
-        inactive: 'not yet',
-    });
-    if (p.isCancel(step2b)) cancelled();
+    await confirmStep(`Confirmed: audience is External AND ${authEmailTrimmed} is in the Test users list.`, 'yes, both done');
 
     // ── Step 3: Create OAuth credentials ─────────────────────────────────
     p.log.step(chalk.cyan.bold('Step 3') + chalk.dim(' · ') + 'Create OAuth Client ID');
@@ -359,12 +345,7 @@ export async function runFirstInstallSetup() {
         `${chalk.white('›')} Copy the ${chalk.bold('Client ID')} and ${chalk.bold('Client Secret')}`,
     ].join('\n'));
 
-    const ready3 = await p.confirm({
-        message: 'Ready? This will open your browser.',
-        active: 'open browser',
-        inactive: 'not yet',
-    });
-    if (p.isCancel(ready3)) cancelled();
+    await confirmStep('Ready? This will open your browser.', 'open browser');
     openBrowser(CREATE_CREDENTIALS_URL);
     p.log.message(chalk.dim(CREATE_CREDENTIALS_URL));
 
@@ -441,21 +422,11 @@ export async function runFirstInstallSetup() {
         p.log.warn('Could not parse project number from Client ID — falling back to manual enable.');
         openBrowser(ENABLE_APIS_URL);
         p.log.message(chalk.dim('Manually enable APIs at: ') + chalk.dim(ENABLE_APIS_URL));
-        const fallback = await p.confirm({
-            message: 'Done enabling APIs manually?',
-            active: 'yes, continue',
-            inactive: 'not yet',
-        });
-        if (p.isCancel(fallback)) cancelled();
+        await confirmStep('Done enabling APIs manually?');
     } else if (!authClient) {
         p.log.warn('Auth client unavailable — falling back to manual enable.');
         openBrowser(ENABLE_APIS_URL);
-        const fallback = await p.confirm({
-            message: 'Done enabling APIs manually?',
-            active: 'yes, continue',
-            inactive: 'not yet',
-        });
-        if (p.isCancel(fallback)) cancelled();
+        await confirmStep('Done enabling APIs manually?');
     } else {
         const s = p.spinner();
         s.start(`Enabling ${REQUIRED_APIS.length} APIs in project ${projectNumber}...`);
@@ -469,24 +440,14 @@ export async function runFirstInstallSetup() {
                 p.log.warn(`Error: ${result.error?.message || result.error}`);
                 openBrowser(ENABLE_APIS_URL);
                 p.log.message(chalk.dim('Open: ') + chalk.dim(ENABLE_APIS_URL));
-                const fallback = await p.confirm({
-                    message: 'Done enabling APIs manually?',
-                    active: 'yes, continue',
-                    inactive: 'not yet',
-                });
-                if (p.isCancel(fallback)) cancelled();
+                await confirmStep('Done enabling APIs manually?');
             }
         } catch (err) {
             s.stop(chalk.yellow('Auto-enable failed — falling back to manual.'));
             p.log.warn(`Error: ${err.message || err}`);
             openBrowser(ENABLE_APIS_URL);
             p.log.message(chalk.dim('Open: ') + chalk.dim(ENABLE_APIS_URL));
-            const fallback = await p.confirm({
-                message: 'Done enabling APIs manually?',
-                active: 'yes, continue',
-                inactive: 'not yet',
-            });
-            if (p.isCancel(fallback)) cancelled();
+            await confirmStep('Done enabling APIs manually?');
         }
     }
 

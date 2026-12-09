@@ -1,5 +1,5 @@
 import { sheetWriteAnnotations } from './writeAnnotations.js';
-import { UserError, wrapOperationError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { beginSheetsStructureMutation, resolveStructureSheet, ResourceReadHandleParameter } from '../../resourceHandles.js';
 import { guardMutation } from '../../readTracker.js';
@@ -59,9 +59,7 @@ export function register(server) {
             catch (error) {
                 await lease?.abort();
                 log.error("Error grouping rows:", error.message || error);
-                if (error instanceof UserError)
-                    throw error;
-                throw wrapOperationError('group rows', error, { status: error?.code });
+                throw toolError(error, 'group rows');
             }
         },
     });

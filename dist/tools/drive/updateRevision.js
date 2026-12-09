@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { publicError, isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient } from '../../clients.js';
 export function register(server) {
@@ -42,11 +43,10 @@ export function register(server) {
             catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error updating revision:", error.message || error);
-                if (error.code === 404)
-                    throw publicError(`File or revision not found (fileId: ${args.fileId}, revisionId: ${args.revisionId}).`, error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. You need edit access to update revisions.', error);
-throw wrapOperationError('update Drive revision', error, { status: error?.code });
+                throw toolError(error, 'update Drive revision', {
+                    404: `File or revision not found (fileId: ${args.fileId}, revisionId: ${args.revisionId}).`,
+                    403: 'Permission denied. You need edit access to update revisions.',
+                });
             }
         },
     });

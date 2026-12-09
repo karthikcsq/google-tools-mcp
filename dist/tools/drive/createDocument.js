@@ -1,10 +1,10 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient, getDocsClient } from '../../clients.js';
-import { insertMarkdown, formatInsertResult, docsJsonToMarkdown } from '../../markdown-transformer/index.js';
+import { insertMarkdown, formatInsertResult } from '../../markdown-transformer/index.js';
 import { getDefaultTextColor, buildDefaultColorStyleRequest, getBatchUpdateProgress } from '../../googleDocsApiHelpers.js';
-import { trackRead } from '../../readTracker.js';
-import { mintDocsReadHandle } from '../../docsHandles.js';
+import { seedCreatedDocument, bestEffortModifiedTime } from './seedDocument.js';
 export function register(server) {
     server.addTool({
         name: 'createDocument',
@@ -167,28 +167,7 @@ export function register(server) {
                 let readHandle;
                 try {
                     const docsClient = await ensureDocsClient();
-                    const seedRes = await docsClient.documents.get({ documentId: document.id, fields: '*' });
-                    const contentSource = seedRes.data;
-                    const markdownContent = docsJsonToMarkdown(contentSource);
-                    let modifiedTime = null;
-                    try {
-                        const modInfo = await drive.files.get({
-                            fileId: document.id,
-                            fields: 'modifiedTime',
-                            supportsAllDrives: true,
-                        });
-                        modifiedTime = modInfo.data.modifiedTime || null;
-                    }
-                    catch { /* best effort; legacy guard tolerates a null modifiedTime */ }
-                    trackRead(document.id, modifiedTime, markdownContent, seedRes.data.revisionId);
-                    const minted = await mintDocsReadHandle({
-                        documentId: document.id,
-                        tabId: null,
-                        revisionId: seedRes.data.revisionId ?? null,
-                        contentSource,
-                        content: markdownContent,
-                    });
-                    readHandle = minted?.readHandle;
+                    readHandle = await seedCreatedDocument(docsClient, document.id, () => bestEffortModifiedTime(drive, document.id));
                 }
                 catch (seedError) {
                     // The document itself was created successfully (including,
@@ -223,11 +202,10 @@ export function register(server) {
             catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error creating document:", error.message || error);
-                if (error.code === 404)
-                    throw publicError('Parent folder not found. Check the folder ID.', error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have write access to the destination folder.', error);
-throw wrapOperationError('create document', error, { status: error?.code });
+                throw toolError(error, 'create document', {
+                    404: 'Parent folder not found. Check the folder ID.',
+                    403: 'Permission denied. Make sure you have write access to the destination folder.',
+                });
             }
         },
     });

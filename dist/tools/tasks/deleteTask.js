@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getTasksClient } from '../../clients.js';
 
@@ -21,11 +22,10 @@ export function register(server) {
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error deleting task:", error.message || error);
-                if (error.code === 404)
-                    throw publicError(`Task not found (taskId: ${args.taskId}, listId: ${args.taskListId}).`, error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have access to this task.', error);
-throw wrapOperationError('delete task', error, { status: error?.code });
+                throw toolError(error, 'delete task', {
+                    404: `Task not found (taskId: ${args.taskId}, listId: ${args.taskListId}).`,
+                    403: 'Permission denied. Make sure you have access to this task.',
+                });
             }
         },
     });

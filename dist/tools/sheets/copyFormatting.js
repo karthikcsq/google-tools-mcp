@@ -1,5 +1,6 @@
 import { sheetWriteAnnotations } from './writeAnnotations.js';
-import { UserError, wrapOperationError } from '../../errors.js';
+import { UserError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient, getSheetsClient } from '../../clients.js';
 import * as SheetsHelpers from '../../googleSheetsApiHelpers.js';
@@ -70,7 +71,6 @@ export function register(server) {
                 }
                 const sourceSheetId = sourceSheet.sheetId;
                 const destSheetId = destSheet.sheetId;
-                // Convert A1 ranges to GridRange objects
                 const sourceGridRange = SheetsHelpers.parseA1ToGridRange(args.sourceRange, sourceSheetId);
                 const destGridRange = SheetsHelpers.parseA1ToGridRange(args.destinationRange, destSheetId);
                 await lease.write(() => sheets.spreadsheets.batchUpdate({
@@ -93,9 +93,7 @@ export function register(server) {
             catch (error) {
                 await lease?.abort();
                 log.error("Error copying formatting in spreadsheet", `${args.spreadsheetId}: ${error.message || error}`);
-                if (error instanceof UserError)
-                    throw error;
-                throw wrapOperationError('copy formatting', error, { status: error?.code });
+                throw toolError(error, 'copy formatting');
             }
         },
     });

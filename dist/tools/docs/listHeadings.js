@@ -56,11 +56,7 @@ export function register(server) {
                 });
                 let contentSource = response.data;
                 if (tabId) {
-                    const tab = GDocsHelpers.findTabById(response.data, tabId);
-                    if (!tab) throw publicError(`Tab with ID "${tabId}" not found in document.`);
-                    if (!tab.documentTab) {
-                        throw publicError(`Tab "${tabId}" does not have content (may not be a document tab).`);
-                    }
+                    const tab = GDocsHelpers.requireDocumentTab(response.data, tabId);
                     contentSource = { body: tab.documentTab.body };
                 }
 

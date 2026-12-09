@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getCalendarClient } from '../../clients.js';
 
@@ -45,15 +46,10 @@ export function register(server) {
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error moving event:", error.message || error);
-                if (error.code === 404)
-                    throw publicError(
-                        'Event or calendar not found. Check the event_id and calendar IDs.', error
-                    );
-                if (error.code === 403)
-                    throw publicError(
-                        'Permission denied. You need edit access to both source and destination calendars.', error
-                    );
-throw wrapOperationError('move calendar event', error, { status: error?.code });
+                throw toolError(error, 'move calendar event', {
+                    404: 'Event or calendar not found. Check the event_id and calendar IDs.',
+                    403: 'Permission denied. You need edit access to both source and destination calendars.',
+                });
             }
         },
     });

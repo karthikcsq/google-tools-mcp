@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { publicError, isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient } from '../../clients.js';
 import * as fs from 'fs/promises';
@@ -85,7 +86,6 @@ const EXPORT_FORMATS = {
     },
 };
 
-// All supported export format keys
 const ALL_FORMAT_KEYS = [
     ...new Set(
         Object.values(EXPORT_FORMATS).flatMap((t) => Object.keys(t.formats))
@@ -112,7 +112,6 @@ export function register(server) {
             log.info("Downloading file:", args.fileId);
 
             try {
-                // Get file metadata first
                 const metaResponse = await drive.files.get({
                     fileId: args.fileId,
                     fields: 'id,name,mimeType,size',
@@ -128,7 +127,6 @@ export function register(server) {
                 const isGoogleWorkspace =
                     file.mimeType in EXPORT_FORMATS;
 
-                // Determine export MIME type and file extension
                 let exportMimeType = null;
                 let fileExtension = '';
 
@@ -151,10 +149,8 @@ export function register(server) {
                     fileExtension = typeInfo.extensions[format];
                 }
 
-                // Resolve the local path
                 let destPath = path.resolve(args.localPath);
 
-                // Check if destPath is a directory
                 let isDir = false;
                 try {
                     const stat = await fs.stat(destPath);
@@ -164,7 +160,6 @@ export function register(server) {
                 }
 
                 if (isDir) {
-                    // Build filename from Drive name + appropriate extension
                     let fileName = file.name;
                     if (isGoogleWorkspace && fileExtension) {
                         // Google Workspace files don't have extensions in their name
@@ -180,10 +175,8 @@ export function register(server) {
                     destPath = destPath + fileExtension;
                 }
 
-                // Ensure parent directory exists
                 await fs.mkdir(path.dirname(destPath), { recursive: true });
 
-                // Download the file
                 if (isGoogleWorkspace) {
                     log.info(
                         "Exporting", `${EXPORT_FORMATS[file.mimeType].label} as ${args.exportFormat || EXPORT_FORMATS[file.mimeType].defaultFormat}`
@@ -212,7 +205,6 @@ export function register(server) {
                     );
                 }
 
-                // Get the final file size
                 const stat = await fs.stat(destPath);
 
                 const result = {
@@ -237,16 +229,10 @@ export function register(server) {
                 log.error(
                     "Error downloading file:", error.message || error
                 );
-                if (error.code === 404)
-                    throw publicError(
-                        `File not found (ID: ${args.fileId}).`, error
-                    );
-                if (error.code === 403)
-                    throw publicError(
-                        'Permission denied. Make sure you have access to this file.',
-                        error
-                    );
-                throw wrapOperationError('download Drive file', error, { status: error?.code });
+                throw toolError(error, 'download Drive file', {
+                    404: `File not found (ID: ${args.fileId}).`,
+                    403: 'Permission denied. Make sure you have access to this file.',
+                });
             }
         },
     });

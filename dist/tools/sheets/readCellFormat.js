@@ -1,4 +1,4 @@
-import { UserError, wrapOperationError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient, getSheetsClient } from '../../clients.js';
 import { rowColToA1 } from '../../googleSheetsApiHelpers.js';
@@ -25,7 +25,6 @@ function simplifyFormat(fmt) {
     if (!fmt)
         return null;
     const result = {};
-    // Text formatting
     if (fmt.textFormat) {
         const tf = {};
         if (fmt.textFormat.bold)
@@ -49,26 +48,22 @@ function simplifyFormat(fmt) {
         if (Object.keys(tf).length > 0)
             result.textFormat = tf;
     }
-    // Background color
     if (fmt.backgroundColorStyle?.rgbColor) {
         result.backgroundColor = rgbaToHex(fmt.backgroundColorStyle.rgbColor);
     }
     else if (fmt.backgroundColor) {
         result.backgroundColor = rgbaToHex(fmt.backgroundColor);
     }
-    // Alignment
     if (fmt.horizontalAlignment)
         result.horizontalAlignment = fmt.horizontalAlignment;
     if (fmt.verticalAlignment)
         result.verticalAlignment = fmt.verticalAlignment;
-    // Number format
     if (fmt.numberFormat) {
         result.numberFormat = {
             type: fmt.numberFormat.type,
             pattern: fmt.numberFormat.pattern,
         };
     }
-    // Borders
     if (fmt.borders) {
         const borders = {};
         for (const side of ['top', 'bottom', 'left', 'right']) {
@@ -86,7 +81,6 @@ function simplifyFormat(fmt) {
         if (Object.keys(borders).length > 0)
             result.borders = borders;
     }
-    // Wrap strategy
     if (fmt.wrapStrategy)
         result.wrapStrategy = fmt.wrapStrategy;
     return Object.keys(result).length > 0 ? result : null;
@@ -164,9 +158,7 @@ export function register(server) {
             }
             catch (error) {
                 log.error("Error reading cell format for spreadsheet", `${args.spreadsheetId}: ${error.message || error}`);
-                if (error instanceof UserError)
-                    throw error;
-                throw wrapOperationError('read cell format', error, { status: error?.code });
+                throw toolError(error, 'read cell format');
             }
         },
     });

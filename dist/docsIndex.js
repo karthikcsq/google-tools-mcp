@@ -77,8 +77,8 @@ export const INDEX_TABS_FIELDS =
 
 // --- classification helpers -------------------------------------------------
 
-/** Mirrors markdown-transformer/docsToMarkdown.js getHeadingLevel. */
-function headingLevelOf(paragraph) {
+/** Mirrors markdown-transformer/docsToMarkdown.js getHeadingLevel; replaceRangeWithMarkdown imports it. */
+export function headingLevelOf(paragraph) {
     const styleType = paragraph?.paragraphStyle?.namedStyleType;
     if (!styleType) return null;
     if (styleType === 'TITLE') return 1;

@@ -1,5 +1,5 @@
 import { sheetWriteAnnotations } from './writeAnnotations.js';
-import { UserError, wrapOperationError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getSheetsClient } from '../../clients.js';
 import * as SheetsHelpers from '../../googleSheetsApiHelpers.js';
@@ -28,9 +28,7 @@ export function register(server) {
             const sheets = await getSheetsClient();
             log.info("Appending", `${args.values.length} rows to table "${args.tableIdentifier}"`);
             try {
-                // Resolve the table to get its ID
                 const { table } = await SheetsHelpers.resolveTableIdentifier(sheets, args.spreadsheetId, args.tableIdentifier);
-                // Append rows to the table
                 const result = await SheetsHelpers.appendToTableHelper(sheets, args.spreadsheetId, table.tableId || '', args.values);
                 return JSON.stringify({
                     url: `https://docs.google.com/spreadsheets/d/${args.spreadsheetId}/edit`,
@@ -43,9 +41,7 @@ export function register(server) {
             }
             catch (error) {
                 log.error("Error appending table rows:", error.message || error);
-                if (error instanceof UserError)
-                    throw error;
-                throw wrapOperationError('append table rows', error, { status: error?.code });
+                throw toolError(error, 'append table rows');
             }
         },
     });

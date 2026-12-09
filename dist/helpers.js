@@ -129,7 +129,8 @@ const foldThreadHeader = (header) => {
 
 export const isHtmlBody = (text) => /<\/?[a-z][\s\S]*?>/i.test(text);
 
-export const constructRawMessage = async (gmail, params) => {
+// Headers and body text for a new message, quoting its thread when asked.
+const composeMessage = async (gmail, params) => {
     let thread = null;
     if (params.threadId) {
         const { data } = await gmail.users.threads.get({ userId: 'me', id: params.threadId, format: params.quoteThread ? 'full' : 'metadata' });
@@ -137,7 +138,12 @@ export const constructRawMessage = async (gmail, params) => {
     }
     const headers = buildRecipientAndSubjectHeaders(params, thread);
     const htmlMode = Boolean(params.body && isHtmlBody(params.body));
-    return toBase64Url(assembleSinglePart(headers, await buildBodyText(gmail, params, thread, htmlMode), htmlMode));
+    return { headers, htmlMode, bodyText: await buildBodyText(gmail, params, thread, htmlMode) };
+};
+
+export const constructRawMessage = async (gmail, params) => {
+    const { headers, bodyText, htmlMode } = await composeMessage(gmail, params);
+    return toBase64Url(assembleSinglePart(headers, bodyText, htmlMode));
 };
 
 // Shared by both builders: recipients with encoded display names, then either
@@ -208,14 +214,7 @@ const buildBodyText = async (gmail, params, thread, htmlMode) => {
 };
 
 export const constructRawMessageWithAttachments = async (gmail, params) => {
-    let thread = null;
-    if (params.threadId) {
-        const { data } = await gmail.users.threads.get({ userId: 'me', id: params.threadId, format: params.quoteThread ? 'full' : 'metadata' });
-        thread = data;
-    }
-    const headers = buildRecipientAndSubjectHeaders(params, thread);
-    const htmlMode = Boolean(params.body && isHtmlBody(params.body));
-    const bodyText = await buildBodyText(gmail, params, thread, htmlMode);
+    const { headers, bodyText, htmlMode } = await composeMessage(gmail, params);
     return toBase64Url(assembleMultipart(headers, bodyText, htmlMode, params.attachments));
 };
 

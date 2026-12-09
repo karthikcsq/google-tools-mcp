@@ -59,10 +59,9 @@ import { publicError, isPublicError, wrapOperationError } from '../../errors.js'
 import { getDocsClient } from '../../clients.js';
 import { DocumentIdParameter, TextFindParameter, TextStyleParameters, ParagraphStyleParameters } from '../../types.js';
 import * as GDocsHelpers from '../../googleDocsApiHelpers.js';
-import { docsJsonToMarkdown } from '../../markdown-transformer/index.js';
-import { guardMutation } from '../../readTracker.js';
 import { ReadHandleParameter, beginDocsMutation } from '../../docsHandles.js';
 import { buildModifyTextRequests } from './modifyText.js';
+import { docsContentGuard } from './contentGuard.js';
 
 /**
  * Ceiling on operations.
@@ -327,12 +326,7 @@ export function register(server) {
                 tabId,
                 readHandle: args.readHandle,
                 expectedRevisionId: args.expectedRevisionId ?? null,
-                legacyGuard: () => guardMutation(args.documentId, {
-                    contentFetcher: async () => {
-                        const current = await docs.documents.get({ documentId: args.documentId });
-                        return { content: docsJsonToMarkdown(current.data), revisionId: current.data.revisionId };
-                    },
-                }),
+                legacyGuard: docsContentGuard(docs, args.documentId),
             });
 
             // Everything up to the batchUpdate is resolution and validation.

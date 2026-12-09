@@ -1,4 +1,4 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDocsClient } from '../../clients.js';
 import { DocumentIdParameter } from '../../types.js';
@@ -24,21 +24,7 @@ export function register(server) {
             const docs = await getDocsClient();
             log.info("Inserting page break in doc", `${args.documentId} at index ${args.index}${args.tabId ? ` (tab: ${args.tabId})` : ''}`);
             try {
-                // If tabId is specified, verify the tab exists
-                if (args.tabId) {
-                    const docInfo = await docs.documents.get({
-                        documentId: args.documentId,
-                        includeTabsContent: true,
-                        fields: 'tabs(tabProperties,documentTab)',
-                    });
-                    const targetTab = GDocsHelpers.findTabById(docInfo.data, args.tabId);
-                    if (!targetTab) {
-                        throw publicError(`Tab with ID "${args.tabId}" not found in document.`);
-                    }
-                    if (!targetTab.documentTab) {
-                        throw publicError(`Tab "${args.tabId}" does not have content (may not be a document tab).`);
-                    }
-                }
+                if (args.tabId) await GDocsHelpers.assertDocumentTab(docs, args.documentId, args.tabId);
                 const location = { index: args.index };
                 if (args.tabId) {
                     location.tabId = args.tabId;
@@ -59,9 +45,7 @@ export function register(server) {
             }
             catch (error) {
                 log.error("Error inserting page break in doc", `${args.documentId}: ${error.message || error}`);
-                if (isPublicError(error))
-                    throw error;
-throw wrapOperationError('insert document page break', error, { status: error?.code });
+                throw toolError(error, 'insert document page break');
             }
         },
     });

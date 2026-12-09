@@ -1,6 +1,7 @@
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getSlidesClient } from '../../clients.js';
+import { rgbColor, solidFill } from './colors.js';
 
 export function register(server) {
     server.addTool({
@@ -39,16 +40,7 @@ export function register(server) {
 
             if (args.backgroundColor) {
                 shapeProperties.shapeBackgroundFill = {
-                    solidFill: {
-                        color: {
-                            rgbColor: {
-                                red: args.backgroundColor.red || 0,
-                                green: args.backgroundColor.green || 0,
-                                blue: args.backgroundColor.blue || 0,
-                            },
-                        },
-                        alpha: args.backgroundColor.alpha ?? 1,
-                    },
+                    solidFill: solidFill(args.backgroundColor),
                 };
                 fields.push('shapeBackgroundFill');
             }
@@ -59,13 +51,7 @@ export function register(server) {
             if (args.outlineColor) {
                 outline.outlineFill = {
                     solidFill: {
-                        color: {
-                            rgbColor: {
-                                red: args.outlineColor.red || 0,
-                                green: args.outlineColor.green || 0,
-                                blue: args.outlineColor.blue || 0,
-                            },
-                        },
+                        color: rgbColor(args.outlineColor),
                     },
                 };
                 hasOutline = true;

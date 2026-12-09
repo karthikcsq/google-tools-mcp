@@ -1,6 +1,8 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getTasksClient } from '../../clients.js';
+import { formatTask, normalizeDate } from './taskFormat.js';
 
 export function register(server) {
     server.addTool({
@@ -39,30 +41,15 @@ export function register(server) {
                     task: args.taskId,
                     requestBody: body,
                 });
-                const t = response.data;
-                return JSON.stringify({
-                    id: t.id,
-                    taskListId: args.taskListId,
-                    title: t.title || '',
-                    notes: t.notes || null,
-                    status: t.status,
-                    due: t.due || null,
-                    completed: t.completed || null,
-                });
+                return JSON.stringify(formatTask(response.data, args.taskListId));
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error updating task:", error.message || error);
-                if (error.code === 404)
-                    throw publicError(`Task not found (taskId: ${args.taskId}, listId: ${args.taskListId}).`, error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have access to this task.', error);
-throw wrapOperationError('update task', error, { status: error?.code });
+                throw toolError(error, 'update task', {
+                    404: `Task not found (taskId: ${args.taskId}, listId: ${args.taskListId}).`,
+                    403: 'Permission denied. Make sure you have access to this task.',
+                });
             }
         },
     });
-}
-
-function normalizeDate(value) {
-    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return `${value}T00:00:00.000Z`;
-    return value;
 }

@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { publicError, isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getCalendarClient } from '../../clients.js';
 
@@ -131,11 +132,10 @@ export function register(server) {
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error in manageEvent (", `${args.action}): ${error.message || error}`);
-                if (error.code === 404)
-                    throw publicError('Calendar or event not found. Check the IDs.', error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. You may not have edit access to this calendar.', error);
-throw wrapOperationError('manage calendar event', error, { status: error?.code });
+                throw toolError(error, 'manage calendar event', {
+                    404: 'Calendar or event not found. Check the IDs.',
+                    403: 'Permission denied. You may not have edit access to this calendar.',
+                });
             }
         },
     });

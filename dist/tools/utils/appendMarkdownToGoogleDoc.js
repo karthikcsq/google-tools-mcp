@@ -5,9 +5,9 @@ import { z } from 'zod';
 import { getDocsClient } from '../../clients.js';
 import { DocumentIdParameter, MarkdownConversionError } from '../../types.js';
 import * as GDocsHelpers from '../../googleDocsApiHelpers.js';
-import { insertMarkdown, formatInsertResult, docsJsonToMarkdown } from '../../markdown-transformer/index.js';
-import { guardMutation } from '../../readTracker.js';
+import { insertMarkdown, formatInsertResult } from '../../markdown-transformer/index.js';
 import { ReadHandleParameter, beginDocsMutation } from '../../docsHandles.js';
+import { docsContentGuard } from '../docs/contentGuard.js';
 export function register(server) {
     server.addTool({
         name: 'appendMarkdown',
@@ -38,18 +38,8 @@ export function register(server) {
                 rearmWholeDocument: true,
                 tabId: args.tabId ?? null,
                 readHandle: args.readHandle,
-                legacyGuard: () => guardMutation(args.documentId, {
-                    contentFetcher: async () => {
-                        const current = await docs.documents.get({ documentId: args.documentId });
-                        // Return the revision this content came from alongside the
-                        // content itself so guardMutation can refresh both together
-                        // instead of leaving revisionId stale after a diff (see
-                        // readTracker.js guardMutation for why that matters).
-                        return { content: docsJsonToMarkdown(current.data), revisionId: current.data.revisionId };
-                    },
-                }),
+                legacyGuard: docsContentGuard(docs, args.documentId),
             });
-            // Resolve markdown content from filePath or inline parameter
             let markdown = args.markdown;
             if (args.filePath) {
                 await guardLocalInputPath(args.filePath, lease);
@@ -84,13 +74,7 @@ export function register(server) {
                 });
                 let bodyContent;
                 if (args.tabId) {
-                    const targetTab = GDocsHelpers.findTabById(doc.data, args.tabId);
-                    if (!targetTab) {
-                        throw new UserError(`Tab with ID "${args.tabId}" not found in document.`);
-                    }
-                    if (!targetTab.documentTab) {
-                        throw new UserError(`Tab "${args.tabId}" does not have content (may not be a document tab).`);
-                    }
+                    const targetTab = GDocsHelpers.requireDocumentTab(doc.data, args.tabId);
                     bodyContent = targetTab.documentTab.body?.content;
                 }
                 else {

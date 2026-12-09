@@ -1,6 +1,7 @@
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getSlidesClient } from '../../clients.js';
+import { solidFill } from './colors.js';
 
 export function register(server) {
     server.addTool({
@@ -27,16 +28,7 @@ export function register(server) {
                     objectId: pageObjectId,
                     pageProperties: {
                         pageBackgroundFill: {
-                            solidFill: {
-                                color: {
-                                    rgbColor: {
-                                        red: args.backgroundColor.red || 0,
-                                        green: args.backgroundColor.green || 0,
-                                        blue: args.backgroundColor.blue || 0,
-                                    },
-                                },
-                                alpha: args.backgroundColor.alpha ?? 1,
-                            },
+                            solidFill: solidFill(args.backgroundColor),
                         },
                     },
                     fields: 'pageBackgroundFill',

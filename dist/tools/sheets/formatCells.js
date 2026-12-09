@@ -1,6 +1,6 @@
 import { sheetWriteAnnotations } from './writeAnnotations.js';
 import { z } from 'zod';
-import { UserError, wrapOperationError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { getDriveClient, getSheetsClient } from '../../clients.js';
 import * as SheetsHelpers from '../../googleSheetsApiHelpers.js';
 import { guardMutation } from '../../readTracker.js';
@@ -86,33 +86,9 @@ export function register(server) {
                     targets,
                     legacyGuard: () => guardMutation(args.spreadsheetId),
                 });
-                // Build the format object expected by the helper
-                const format = {};
-                if (args.backgroundColor) {
-                    const rgb = SheetsHelpers.hexToRgb(args.backgroundColor);
-                    if (!rgb)
-                        throw new UserError(`Invalid background color: "${args.backgroundColor}".`);
-                    format.backgroundColor = rgb;
-                }
-                const hasTextFormat = args.bold !== undefined ||
-                    args.italic !== undefined ||
-                    args.fontSize !== undefined ||
-                    args.foregroundColor !== undefined;
-                if (hasTextFormat) {
-                    format.textFormat = {};
-                    if (args.bold !== undefined)
-                        format.textFormat.bold = args.bold;
-                    if (args.italic !== undefined)
-                        format.textFormat.italic = args.italic;
-                    if (args.fontSize !== undefined)
-                        format.textFormat.fontSize = args.fontSize;
-                    if (args.foregroundColor) {
-                        const rgb = SheetsHelpers.hexToRgb(args.foregroundColor);
-                        if (!rgb)
-                            throw new UserError(`Invalid foreground color: "${args.foregroundColor}".`);
-                        format.textFormat.foregroundColor = rgb;
-                    }
-                }
+                // Only the text flags this tool accepts, so a direct caller's extra keys never reach the request.
+                const { backgroundColor, foregroundColor, bold, italic, fontSize } = args;
+                const format = SheetsHelpers.buildCellFormat({ backgroundColor, foregroundColor, bold, italic, fontSize });
                 if (args.horizontalAlignment) {
                     format.horizontalAlignment = args.horizontalAlignment;
                 }
@@ -126,9 +102,7 @@ export function register(server) {
             catch (error) {
                 await lease?.abort();
                 log.error("Error formatting cells:", error.message || error);
-                if (error instanceof UserError)
-                    throw error;
-                throw wrapOperationError('format cells', error, { status: error?.code });
+                throw toolError(error, 'format cells');
             }
         },
     });

@@ -1,7 +1,8 @@
 import { guardLocalInputPath } from '../../localPathGuard.js';
 import * as fs from 'fs';
 import * as path from 'path';
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { publicError, isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient } from '../../clients.js';
 
@@ -58,7 +59,6 @@ export function register(server) {
             await guardLocalInputPath(args.localPath);
             const drive = await getDriveClient();
 
-            // Validate file exists
             if (!fs.existsSync(args.localPath)) {
                 throw publicError(`File not found: ${args.localPath}`);
             }
@@ -101,11 +101,10 @@ export function register(server) {
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error uploading file:", error.message || error);
-                if (error.code === 404)
-                    throw publicError('Destination folder not found. Check the parentFolderId.', error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have write access to the destination folder.', error);
-throw wrapOperationError('upload file', error, { status: error?.code });
+                throw toolError(error, 'upload file', {
+                    404: 'Destination folder not found. Check the parentFolderId.',
+                    403: 'Permission denied. Make sure you have write access to the destination folder.',
+                });
             }
         },
     });

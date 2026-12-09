@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { publicError, isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getCalendarClient } from '../../clients.js';
 
@@ -98,11 +99,10 @@ export function register(server) {
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error in manageCalendar (", `${args.action}): ${error.message || error}`);
-                if (error.code === 404)
-                    throw publicError('Calendar not found. Check the calendar_id.', error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. You can only modify calendars you own.', error);
-                throw wrapOperationError('manage calendar', error, { status: error?.code });
+                throw toolError(error, 'manage calendar', {
+                    404: 'Calendar not found. Check the calendar_id.',
+                    403: 'Permission denied. You can only modify calendars you own.',
+                });
             }
         },
     });

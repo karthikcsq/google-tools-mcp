@@ -20,7 +20,6 @@ export function register(server) {
             const docs = await getDocsClient();
             log.info("Renaming tab", `${args.tabId} to "${args.newTitle}" in doc ${args.documentId}`);
             try {
-                // Verify the tab exists
                 const docInfo = await docs.documents.get({
                     documentId: args.documentId,
                     includeTabsContent: true,

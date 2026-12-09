@@ -1,11 +1,10 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDocsClient } from '../../clients.js';
 import { DocumentIdParameter } from '../../types.js';
 import * as GDocsHelpers from '../../googleDocsApiHelpers.js';
-import { docsJsonToMarkdown } from '../../markdown-transformer/index.js';
-import { guardMutation } from '../../readTracker.js';
 import { ReadHandleParameter, beginDocsMutation } from '../../docsHandles.js';
+import { docsContentGuard } from './contentGuard.js';
 const FindAndReplaceParameters = DocumentIdParameter.extend({
     findText: z.string().min(1),
     replaceText: z
@@ -31,16 +30,7 @@ export function register(server) {
                 rearmWholeDocument: true,
                 tabId: args.tabId ?? null,
                 readHandle: args.readHandle,
-                legacyGuard: () => guardMutation(args.documentId, {
-                    contentFetcher: async () => {
-                        const current = await docs.documents.get({ documentId: args.documentId });
-                        // Return the revision this content came from alongside the
-                        // content itself so guardMutation can refresh both together
-                        // instead of leaving revisionId stale after a diff (see
-                        // readTracker.js guardMutation for why that matters).
-                        return { content: docsJsonToMarkdown(current.data), revisionId: current.data.revisionId };
-                    },
-                }),
+                legacyGuard: docsContentGuard(docs, args.documentId),
             });
             log.info("findAndReplace diagnostic:", `findAndReplace in doc ${args.documentId}: "${args.findText}" → "${args.replaceText}"` +
                 `${args.matchCase ? ' (case-sensitive)' : ''}` +
@@ -75,9 +65,7 @@ export function register(server) {
             }
             catch (error) {
                 log.error("Error in findAndReplace for doc", `${args.documentId}: ${error.message || error}`);
-                if (isPublicError(error))
-                    throw error;
-throw wrapOperationError('find and replace document text', error, { status: error?.code });
+                throw toolError(error, 'find and replace document text');
             }
         },
     });

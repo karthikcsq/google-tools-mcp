@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getFormsClient } from '../../clients.js';
 
@@ -35,11 +36,10 @@ export function register(server) {
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error getting form response:", error.message || error);
-                if (error.code === 401)
-                    throw publicError('Authentication failed. Try logging out and re-authenticating.', error);
-                if (error.code === 404)
-                    throw publicError(`Form or response not found: ${args.formId} / ${args.responseId}`, error);
-throw wrapOperationError('get form response', error, { status: error?.code });
+                throw toolError(error, 'get form response', {
+                    401: 'Authentication failed. Try logging out and re-authenticating.',
+                    404: `Form or response not found: ${args.formId} / ${args.responseId}`,
+                });
             }
         },
     });

@@ -1,5 +1,6 @@
 import { sheetWriteAnnotations } from './writeAnnotations.js';
-import { UserError, wrapOperationError } from '../../errors.js';
+import { UserError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getSheetsClient } from '../../clients.js';
 export function register(server) {
@@ -46,9 +47,7 @@ export function register(server) {
             }
             catch (error) {
                 log.error("Error duplicating sheet in spreadsheet", `${args.spreadsheetId}: ${error.message || error}`);
-                if (error instanceof UserError)
-                    throw error;
-                throw wrapOperationError('duplicate sheet', error, { status: error?.code });
+                throw toolError(error, 'duplicate sheet');
             }
         },
     });

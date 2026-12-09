@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient } from '../../clients.js';
 import { guardMutation } from '../../readTracker.js';
@@ -65,11 +66,10 @@ export function register(server) {
             catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error deleting file:", error.message || error);
-                if (error.code === 404)
-                    throw publicError('File not found. Check the file ID.', error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have delete access to this file.', error);
-throw wrapOperationError('delete file', error, { status: error?.code });
+                throw toolError(error, 'delete file', {
+                    404: 'File not found. Check the file ID.',
+                    403: 'Permission denied. Make sure you have delete access to this file.',
+                });
             }
         },
     });

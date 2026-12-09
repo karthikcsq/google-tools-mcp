@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient } from '../../clients.js';
 
@@ -50,7 +51,6 @@ export function register(server) {
             try {
                 let queryParts = ['trashed=false'];
 
-                // Filter by mime type
                 if (args.fileType !== 'all') {
                     queryParts.push(`mimeType='${MIME_TYPES[args.fileType]}'`);
                 } else if (!args.query) {
@@ -97,12 +97,9 @@ export function register(server) {
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error listing Drive files:", error.message || error);
-                if (error.code === 403)
-                    throw publicError(
-                        'Permission denied. Make sure you have granted Google Drive access to the application.',
-                        error
-                    );
-                throw wrapOperationError('list Drive files', error, { status: error?.code });
+                throw toolError(error, 'list Drive files', {
+                    403: 'Permission denied. Make sure you have granted Google Drive access to the application.',
+                });
             }
         },
     });

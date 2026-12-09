@@ -37,7 +37,6 @@ import { getDocsClient, getDriveClient } from '../../clients.js';
 import { DocumentIdParameter, MarkdownConversionError } from '../../types.js';
 import * as GDocsHelpers from '../../googleDocsApiHelpers.js';
 import { insertMarkdown, formatInsertResult, docsJsonToMarkdown } from '../../markdown-transformer/index.js';
-import { guardMutation } from '../../readTracker.js';
 import { ReadHandleParameter, beginDocsMutation } from '../../docsHandles.js';
 import { fetchHeadingMap, gatherCollateral, formatCollateral } from '../../docsCollateral.js';
 import {
@@ -47,6 +46,7 @@ import {
     ensureSafeDirectory,
     writeFileSecurely,
 } from '../../workspace.js';
+import { docsContentGuard } from '../docs/contentGuard.js';
 
 const docUrlFor = (documentId) => `https://docs.google.com/document/d/${documentId}/edit`;
 
@@ -144,18 +144,8 @@ export function register(server) {
                 tabId,
                 readHandle: args.readHandle,
                 expectedRevisionId: args.expectedRevisionId ?? null,
-                legacyGuard: () => guardMutation(args.documentId, {
-                    contentFetcher: async () => {
-                        const current = await docs.documents.get({ documentId: args.documentId });
-                        // Return the revision this content came from alongside the
-                        // content itself so guardMutation can refresh both together
-                        // instead of leaving revisionId stale after a diff (see
-                        // readTracker.js guardMutation for why that matters).
-                        return { content: docsJsonToMarkdown(current.data), revisionId: current.data.revisionId };
-                    },
-                }),
+                legacyGuard: docsContentGuard(docs, args.documentId),
             });
-            // Resolve markdown content from filePath or inline parameter
             let markdown = args.markdown;
             if (args.filePath) {
                 await guardLocalInputPath(args.filePath, lease);
@@ -180,14 +170,6 @@ export function register(server) {
             let deleteLanded = false;
             let wroteSomething = false;
             try {
-                // The guard's authorized revision: the validated read handle's on
-                // the v2 runtime, the tracked read's on the legacy one.
-                // Optimistic-concurrency guard. The first write carries the revision
-                // from our last read; each subsequent write advances to the revision the
-                // previous write produced (returned by batchUpdate). This keeps every
-                // write in the operation (delete → cleanup → insert) guarded against
-                // concurrent edits instead of dropping the guard after the first write
-                // (PR #42 review).
                 // 1. Get document structure
                 const doc = await docs.documents.get({
                     documentId: args.documentId,
@@ -211,13 +193,7 @@ export function register(server) {
                 let startIndex = 1;
                 let bodyContent;
                 if (tabId) {
-                    const targetTab = GDocsHelpers.findTabById(doc.data, tabId);
-                    if (!targetTab) {
-                        throw new UserError(`Tab with ID "${tabId}" not found in document.`);
-                    }
-                    if (!targetTab.documentTab) {
-                        throw new UserError(`Tab "${tabId}" does not have content (may not be a document tab).`);
-                    }
+                    const targetTab = GDocsHelpers.requireDocumentTab(doc.data, tabId);
                     bodyContent = targetTab.documentTab.body?.content;
                 }
                 else {
@@ -228,7 +204,6 @@ export function register(server) {
                 }
                 let endIndex = bodyContent[bodyContent.length - 1].endIndex - 1;
                 if (args.preserveTitle) {
-                    // Find first content element that's a heading or paragraph
                     for (const element of bodyContent) {
                         if (element.paragraph && element.endIndex) {
                             startIndex = element.endIndex;

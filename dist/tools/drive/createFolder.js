@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient } from '../../clients.js';
 export function register(server) {
@@ -39,11 +40,10 @@ export function register(server) {
             catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error creating folder:", error.message || error);
-                if (error.code === 404)
-                    throw publicError('Parent folder not found. Check the parent folder ID.', error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have write access to the parent folder.', error);
-throw wrapOperationError('create folder', error, { status: error?.code });
+                throw toolError(error, 'create folder', {
+                    404: 'Parent folder not found. Check the parent folder ID.',
+                    403: 'Permission denied. Make sure you have write access to the parent folder.',
+                });
             }
         },
     });

@@ -1,5 +1,5 @@
 import { sheetWriteAnnotations } from './writeAnnotations.js';
-import { UserError, wrapOperationError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getSheetsClient } from '../../clients.js';
 import * as SheetsHelpers from '../../googleSheetsApiHelpers.js';
@@ -87,48 +87,14 @@ export function register(server) {
                 const conditionValues = (args.conditionValues ?? []).map((v) => ({
                     userEnteredValue: v,
                 }));
-                const format = {};
-                if (args.backgroundColor) {
-                    const rgb = SheetsHelpers.hexToRgb(args.backgroundColor);
-                    if (!rgb)
-                        throw new UserError(`Invalid background color: "${args.backgroundColor}".`);
-                    format.backgroundColor = rgb;
-                }
-                const hasTextFormat = args.bold !== undefined ||
-                    args.italic !== undefined ||
-                    args.strikethrough !== undefined ||
-                    args.underline !== undefined ||
-                    args.fontSize !== undefined ||
-                    args.foregroundColor !== undefined;
-                if (hasTextFormat) {
-                    const textFormat = {};
-                    if (args.bold !== undefined)
-                        textFormat.bold = args.bold;
-                    if (args.italic !== undefined)
-                        textFormat.italic = args.italic;
-                    if (args.strikethrough !== undefined)
-                        textFormat.strikethrough = args.strikethrough;
-                    if (args.underline !== undefined)
-                        textFormat.underline = args.underline;
-                    if (args.fontSize !== undefined)
-                        textFormat.fontSize = args.fontSize;
-                    if (args.foregroundColor) {
-                        const rgb = SheetsHelpers.hexToRgb(args.foregroundColor);
-                        if (!rgb)
-                            throw new UserError(`Invalid foreground color: "${args.foregroundColor}".`);
-                        textFormat.foregroundColor = rgb;
-                    }
-                    format.textFormat = textFormat;
-                }
+                const format = SheetsHelpers.buildCellFormat(args);
                 await SheetsHelpers.addConditionalFormatRule(sheets, args.spreadsheetId, gridRanges, args.conditionType, conditionValues, format);
                 const sheetUrl = `https://docs.google.com/spreadsheets/d/${args.spreadsheetId}/edit`;
                 return `${sheetUrl}\nSuccessfully added conditional formatting rule to ${args.ranges.join(', ')}.`;
             }
             catch (error) {
                 log.error("Error adding conditional format rule:", error.message || error);
-                if (error instanceof UserError)
-                    throw error;
-                throw wrapOperationError('add conditional formatting', error, { status: error?.code });
+                throw toolError(error, 'add conditional formatting');
             }
         },
     });

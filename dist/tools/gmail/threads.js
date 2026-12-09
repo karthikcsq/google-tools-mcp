@@ -4,6 +4,7 @@ import { describeGoogleFailure } from '../../errors.js';
 import { z } from 'zod';
 import { UserError } from '../../errors.js';
 import { getGmailClient } from '../../clients.js';
+import { TrashParameters, trashEach } from './trash.js';
 import { formatMessageForOutput, capToResponseBudget, makeOmissionStub, DEFAULT_MAX_RESPONSE_CHARS } from '../../helpers.js';
 
 // A single message can exceed maxResponseChars on its own (maxBodyChars only
@@ -260,25 +261,7 @@ export function register(server) {
         name: 'trashThread',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
         description: 'Trash or untrash conversations. Use trashMessage for individual messages.',
-        parameters: z.object({
-            ids: z.union([z.string(), z.array(z.string())]),
-            action: z.enum(['trash', 'untrash']),
-        }),
-        execute: async (params) => {
-            const gmail = await getGmailClient();
-            const ids = Array.isArray(params.ids) ? params.ids : [params.ids];
-            const fn = params.action === 'untrash' ? 'untrash' : 'trash';
-            const results = await Promise.all(
-                ids.map(async (id) => {
-                    try {
-                        const { data } = await gmail.users.threads[fn]({ userId: 'me', id });
-                        return data;
-                    } catch (e) {
-                        return { id, error: getMissingScope(e) || describeGoogleFailure(e, `Failed to ${fn} thread`) };
-                    }
-                })
-            );
-            return JSON.stringify(ids.length === 1 ? results[0] : results);
-        },
+        parameters: TrashParameters,
+        execute: async (params) => trashEach(await getGmailClient(), 'threads', 'thread', params),
     });
 }

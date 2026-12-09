@@ -45,7 +45,6 @@ export function register(server) {
             const sheets = await getSheetsClient();
             log.info("Creating new spreadsheet \"", `${args.title}"`);
             try {
-                // Create the spreadsheet file in Drive
                 const spreadsheetMetadata = {
                     name: args.title,
                     mimeType: 'application/vnd.google-apps.spreadsheet',
