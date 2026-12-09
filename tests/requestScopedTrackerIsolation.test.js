@@ -23,17 +23,9 @@ import {
     getLastReadContent,
 } from '../dist/readTracker.js';
 
-const httpContext = (credential) => createHttpRequestContext({
-    principalFingerprint: fingerprintCredential(credential),
-    profile: 'default',
-    epoch: 'test-epoch',
-});
-
-const stdioContext = () => createStdioConnectionContext({
-    principalFingerprint: fingerprintCredential('stdio'),
-    profile: 'default',
-    epoch: 'test-epoch',
-});
+const binding = (credential) => ({ principalFingerprint: fingerprintCredential(credential), profile: 'default', epoch: 'test-epoch' });
+const httpContext = (credential) => createHttpRequestContext(binding(credential));
+const stdioContext = () => createStdioConnectionContext(binding('stdio'));
 
 describe('per-request tracker isolation', () => {
     it('does not leak "has been read" across requests', async () => {
@@ -102,8 +94,8 @@ describe('per-request tracker isolation', () => {
         const id = `iso-scope-${Date.now()}`;
 
         // A no-context caller (a direct unit test, or startup code) uses the
-        // single default namespace.
-        trackRead(id, '2026-01-01T00:00:00.000Z');
+        // single default namespace, which every no-context caller shares.
+        trackRead(id);
         expect(hasBeenRead(id)).toBe(true);
 
         // An HTTP request must not be able to borrow it.
@@ -119,12 +111,5 @@ describe('per-request tracker isolation', () => {
         await runWithRequestContext(httpContext('token-d'), () => {
             expect(hasBeenRead(id)).toBe(false);
         });
-    });
-
-    it('no-context callers share one default namespace', () => {
-        const id = `iso-default-${Date.now()}`;
-        // Calls made outside runWithRequestContext share the default namespace.
-        trackRead(id);
-        expect(hasBeenRead(id)).toBe(true);
     });
 });

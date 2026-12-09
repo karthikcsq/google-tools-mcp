@@ -15,23 +15,12 @@ import { computeStructuralFingerprint } from '../dist/handleRuntime.js';
 
 const DEGENERATE_PREFIX = 'sha256-0-';
 
+function paragraph(text, startIndex = 1, endIndex = startIndex + text.length) {
+    return { startIndex, endIndex, paragraph: { elements: [{ startIndex, endIndex, textRun: { content: text } }] } };
+}
+
 function paragraphFragment(text) {
-    return {
-        body: {
-            content: [
-                {
-                    startIndex: 1,
-                    endIndex: text.length + 1,
-                    paragraph: {
-                        elements: [
-                            { startIndex: 1, endIndex: text.length + 1, textRun: { content: text } },
-                        ],
-                    },
-                },
-            ],
-        },
-        lists: {},
-    };
+    return { body: { content: [paragraph(text)] }, lists: {} };
 }
 
 describe('computeStructuralFingerprint: tab-scoped body-only fragment', () => {
@@ -46,18 +35,7 @@ describe('computeStructuralFingerprint: tab-scoped body-only fragment', () => {
     it('changes when the tab fragment\'s structure changes', () => {
         const original = paragraphFragment('Hello world');
         const withExtraParagraph = {
-            body: {
-                content: [
-                    ...original.body.content,
-                    {
-                        startIndex: 20,
-                        endIndex: 30,
-                        paragraph: {
-                            elements: [{ startIndex: 20, endIndex: 30, textRun: { content: 'A second line' } }],
-                        },
-                    },
-                ],
-            },
+            body: { content: [...original.body.content, paragraph('A second line', 20, 30)] },
             lists: {},
         };
 
@@ -84,14 +62,8 @@ describe('computeStructuralFingerprint: full tabbed document (unchanged behaviou
     function tabbedDocument() {
         return {
             tabs: [
-                {
-                    tabProperties: { tabId: 'tab-1' },
-                    documentTab: paragraphFragment('First tab content'),
-                },
-                {
-                    tabProperties: { tabId: 'tab-2' },
-                    documentTab: paragraphFragment('Second tab, different content entirely'),
-                },
+                { tabProperties: { tabId: 'tab-1' }, documentTab: paragraphFragment('First tab content') },
+                { tabProperties: { tabId: 'tab-2' }, documentTab: paragraphFragment('Second tab, different content entirely') },
             ],
         };
     }
