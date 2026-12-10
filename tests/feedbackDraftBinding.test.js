@@ -32,6 +32,15 @@ function createMockServer() {
 
 let feedback;
 
+const DRAFT_A = { type: 'bug', title: 'Title A', description: 'Description A' };
+const NO_MATCHING_DRAFT = /no matching reviewed draft/i;
+const execute = async (args) => JSON.parse(await feedback.execute(args));
+
+function expectNothingPublished() {
+    expect(runArgvMock).not.toHaveBeenCalled();
+    expect(openBrowserMock).not.toHaveBeenCalled();
+}
+
 beforeEach(async () => {
     jest.resetModules();
     runArgvMock.mockReset();
@@ -75,52 +84,35 @@ describe('feedback draft binding (finding 13)', () => {
     });
 
     it('review returns a draftId and never publishes', async () => {
-        const raw = await feedback.execute({
-            type: 'bug', title: 'Title A', description: 'Description A', includeDiagnostics: false,
-        });
-        const review = JSON.parse(raw);
+        const review = await execute({ ...DRAFT_A, includeDiagnostics: false });
         expect(review.method).toBe('review-required');
         expect(typeof review.draftId).toBe('string');
         expect(review.draftId.length).toBeGreaterThan(0);
         expect(review.markdown).toContain('Description A');
         expect(review.markdown).not.toContain('Recent Activity');
-        expect(runArgvMock).not.toHaveBeenCalled();
-        expect(openBrowserMock).not.toHaveBeenCalled();
+        expectNothingPublished();
     });
 
-    it('publishing without a draftId is refused and never reaches gh/browser', async () => {
-        await expect(feedback.execute({
-            type: 'bug', title: 'Title A', description: 'Description A', confirmPublicPost: true,
-        })).rejects.toThrow(/no matching reviewed draft/i);
-        expect(runArgvMock).not.toHaveBeenCalled();
-        expect(openBrowserMock).not.toHaveBeenCalled();
-    });
-
-    it('publishing with an unknown/stale draftId is refused and never reaches gh/browser', async () => {
-        await expect(feedback.execute({
-            type: 'bug', title: 'Title A', description: 'Description A',
-            confirmPublicPost: true, draftId: 'not-a-real-draft-id',
-        })).rejects.toThrow(/no matching reviewed draft/i);
-        expect(runArgvMock).not.toHaveBeenCalled();
-        expect(openBrowserMock).not.toHaveBeenCalled();
+    it.each([
+        ['without a draftId', {}],
+        ['with an unknown/stale draftId', { draftId: 'not-a-real-draft-id' }],
+    ])('publishing %s is refused and never reaches gh/browser', async (_case, draft) => {
+        await expect(feedback.execute({ ...DRAFT_A, confirmPublicPost: true, ...draft })).rejects.toThrow(NO_MATCHING_DRAFT);
+        expectNothingPublished();
     });
 
     it('a reviewed draftId cannot be used to publish different text or newly opted-in diagnostics', async () => {
         // Review with diagnostics off and description A.
-        const reviewRaw = await feedback.execute({
-            type: 'bug', title: 'Title A', description: 'Description A', includeDiagnostics: false,
-        });
-        const review = JSON.parse(reviewRaw);
+        const review = await execute({ ...DRAFT_A, includeDiagnostics: false });
         expect(review.markdown).toContain('Description A');
         expect(review.markdown).not.toContain('Recent Activity');
 
         // Attempt to publish under the SAME draftId but with changed title,
         // changed description, and diagnostics now opted in.
-        const publishRaw = await feedback.execute({
+        const publish = await execute({
             type: 'bug', title: 'Title B (unreviewed)', description: 'Description B (unreviewed)',
             includeDiagnostics: true, confirmPublicPost: true, draftId: review.draftId,
         });
-        const publish = JSON.parse(publishRaw);
 
         // The published content is exactly the reviewed draft, not the second
         // call's arguments: it must carry description A, never description B,
@@ -137,24 +129,14 @@ describe('feedback draft binding (finding 13)', () => {
     });
 
     it('publishing the exact reviewed draftId succeeds and consumes it (single use)', async () => {
-        const reviewRaw = await feedback.execute({
-            type: 'bug', title: 'Title A', description: 'Description A',
-        });
-        const review = JSON.parse(reviewRaw);
-
-        const publishRaw = await feedback.execute({
-            type: 'bug', title: 'Title A', description: 'Description A',
-            confirmPublicPost: true, draftId: review.draftId,
-        });
-        const publish = JSON.parse(publishRaw);
+        const review = await execute(DRAFT_A);
+        const publishArgs = { ...DRAFT_A, confirmPublicPost: true, draftId: review.draftId };
+        const publish = await execute(publishArgs);
         expect(publish.method).toBe('browser-fallback');
         expect(publish.markdown).toBe(review.markdown);
         expect(openBrowserMock).toHaveBeenCalledWith(publish.url);
 
         // The same draftId cannot be replayed to publish a second time.
-        await expect(feedback.execute({
-            type: 'bug', title: 'Title A', description: 'Description A',
-            confirmPublicPost: true, draftId: review.draftId,
-        })).rejects.toThrow(/no matching reviewed draft/i);
+        await expect(feedback.execute(publishArgs)).rejects.toThrow(NO_MATCHING_DRAFT);
     });
 });

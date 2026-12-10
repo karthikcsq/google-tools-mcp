@@ -18,6 +18,21 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
+## [4.0.4] - 2026-12-09
+
+PR [#234](https://github.com/karthikcsq/google-tools-mcp/pull/234) by [@ElliotDrel](https://github.com/ElliotDrel), with Claude Code implementation.
+
+### Changed
+
+- Consolidated the remaining large test suites with shared builders and table-driven cases, keeping every prior assertion at the same precision, the exact covered statements and branches, and production mutation checks for guards, write control, handle validation, redaction, and lease release.
+
+## [4.0.3] - 2026-12-09
+
+PR [#227](https://github.com/karthikcsq/google-tools-mcp/pull/227) by [@ElliotDrel](https://github.com/ElliotDrel), with Codex implementation.
+
+### Changed
+
+- Consolidated overlapping regression tests and shared fixtures while preserving coverage of Docs write guards, working copies, Markdown conversion, and Gmail response limits.
 ## [4.0.2] - 2026-12-09
 
 PR [#230](https://github.com/karthikcsq/google-tools-mcp/pull/230) by [@ElliotDrel](https://github.com/ElliotDrel), with Claude Code implementation.

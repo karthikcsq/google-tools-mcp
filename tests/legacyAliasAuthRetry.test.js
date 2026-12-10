@@ -50,8 +50,7 @@ jest.unstable_mockModule('@googleapis/tasks', () => ({ tasks: () => ({}) }));
 jest.unstable_mockModule('@googleapis/script', () => ({ script: () => ({}) }));
 
 function invalidGrantError() {
-    const err = new Error('invalid_grant: Token has been expired or revoked.');
-    return err;
+    return new Error('invalid_grant: Token has been expired or revoked.');
 }
 
 function mockServer() {
@@ -82,17 +81,28 @@ afterEach(() => {
     resetClients?.();
 });
 
+async function registeredTool(name) {
+    const server = mockServer();
+    await registerAllTools(server);
+    return server.getTools().get(name);
+}
+
+// The real Gmail getImap handler fails with invalid_grant on its first
+// `failures` calls, then succeeds. Returns a reader for the call count.
+function getImapFailing(failures) {
+    let calls = 0;
+    getImapImpl = async () => {
+        calls++;
+        if (calls <= failures) throw invalidGrantError();
+        return { data: { imapEnabled: true } };
+    };
+    return () => calls;
+}
+
 describe('Legacy alias auth-retry wrapping (issue #65 finding 3)', () => {
     it('a persistent invalid_grant retries exactly once through get_imap, not up to 4x', async () => {
-        let realHandlerCalls = 0;
-        getImapImpl = async () => {
-            realHandlerCalls++;
-            throw invalidGrantError();
-        };
-
-        const server = mockServer();
-        await registerAllTools(server);
-        const getImapAlias = server.getTools().get('get_imap');
+        const realHandlerCalls = getImapFailing(Infinity);
+        const getImapAlias = await registeredTool('get_imap');
         expect(getImapAlias).toBeDefined();
 
         await expect(getImapAlias.execute({}, {})).rejects.toThrow(/invalid_grant/);
@@ -103,41 +113,23 @@ describe('Legacy alias auth-retry wrapping (issue #65 finding 3)', () => {
         // initial authorization (authClient starts null), the second is the
         // one-time reauthorize() triggered by the invalid_grant. Under the
         // double-wrap bug this would be 3 authorize() calls and 4 handler calls.
-        expect(realHandlerCalls).toBe(2);
+        expect(realHandlerCalls()).toBe(2);
         expect(authorizeCallCount).toBe(2);
     });
 
     it('a transient invalid_grant that clears on retry succeeds via the alias and hits the real handler exactly twice', async () => {
-        let realHandlerCalls = 0;
-        getImapImpl = async () => {
-            realHandlerCalls++;
-            if (realHandlerCalls === 1) throw invalidGrantError();
-            return { data: { imapEnabled: true } };
-        };
-
-        const server = mockServer();
-        await registerAllTools(server);
-        const getImapAlias = server.getTools().get('get_imap');
-
-        const result = await getImapAlias.execute({}, {});
+        const realHandlerCalls = getImapFailing(1);
+        const result = await (await registeredTool('get_imap')).execute({}, {});
         expect(JSON.parse(result)).toEqual({ imapEnabled: true });
-        expect(realHandlerCalls).toBe(2);
+        expect(realHandlerCalls()).toBe(2);
         expect(authorizeCallCount).toBe(2);
     });
 
     it('the underlying manageGmailSettings target itself still gets exactly one retry layer (sanity check)', async () => {
-        let realHandlerCalls = 0;
-        getImapImpl = async () => {
-            realHandlerCalls++;
-            throw invalidGrantError();
-        };
-
-        const server = mockServer();
-        await registerAllTools(server);
-        const target = server.getTools().get('manageGmailSettings');
-
+        const realHandlerCalls = getImapFailing(Infinity);
+        const target = await registeredTool('manageGmailSettings');
         await expect(target.execute({ resource: 'imap', action: 'get' }, {})).rejects.toThrow(/invalid_grant/);
-        expect(realHandlerCalls).toBe(2);
+        expect(realHandlerCalls()).toBe(2);
         expect(authorizeCallCount).toBe(2);
     });
 });
@@ -147,9 +139,7 @@ it('rebuilds the Contacts client with fresh authorization after a revoked grant'
     const fresh = jest.fn().mockResolvedValue({ data: { resourceName: 'people/c1' } });
     buildPeople.mockReturnValueOnce({ people: { get: stale } }).mockReturnValueOnce({ people: { get: fresh } });
     authorizeImpl = jest.fn().mockResolvedValueOnce({}).mockResolvedValueOnce({});
-    const server = mockServer();
-    await registerAllTools(server);
-    const result = await server.getTools().get('getContact').execute({ resourceName: 'people/c1' });
+    const result = await (await registeredTool('getContact')).execute({ resourceName: 'people/c1' });
     expect(JSON.parse(result).resourceName).toBe('people/c1');
     expect(authorizeImpl).toHaveBeenCalledTimes(2);
     expect(buildPeople.mock.calls[0][0].auth).not.toBe(buildPeople.mock.calls[1][0].auth);

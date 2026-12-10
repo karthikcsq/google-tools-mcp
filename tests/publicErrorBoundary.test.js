@@ -77,212 +77,85 @@ beforeEach(() => {
 });
 
 describe('auth failures surface a fixed template, never the caught text', () => {
-    it('drops an unclassifiable auth error entirely', async () => {
-        authorizeImpl = async () => {
-            throw new Error(`EACCES: permission denied, open '${LEAKY_PATH}'`);
-        };
-
-        const error = await capture(initializeGoogleClient());
-
-        expect(error.message).not.toContain(LEAKY_PATH);
-        expect(error.message).not.toContain('EACCES');
-        expect(error.message).not.toContain('Details:');
-        expect(error.message).toContain('npx google-tools-mcp auth');
+    it.each([
         // No classification matched, so no cause line is offered at all.
-        expect(error.message).not.toContain('Cause:');
-    });
+        ['drops an unclassifiable auth error entirely',
+            () => new Error(`EACCES: permission denied, open '${LEAKY_PATH}'`),
+            'npx google-tools-mcp auth', ['EACCES', 'Details:', 'Cause:']],
+        ['maps a known invalid_grant failure to its constant guidance',
+            () => new Error(`invalid_grant: token revoked (from ${LEAKY_PATH})`),
+            'expired or been revoked', ['token revoked']],
+        ['classifies a known auth failure through an OperationError cause',
+            () => wrapOperationError('authorize', new Error(`invalid_grant from ${LEAKY_PATH}`)),
+            'expired or been revoked', []],
+        ['maps a callback-port collision by Node error code, not by message text',
+            () => Object.assign(new Error(`listen EADDRINUSE: address already in use 127.0.0.1:${43117}`), { code: 'EADDRINUSE' }),
+            'GOOGLE_MCP_OAUTH_PORT', ['127.0.0.1']],
+    ])('%s', async (_name, thrown, guidance, absent) => {
+        authorizeImpl = async () => { throw thrown(); };
 
-    it('maps a known invalid_grant failure to its constant guidance', async () => {
-        authorizeImpl = async () => {
-            throw new Error(`invalid_grant: token revoked (from ${LEAKY_PATH})`);
-        };
+        const { message } = await capture(initializeGoogleClient());
 
-        const error = await capture(initializeGoogleClient());
-
-        expect(error.message).not.toContain(LEAKY_PATH);
-        expect(error.message).not.toContain('token revoked');
-        expect(error.message).toContain('expired or been revoked');
-    });
-
-    it('classifies a known auth failure through an OperationError cause', async () => {
-        authorizeImpl = async () => {
-            throw wrapOperationError('authorize', new Error(`invalid_grant from ${LEAKY_PATH}`));
-        };
-
-        const error = await capture(initializeGoogleClient());
-
-        expect(error.message).toContain('expired or been revoked');
-        expect(error.message).not.toContain(LEAKY_PATH);
-    });
-
-    it('maps a callback-port collision by Node error code, not by message text', async () => {
-        authorizeImpl = async () => {
-            throw Object.assign(new Error(`listen EADDRINUSE: address already in use 127.0.0.1:${43117}`), {
-                code: 'EADDRINUSE',
-            });
-        };
-
-        const error = await capture(initializeGoogleClient());
-
-        expect(error.message).not.toContain('127.0.0.1');
-        expect(error.message).toContain('GOOGLE_MCP_OAUTH_PORT');
+        expect(message).toContain(guidance);
+        for (const text of [LEAKY_PATH, ...absent]) expect(message).not.toContain(text);
     });
 });
 
-describe('Sheets helpers keep raw API failures internal', () => {
-    it('does not put the caught text into the caller-visible read-range failure', async () => {
-        const sheets = {
-            spreadsheets: {
-                values: {
-                    get: jest.fn().mockRejectedValue(
-                        new Error(`socket hang up while loading credentials from ${LEAKY_PATH}`),
-                    ),
-                },
-            },
-        };
-
-        const error = await capture(readRange(sheets, 'sheet-1', 'A1:B2'));
-
-        expect(error.message).toBe('The read range operation failed.');
-        expect(error.message).not.toContain(LEAKY_PATH);
-        expect(error.message).not.toContain('socket hang up');
-    });
-
-    it('keeps the structured 400 description from the Sheets API caller-visible', async () => {
-        const apiError = Object.assign(new Error(`Request failed, see ${LEAKY_PATH}`), {
-            code: 400,
-            response: {
-                data: { error: { message: 'Invalid table name: names must not contain spaces.' } },
-            },
-        });
-        const sheets = { spreadsheets: { batchUpdate: jest.fn().mockRejectedValue(apiError) } };
-
-        const error = await capture(createTableHelper(sheets, 'sheet-1', { name: 'my table' }));
-
-        expect(error.message).toContain('Invalid table definition');
-        expect(error.message).not.toContain('Invalid table name: names must not contain spaces.');
-        // The validated field crosses; the raw thrown message does not.
-        expect(error.message).not.toContain(LEAKY_PATH);
-    });
-
-    it('falls back to an internal error when the 400 carries no structured description', async () => {
-        const apiError = Object.assign(new Error(`Request failed, see ${LEAKY_PATH}`), { code: 400 });
-        const sheets = { spreadsheets: { batchUpdate: jest.fn().mockRejectedValue(apiError) } };
-
-        const error = await capture(createTableHelper(sheets, 'sheet-1', { name: 'my table' }));
-
-        expect(error.message).toBe('The create spreadsheet table operation failed.');
-        expect(error.message).not.toContain(LEAKY_PATH);
-    });
-});
-
-describe('Docs batchUpdate keeps its validated detail and drops the fallback', () => {
-    it('still surfaces the API details[].description for an invalid request', async () => {
-        const apiError = Object.assign(new Error(`Invalid requests[0], see ${LEAKY_PATH}`), {
-            code: 400,
-            response: {
-                data: {
-                    error: {
-                        details: [{ description: 'Index 500 must be less than the end index of the body.' }],
-                    },
-                },
-            },
-        });
-        const docs = { documents: { batchUpdate: jest.fn().mockRejectedValue(apiError) } };
-
-        const error = await capture(executeBatchUpdate(docs, 'doc-1', [{ insertText: {} }]));
-
-        expect(error.message).toContain('Invalid request sent to Google Docs API');
-        expect(error.message).not.toContain('Index 500 must be less than the end index of the body.');
-        expect(error.message).not.toContain(LEAKY_PATH);
-    });
-
-    it('routes the no-details fallback through an internal error instead of error.message', async () => {
-        const apiError = Object.assign(new Error(`Invalid requests[0], see ${LEAKY_PATH}`), {
-            code: 400,
-            response: { data: { error: {} } },
-        });
-        const docs = { documents: { batchUpdate: jest.fn().mockRejectedValue(apiError) } };
-
-        const error = await capture(executeBatchUpdate(docs, 'doc-1', [{ insertText: {} }]));
-
-        expect(error.message).toBe('The Google Docs batch update operation failed.');
-        expect(error.message).not.toContain(LEAKY_PATH);
-    });
-});
-
-describe('Drive permission tools show the structured detail and nothing else', () => {
-    async function addPermission() {
+// Each helper or tool answers with its own fixed message: a validated 400 gets
+// its template, anything else an internal OperationError. Exact equality pins
+// that neither the raw thrown text (every one carries LEAKY_PATH) nor the API's
+// own description string is appended.
+describe('helpers and tools keep raw API failures internal', () => {
+    const apiError = (message, fields) => Object.assign(new Error(message), fields);
+    const sheetsBatchUpdate = (error) => createTableHelper(
+        { spreadsheets: { batchUpdate: jest.fn().mockRejectedValue(error) } }, 'sheet-1', { name: 'my table' });
+    const docsBatchUpdate = (error) => executeBatchUpdate(
+        { documents: { batchUpdate: jest.fn().mockRejectedValue(error) } }, 'doc-1', [{ insertText: {} }]);
+    const addPermission = (error) => {
+        permissionsCreate.mockRejectedValue(error);
         const server = createServer();
         registerAddPermission(server);
-        return capture(
-            server.getTool('addPermission').execute(
-                {
-                    fileId: 'file-1',
-                    type: 'user',
-                    role: 'writer',
-                    emailAddress: 'someone@example.com',
-                    transferOwnership: false,
-                },
-                { log },
-            ),
+        return server.getTool('addPermission').execute(
+            { fileId: 'file-1', type: 'user', role: 'writer', emailAddress: 'someone@example.com', transferOwnership: false },
+            { log },
         );
-    }
+    };
 
-    it('surfaces the Drive API 400 description without the raw thrown message', async () => {
-        permissionsCreate.mockRejectedValue(Object.assign(
-            new Error(`Bad Request while reading client secret from ${LEAKY_PATH}`),
-            {
-                code: 400,
-                response: {
-                    data: {
-                        error: {
-                            code: 400,
-                            message: 'Sharing outside of your organization is disabled by policy.',
-                        },
-                    },
-                },
-            },
-        ));
-
-        const error = await addPermission();
-
-        expect(error.message).toContain('Failed to add permission');
-        expect(error.message).not.toContain('Sharing outside of your organization is disabled by policy.');
-        // The validated field crosses the boundary; the raw thrown text does not.
-        expect(error.message).not.toContain(LEAKY_PATH);
-        expect(error.message).not.toContain('Bad Request while reading client secret');
-    });
-
-    it('falls through to an internal error when Drive sends no structured detail', async () => {
-        permissionsCreate.mockRejectedValue(Object.assign(
-            new Error(`connect ECONNREFUSED via proxy configured in ${LEAKY_PATH}`),
-            { code: 500 },
-        ));
-
-        const error = await addPermission();
-
-        expect(error.message).toBe('The add Drive permission operation failed.');
-        expect(error.message).not.toContain(LEAKY_PATH);
-        expect(error.message).not.toContain('ECONNREFUSED');
-    });
-});
-
-describe('Slides tools keep raw API failures internal', () => {
-    it('does not leak the caught text out of getPresentation', async () => {
-        presentationsGet.mockRejectedValue(
-            new Error(`ENOENT: no such file or directory, open '${LEAKY_PATH}'`),
-        );
-        await getSlidesClient();
-        const server = createServer();
-        registerGetPresentation(server);
-
-        const error = await capture(
-            server.getTool('getPresentation').execute({ presentationId: 'pres-1' }, { log }),
-        );
-
-        expect(error.message).toBe('The read presentation operation failed.');
-        expect(error.message).not.toContain(LEAKY_PATH);
+    it.each([
+        ['Sheets readRange on a transport failure', () => readRange({ spreadsheets: { values: {
+            get: jest.fn().mockRejectedValue(new Error(`socket hang up while loading credentials from ${LEAKY_PATH}`)),
+        } } }, 'sheet-1', 'A1:B2'), 'The read range operation failed.'],
+        ['Sheets createTable on a 400 with a structured description', () => sheetsBatchUpdate(apiError(`Request failed, see ${LEAKY_PATH}`, {
+            code: 400,
+            response: { data: { error: { message: 'Invalid table name: names must not contain spaces.' } } },
+        })), 'Invalid table definition.'],
+        ['Sheets createTable on a 400 with no structured description',
+            () => sheetsBatchUpdate(apiError(`Request failed, see ${LEAKY_PATH}`, { code: 400 })),
+            'The create spreadsheet table operation failed.'],
+        ['Docs batchUpdate on a 400 with details[].description', () => docsBatchUpdate(apiError(`Invalid requests[0], see ${LEAKY_PATH}`, {
+            code: 400,
+            response: { data: { error: { details: [{ description: 'Index 500 must be less than the end index of the body.' }] } } },
+        })), 'Invalid request sent to Google Docs API.'],
+        ['Docs batchUpdate on a 400 with no details', () => docsBatchUpdate(apiError(`Invalid requests[0], see ${LEAKY_PATH}`, {
+            code: 400,
+            response: { data: { error: {} } },
+        })), 'The Google Docs batch update operation failed.'],
+        ['Drive addPermission on a 400 with a structured message', () => addPermission(apiError(`Bad Request while reading client secret from ${LEAKY_PATH}`, {
+            code: 400,
+            response: { data: { error: { code: 400, message: 'Sharing outside of your organization is disabled by policy.' } } },
+        })), 'Failed to add permission.'],
+        ['Drive addPermission on a 500 with no structured detail',
+            () => addPermission(apiError(`connect ECONNREFUSED via proxy configured in ${LEAKY_PATH}`, { code: 500 })),
+            'The add Drive permission operation failed.'],
+        ['Slides getPresentation', async () => {
+            presentationsGet.mockRejectedValue(new Error(`ENOENT: no such file or directory, open '${LEAKY_PATH}'`));
+            await getSlidesClient();
+            const server = createServer();
+            registerGetPresentation(server);
+            return server.getTool('getPresentation').execute({ presentationId: 'pres-1' }, { log });
+        }, 'The read presentation operation failed.'],
+    ])('%s rejects with exactly its fixed message', async (_name, run, expected) => {
+        expect((await capture(run())).message).toBe(expected);
     });
 });
 

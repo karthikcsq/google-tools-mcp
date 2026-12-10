@@ -24,18 +24,18 @@ const { docsJsonToMarkdown } = await import('../dist/markdown-transformer/index.
 
 const noopLog = { info() {}, error() {}, warn() {}, debug() {} };
 
-function createMockServer() {
-    const tools = new Map();
-    return {
-        addTool(def) { tools.set(def.name, def); },
-        getTool(name) { return tools.get(name); },
-    };
-}
+let tool;
+register({ addTool(definition) { tool = definition; } });
 
-function getTool() {
-    const server = createMockServer();
-    register(server);
-    return server.getTool('replaceRangeWithMarkdown');
+let nextDocument = 0;
+function useDocument(body, options) {
+    const documentId = 'range-' + ++nextDocument;
+    trackRead(documentId, null, '# doc', 'rev-read');
+    return {
+        ...makeGoogle(body, options),
+        documentId,
+        replace: (args) => tool.execute({ documentId, ...args }, { log: noopLog }),
+    };
 }
 
 // --- document fixtures ------------------------------------------------------
@@ -110,7 +110,6 @@ function makeGoogle(body, {
     const batches = [];
     let growth = 0;
     let currentRevisionId = revisionId;
-    const bodyEnd = () => body.content[body.content.length - 1].endIndex + growth;
 
     const bodyWithGrowth = (totalGrowth = growth) => ({
         content: body.content.map((element, i) => (
@@ -169,7 +168,7 @@ function makeGoogle(body, {
 
     fakeDocs = { documents: { get: documentsGet, batchUpdate } };
     fakeDrive = { files: { get: async () => ({ data: { modifiedTime: null } }) } };
-    return { batches, documentsGet, batchUpdate, bodyEnd };
+    return { batches, batchUpdate };
 }
 
 function countTabsInserted(batches, startIndex, endIndex) {
@@ -222,38 +221,45 @@ beforeEach(() => {
     fakeDrive = undefined;
 });
 
+/** Width of the single deleteContentRange the tool issued. */
+function deletedWidth(batches) {
+    const deletes = requestsOf(batches, 'deleteContentRange');
+    expect(deletes).toHaveLength(1);
+    const { startIndex, endIndex } = deletes[0].deleteContentRange.range;
+    return endIndex - startIndex;
+}
+
+const SECTIONS_BOUNDS = boundsOf(SECTIONS);
+// Width of the "Roadmap" section body: just after its heading to the start of "Risks".
+const ROADMAP_WIDTH = SECTIONS_BOUNDS[4].start - SECTIONS_BOUNDS[1].end;
+const LONG_HEADING = 'A deliberately long heading that runs well past any preview truncation boundary used by the structural index';
+
 describe('replaceRangeWithMarkdown — section-scoped replacement', () => {
     it('replaces exactly the section under a heading and touches nothing before it', async () => {
-        const body = buildBody(SECTIONS);
-        const bounds = boundsOf(SECTIONS);
-        const sectionStart = bounds[1].end;   // just after the "Roadmap" heading
-        const sectionEnd = bounds[4].start;   // start of the "Risks" heading
-        const { batches } = makeGoogle(body);
-        const documentId = `range-section-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
+        const sectionStart = SECTIONS_BOUNDS[1].end;   // just after the "Roadmap" heading
+        const sectionEnd = SECTIONS_BOUNDS[4].start;   // start of the "Risks" heading
+        const { batches, replace } = useDocument(buildBody(SECTIONS));
 
-        const output = await getTool().execute({
-            documentId,
+        const output = await replace({
             target: { afterHeading: 'Roadmap' },
             markdown: '- first\n- second\n',
-        }, { log: noopLog });
+        });
 
         expect(output).toContain(`Replaced range ${sectionStart}-${sectionEnd}`);
 
         // Nothing is addressed before the section start: the preceding headings
         // and the intro paragraph are untouched by construction.
-        for (const index of touchedIndices(batches)) {
+        const touched = touchedIndices(batches);
+        expect(touched.length).toBeGreaterThan(0);
+        for (const index of touched) {
             expect(index).toBeGreaterThanOrEqual(sectionStart);
         }
 
         // The old content is deleted from its shifted position, and the shift is
         // exactly the measured insert length — so the delete lands on the old
         // section and not one character into "Risks".
-        const deletes = requestsOf(batches, 'deleteContentRange');
-        expect(deletes).toHaveLength(1);
-        const { startIndex, endIndex } = deletes[0].deleteContentRange.range;
-        expect(endIndex - startIndex).toBe(sectionEnd - sectionStart);
-        const inserted = startIndex - sectionStart;
+        expect(deletedWidth(batches)).toBe(sectionEnd - sectionStart);
+        const inserted = requestsOf(batches, 'deleteContentRange')[0].deleteContentRange.range.startIndex - sectionStart;
         expect(inserted).toBeGreaterThan(0);
         // Insert first, delete second: nothing is ever missing from the document.
         const order = batches.findIndex((batch) => batch.requests.some((r) => 'insertText' in r));
@@ -262,25 +268,19 @@ describe('replaceRangeWithMarkdown — section-scoped replacement', () => {
     });
 
     it('neutralizes the range\'s own first paragraph so inserted content inherits no list membership', async () => {
-        const body = buildBody(SECTIONS);
-        const bounds = boundsOf(SECTIONS);
-        const sectionStart = bounds[1].end;
-        const { batches } = makeGoogle(body);
-        const documentId = `range-cleanup-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
+        const { batches, replace } = useDocument(buildBody(SECTIONS));
 
-        await getTool().execute({
-            documentId,
+        await replace({
             target: { afterHeading: 'Roadmap' },
             markdown: 'Just a plain paragraph now.\n',
-        }, { log: noopLog });
+        });
 
         const cleanup = requestsOf(batches, 'deleteParagraphBullets');
         expect(cleanup).toHaveLength(1);
         // Scoped to the first paragraph OF THE RANGE (a list item we delete
         // anyway), never to the surviving paragraph that follows the range.
-        expect(cleanup[0].deleteParagraphBullets.range.startIndex).toBe(sectionStart);
-        expect(cleanup[0].deleteParagraphBullets.range.endIndex).toBe(bounds[2].end);
+        expect(cleanup[0].deleteParagraphBullets.range.startIndex).toBe(SECTIONS_BOUNDS[1].end);
+        expect(cleanup[0].deleteParagraphBullets.range.endIndex).toBe(SECTIONS_BOUNDS[2].end);
         const styleReset = requestsOf(batches, 'updateParagraphStyle')
             .find((r) => r.updateParagraphStyle.paragraphStyle.namedStyleType === 'NORMAL_TEXT');
         expect(styleReset).toBeDefined();
@@ -288,112 +288,71 @@ describe('replaceRangeWithMarkdown — section-scoped replacement', () => {
         expect(batches[0].requests.some((r) => 'deleteParagraphBullets' in r)).toBe(true);
         expect(batches[0].requests.some((r) => 'insertText' in r)).toBe(false);
     });
+});
 
-    it('preserveHeading:false moves the start boundary onto the heading paragraph', async () => {
-        const bounds = boundsOf(SECTIONS);
-        makeGoogle(buildBody(SECTIONS));
-        const documentId = `range-heading-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
-
-        const output = await getTool().execute({
-            documentId,
-            target: { afterHeading: 'Roadmap' },
-            preserveHeading: false,
-            markdown: '## Roadmap (revised)\n\n- one\n',
-            dryRun: true,
-        }, { log: noopLog });
-
-        expect(output).toContain(`Resolved range: ${bounds[1].start}-${bounds[4].start}`);
-    });
-
-    it('resolves a section by headingId and runs it to the end of the body when no heading follows', async () => {
-        const specs = [
-            { text: 'Intro', style: 'HEADING_1' },
-            { text: 'Notes', style: 'HEADING_2', headingId: 'h.notes' },
-            { text: 'old note' },
-        ];
-        const bounds = boundsOf(specs);
-        const bodyEnd = bounds[bounds.length - 1].end;
-        makeGoogle(buildBody(specs));
-        const documentId = `range-headingid-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
-
-        const output = await getTool().execute({
-            documentId,
-            target: { headingId: 'h.notes' },
-            markdown: 'new note\n',
-            dryRun: true,
-        }, { log: noopLog });
-
-        expect(output).toContain(`Resolved range: ${bounds[1].end}-${bodyEnd - 1}`);
-    });
-
-    it('includes deeper sub-headings in the section and stops at the next same-level heading', async () => {
-        const specs = [
-            { text: 'Part one', style: 'HEADING_2' },
-            { text: 'Detail', style: 'HEADING_3' },
-            { text: 'body text' },
-            { text: 'Part two', style: 'HEADING_2' },
-            { text: 'more' },
-        ];
-        const bounds = boundsOf(specs);
-        makeGoogle(buildBody(specs));
-        const documentId = `range-nested-heading-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
-
-        const output = await getTool().execute({
-            documentId,
-            target: { afterHeading: 'Part one' },
-            markdown: 'replacement\n',
-            dryRun: true,
-        }, { log: noopLog });
-
-        expect(output).toContain(`Resolved range: ${bounds[0].end}-${bounds[3].start}`);
-        expect(output).toContain('heading (level 3)');
-    });
-
-    it('matches a heading longer than the 60/80-character index preview', async () => {
-        const longHeading = 'A deliberately long heading that runs well past any preview truncation boundary used by the structural index';
-        const specs = [
-            { text: longHeading, style: 'HEADING_2' },
-            { text: 'section body' },
-        ];
-        const bounds = boundsOf(specs);
-        makeGoogle(buildBody(specs));
-        const documentId = `range-longheading-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
-
-        const output = await getTool().execute({
-            documentId,
-            // Whitespace-normalized, case-insensitive full-text match.
-            target: { afterHeading: `  ${longHeading.toUpperCase()}  ` },
-            markdown: 'replacement\n',
-            dryRun: true,
-        }, { log: noopLog });
-
-        expect(output).toContain(`Resolved range: ${bounds[0].end}-${bounds[1].end - 1}`);
+describe('replaceRangeWithMarkdown — dryRun range resolution', () => {
+    // Each row: document specs, extra tool args, and the exact report fragments
+    // (built from the recomputed bounds) the dry run must contain.
+    it.each([
+        ['preserveHeading:false moves the start boundary onto the heading paragraph',
+            SECTIONS, { target: { afterHeading: 'Roadmap' }, preserveHeading: false, markdown: '## Roadmap (revised)\n\n- one\n' },
+            (b) => [`Resolved range: ${b[1].start}-${b[4].start}`]],
+        ['resolves a section by headingId and runs it to the end of the body when no heading follows',
+            [{ text: 'Intro', style: 'HEADING_1' }, { text: 'Notes', style: 'HEADING_2', headingId: 'h.notes' }, { text: 'old note' }],
+            { target: { headingId: 'h.notes' }, markdown: 'new note\n' },
+            (b) => [`Resolved range: ${b[1].end}-${b[2].end - 1}`]],
+        ['includes deeper sub-headings in the section and stops at the next same-level heading',
+            [
+                { text: 'Part one', style: 'HEADING_2' },
+                { text: 'Detail', style: 'HEADING_3' },
+                { text: 'body text' },
+                { text: 'Part two', style: 'HEADING_2' },
+                { text: 'more' },
+            ],
+            { target: { afterHeading: 'Part one' }, markdown: 'replacement\n' },
+            (b) => [`Resolved range: ${b[0].end}-${b[3].start}`, 'heading (level 3)']],
+        // Whitespace-normalized, case-insensitive full-text match on a heading
+        // longer than the 60/80-character index preview.
+        ['matches a heading longer than the 60/80-character index preview',
+            [{ text: LONG_HEADING, style: 'HEADING_2' }, { text: 'section body' }],
+            { target: { afterHeading: `  ${LONG_HEADING.toUpperCase()}  ` }, markdown: 'replacement\n' },
+            (b) => [`Resolved range: ${b[0].end}-${b[1].end - 1}`]],
+        ['treats a trailing heading with nothing under it as an append, not a backwards range',
+            [{ text: 'Body text' }, { text: 'Appendix', style: 'HEADING_2' }],
+            { target: { afterHeading: 'Appendix' }, markdown: '- added\n' },
+            (b) => [`Resolved range: ${b[1].end - 1}-${b[1].end - 1}`, 'Would INSERT']],
+        ['allows a mid-paragraph range when the caller passes explicit indices',
+            [{ text: 'Alpha beta gamma' }, { text: 'next' }],
+            { target: { startIndex: 7, endIndex: 11 }, markdown: 'delta\n' },
+            () => ['Resolved range: 7-11', 'starts mid-paragraph']],
+        ['dryRun resolves and reports without issuing a single write',
+            SECTIONS, { target: { afterHeading: 'Roadmap' }, markdown: '- x\n' },
+            () => ['DRY RUN — nothing was written.', 'Covered elements:']],
+    ])('%s', async (_label, specs, args, fragments) => {
+        const { batchUpdate, replace } = useDocument(buildBody(specs));
+        const output = await replace({ ...args, dryRun: true });
+        for (const fragment of fragments(boundsOf(specs))) expect(output).toContain(fragment);
+        expect(batchUpdate).not.toHaveBeenCalled();
     });
 });
 
 describe('replaceRangeWithMarkdown — list nesting inside a range (#104)', () => {
-    it('emits per-level tabs and createParagraphBullets for a nested ordered list', async () => {
-        const body = buildBody(SECTIONS);
-        const { batches } = makeGoogle(body);
-        const documentId = `range-nesting-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
-
-        await getTool().execute({
-            documentId,
-            target: { afterHeading: 'Roadmap' },
-            markdown: '1. one\n   1. nested a\n   2. nested b\n2. two\n',
-        }, { log: noopLog });
-
-        const tabInserts = requestsOf(batches, 'insertText')
-            .filter((r) => r.insertText.text === '\t');
-        expect(tabInserts).toHaveLength(2);
+    const expectNestedList = (batches) => {
+        expect(requestsOf(batches, 'insertText').filter((r) => r.insertText.text === '\t')).toHaveLength(2);
         const bullets = requestsOf(batches, 'createParagraphBullets');
         expect(bullets).toHaveLength(1);
         expect(bullets[0].createParagraphBullets.bulletPreset).toBe('NUMBERED_DECIMAL_ALPHA_ROMAN');
+    };
+
+    it('emits per-level tabs and createParagraphBullets for a nested ordered list', async () => {
+        const { batches, replace } = useDocument(buildBody(SECTIONS));
+
+        await replace({
+            target: { afterHeading: 'Roadmap' },
+            markdown: '1. one\n   1. nested a\n   2. nested b\n2. two\n',
+        });
+
+        expectNestedList(batches);
     });
 
     it('round-trips a nested ordered list exported by readDocument back into the same range', async () => {
@@ -412,238 +371,72 @@ describe('replaceRangeWithMarkdown — list nesting inside a range (#104)', () =
         expect(exported).toMatch(/\n\s+1\. nested a/);
 
         const bounds = boundsOf(nested);
-        const { batches } = makeGoogle(body);
-        const documentId = `range-roundtrip-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
+        const { batches, replace } = useDocument(body);
 
-        await getTool().execute({
-            documentId,
+        await replace({
             // The list runs to the end of the body, so the range ends at the last
             // addressable index (the final paragraph mark cannot be deleted).
             target: { startIndex: bounds[1].start, endIndex: bounds[4].end - 1 },
             markdown: exported.split('\n').slice(1).join('\n'),
-        }, { log: noopLog });
+        });
 
         // Two nested items go back in as two tab-indented paragraphs under one
         // merged bullet range: the nesting survived the round trip.
-        expect(requestsOf(batches, 'insertText').filter((r) => r.insertText.text === '\t')).toHaveLength(2);
-        expect(requestsOf(batches, 'createParagraphBullets')).toHaveLength(1);
+        expectNestedList(batches);
     });
 });
 
-describe('replaceRangeWithMarkdown — insertion mode', () => {
-    it('startIndex == endIndex inserts through an owned seam paragraph and removes it', async () => {
-        const specs = [
-            { text: 'first', bullet: { listId: 'list-1', nestingLevel: 0 } },
-            { text: 'second', bullet: { listId: 'list-1', nestingLevel: 0 } },
-        ];
+describe('replaceRangeWithMarkdown — insertion through an owned seam paragraph', () => {
+    // A one-character seam paragraph is created and neutralized first, so the
+    // inserted content does not join a neighbouring list, and the seam is
+    // removed afterwards, exactly one character wide; nothing else is deleted.
+    it.each([
+        ['startIndex == endIndex inserts between two list items',
+            [{ text: 'first', bullet: { listId: 'list-1', nestingLevel: 0 } }, { text: 'second', bullet: { listId: 'list-1', nestingLevel: 0 } }],
+            (b) => ({ startIndex: b[1].start, endIndex: b[1].start }), '## A heading in the middle\n'],
+        // Only the seam is removed; the "Risks" section is untouched.
+        ['an empty section between two headings is filled',
+            [{ text: 'Roadmap', style: 'HEADING_2' }, { text: 'Risks', style: 'HEADING_2' }, { text: 'none' }],
+            () => ({ afterHeading: 'Roadmap' }), '- first item\n'],
+    ])('%s', async (_label, specs, target, markdown) => {
         const bounds = boundsOf(specs);
-        const at = bounds[1].start;
-        const { batches } = makeGoogle(buildBody(specs));
-        const documentId = `range-insert-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
+        const { batches, replace } = useDocument(buildBody(specs));
 
-        const output = await getTool().execute({
-            documentId,
-            target: { startIndex: at, endIndex: at },
-            markdown: '## A heading in the middle\n',
-        }, { log: noopLog });
-
-        expect(output).toContain(`Inserted `);
-        // A one-character seam paragraph is created and neutralized first, so the
-        // inserted heading does not join the existing bulleted list...
-        const seam = batches[0].requests[0];
-        expect(seam.insertText).toEqual({ location: { index: at }, text: '\n' });
-        expect(batches[0].requests.some((r) => 'deleteParagraphBullets' in r)).toBe(true);
-        // ...and the seam is removed afterwards, exactly one character wide.
-        const deletes = requestsOf(batches, 'deleteContentRange');
-        expect(deletes).toHaveLength(1);
-        const range = deletes[0].deleteContentRange.range;
-        expect(range.endIndex - range.startIndex).toBe(1);
-    });
-});
-
-describe('replaceRangeWithMarkdown — empty sections', () => {
-    it('fills an empty section between two headings through the seam, deleting nothing', async () => {
-        const specs = [
-            { text: 'Roadmap', style: 'HEADING_2' },
-            { text: 'Risks', style: 'HEADING_2' },
-            { text: 'none' },
-        ];
-        const bounds = boundsOf(specs);
-        const { batches } = makeGoogle(buildBody(specs));
-        const documentId = `range-emptysection-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
-
-        const output = await getTool().execute({
-            documentId, target: { afterHeading: 'Roadmap' }, markdown: '- first item\n',
-        }, { log: noopLog });
+        const output = await replace({ target: target(bounds), markdown });
 
         expect(output).toContain(`Inserted `);
         expect(batches[0].requests[0].insertText).toEqual({ location: { index: bounds[1].start }, text: '\n' });
-        const deletes = requestsOf(batches, 'deleteContentRange');
-        expect(deletes).toHaveLength(1);
-        // Only the seam is removed; the "Risks" section is untouched.
-        const range = deletes[0].deleteContentRange.range;
-        expect(range.endIndex - range.startIndex).toBe(1);
-    });
-
-    it('treats a trailing heading with nothing under it as an append, not a backwards range', async () => {
-        const specs = [{ text: 'Body text' }, { text: 'Appendix', style: 'HEADING_2' }];
-        const bounds = boundsOf(specs);
-        const maxIndex = bounds[1].end - 1;
-        makeGoogle(buildBody(specs));
-        const documentId = `range-trailingheading-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
-
-        const output = await getTool().execute({
-            documentId, target: { afterHeading: 'Appendix' }, markdown: '- added\n', dryRun: true,
-        }, { log: noopLog });
-
-        expect(output).toContain(`Resolved range: ${maxIndex}-${maxIndex}`);
-        expect(output).toContain(`Would INSERT`);
+        expect(batches[0].requests.some((r) => 'deleteParagraphBullets' in r)).toBe(true);
+        expect(deletedWidth(batches)).toBe(1);
     });
 });
 
 describe('replaceRangeWithMarkdown — tab-scoped ranges', () => {
     it('resolves the range inside the named tab and stamps tabId on every request', async () => {
-        const body = buildBody(SECTIONS);
-        const bounds = boundsOf(SECTIONS);
-        const { batches } = makeGoogle(body, { tabId: 'tab-42' });
-        const documentId = `range-tab-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
+        const { batches, replace } = useDocument(buildBody(SECTIONS), { tabId: 'tab-42' });
 
-        await getTool().execute({
-            documentId,
+        await replace({
             tabId: 'tab-42',
             target: { afterHeading: 'Roadmap' },
             markdown: '- replacement\n',
-        }, { log: noopLog });
+        });
 
         for (const request of allRequests(batches)) {
             const value = Object.values(request)[0];
             const target = value.range ?? value.location;
             if (target) expect(target.tabId).toBe('tab-42');
         }
-        const deletes = requestsOf(batches, 'deleteContentRange');
-        expect(deletes[0].deleteContentRange.range.endIndex
-            - deletes[0].deleteContentRange.range.startIndex).toBe(bounds[4].start - bounds[1].end);
-    });
-
-    it('rejects an unknown tab before touching the document', async () => {
-        const { batchUpdate } = makeGoogle(buildBody(SECTIONS), { tabId: 'tab-42' });
-        const documentId = `range-badtab-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
-
-        await expect(getTool().execute({
-            documentId,
-            tabId: 'nope',
-            target: { afterHeading: 'Roadmap' },
-            markdown: 'x\n',
-        }, { log: noopLog })).rejects.toThrow(/Tab with ID "nope" not found/);
-        expect(batchUpdate).not.toHaveBeenCalled();
+        expect(deletedWidth(batches)).toBe(ROADMAP_WIDTH);
     });
 });
 
-describe('replaceRangeWithMarkdown — error tiers', () => {
-    it('refuses an empty replacement and points at deleteRange', async () => {
-        makeGoogle(buildBody(SECTIONS));
-        const documentId = `range-empty-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
-        await expect(getTool().execute({
-            documentId, target: { startIndex: 2, endIndex: 5 }, markdown: '   \n',
-        }, { log: noopLog })).rejects.toThrow(/deleteRange/);
-    });
-
-    it('rejects a range that runs past the end of the body and names the index read', async () => {
-        const { batchUpdate } = makeGoogle(buildBody(SECTIONS));
-        const documentId = `range-oob-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
-        const bounds = boundsOf(SECTIONS);
-        const past = bounds[bounds.length - 1].end + 50;
-        await expect(getTool().execute({
-            documentId, target: { startIndex: 2, endIndex: past }, markdown: 'x\n',
-        }, { log: noopLog })).rejects.toThrow(/runs past the end.*format='index'/s);
-        expect(batchUpdate).not.toHaveBeenCalled();
-    });
-
-    it('rejects a range whose boundary falls inside a table, naming the table', async () => {
-        const specs = [
-            { text: 'Before' },
-            { table: { rows: 2, columns: 3, length: 30 } },
-            { text: 'After' },
-        ];
-        const bounds = boundsOf(specs);
-        makeGoogle(buildBody(specs));
-        const documentId = `range-table-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
-        await expect(getTool().execute({
-            documentId,
-            target: { startIndex: bounds[1].start + 5, endIndex: bounds[2].start },
-            markdown: 'x\n',
-        }, { log: noopLog })).rejects.toThrow(/2x3 table at/);
-    });
-
-    it('lists the available headings when the heading is not found', async () => {
-        makeGoogle(buildBody(SECTIONS));
-        const documentId = `range-nohead-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
-        await expect(getTool().execute({
-            documentId, target: { afterHeading: 'Nonexistent' }, markdown: 'x\n',
-        }, { log: noopLog })).rejects.toThrow(/Headings present:[\s\S]*Roadmap/);
-    });
-
-    it('lists candidates when the heading text is ambiguous', async () => {
-        const specs = [
-            { text: 'Notes', style: 'HEADING_2', headingId: 'h.a' },
-            { text: 'a' },
-            { text: 'Notes', style: 'HEADING_2', headingId: 'h.b' },
-            { text: 'b' },
-        ];
-        makeGoogle(buildBody(specs));
-        const documentId = `range-ambig-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
-        await expect(getTool().execute({
-            documentId, target: { afterHeading: 'Notes' }, markdown: 'x\n',
-        }, { log: noopLog })).rejects.toThrow(/Found 2 headings matching heading "Notes"[\s\S]*headingId/);
-    });
-
-    it('rejects a text-located range that splits a paragraph, and names the whole paragraph', async () => {
-        const specs = [{ text: 'Alpha beta gamma' }, { text: 'next' }];
-        const bounds = boundsOf(specs);
-        makeGoogle(buildBody(specs));
-        const documentId = `range-split-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
-        await expect(getTool().execute({
-            documentId, target: { textToFind: 'beta' }, markdown: '- x\n',
-        }, { log: noopLog })).rejects.toThrow(
-            new RegExp(`splits a paragraph[\\s\\S]*${bounds[0].start}-${bounds[0].end}`),
-        );
-    });
-
-    it('allows the same mid-paragraph range when the caller passes explicit indices', async () => {
-        const specs = [{ text: 'Alpha beta gamma' }, { text: 'next' }];
-        makeGoogle(buildBody(specs));
-        const documentId = `range-split-ok-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
-        const output = await getTool().execute({
-            documentId, target: { startIndex: 7, endIndex: 11 }, markdown: 'delta\n', dryRun: true,
-        }, { log: noopLog });
-        expect(output).toContain('Resolved range: 7-11');
-        expect(output).toContain('starts mid-paragraph');
-    });
-
-    it('reports a text search miss with the diagnosis, not a bare "not found"', async () => {
-        makeGoogle(buildBody(SECTIONS));
-        const documentId = `range-nomatch-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
-        await expect(getTool().execute({
-            documentId, target: { textToFind: 'nowhere in this document at all' }, markdown: 'x\n',
-        }, { log: noopLog })).rejects.toThrow(/Could not find/);
-    });
-});
-
-describe('replaceRangeWithMarkdown — fidelity is scoped to the range', () => {
+describe('replaceRangeWithMarkdown — rejected before any write', () => {
+    const TABLE_SPECS = [
+        { text: 'Before' },
+        { table: { rows: 2, columns: 3, length: 30 } },
+        { text: 'After' },
+    ];
+    const SPLIT_SPECS = [{ text: 'Alpha beta gamma' }, { text: 'next' }];
     const WITH_IMAGES = [
         { text: 'Title', style: 'HEADING_1' },
         { text: 'diagram', image: 'img-1' },
@@ -653,80 +446,82 @@ describe('replaceRangeWithMarkdown — fidelity is scoped to the range', () => {
         { text: 'another diagram', image: 'img-2' },
     ];
 
-    it('proceeds silently when the range is clean even though the rest of the document is not', async () => {
-        const { batchUpdate } = makeGoogle(buildBody(WITH_IMAGES));
-        const documentId = `range-clean-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
-        const output = await getTool().execute({
-            documentId, target: { afterHeading: 'Roadmap' }, markdown: '- rewritten\n',
-        }, { log: noopLog });
-        expect(output).not.toMatch(/Fidelity warnings/);
-        expect(batchUpdate).toHaveBeenCalled();
-    });
-
-    it('blocks by default when the range itself holds an image, naming what would be lost', async () => {
-        const { batchUpdate } = makeGoogle(buildBody(WITH_IMAGES));
-        const documentId = `range-image-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
-        await expect(getTool().execute({
-            documentId, target: { afterHeading: 'Risks' }, markdown: '- rewritten\n',
-        }, { log: noopLog })).rejects.toThrow(/cannot represent[\s\S]*image\(s\)/);
+    it.each([
+        ['an unknown tab', SECTIONS, { tabId: 'tab-42' }, { tabId: 'nope', target: { afterHeading: 'Roadmap' }, markdown: 'x\n' },
+            () => /Tab with ID "nope" not found/],
+        ['an empty replacement, pointing at deleteRange', SECTIONS, {}, { target: { startIndex: 2, endIndex: 5 }, markdown: '   \n' },
+            () => /deleteRange/],
+        ['a range that runs past the end of the body, naming the index read', SECTIONS, {},
+            { target: { startIndex: 2, endIndex: SECTIONS_BOUNDS[5].end + 50 }, markdown: 'x\n' },
+            () => /runs past the end.*format='index'/s],
+        ['a range whose boundary falls inside a table, naming the table', TABLE_SPECS, {},
+            { target: { startIndex: boundsOf(TABLE_SPECS)[1].start + 5, endIndex: boundsOf(TABLE_SPECS)[2].start }, markdown: 'x\n' },
+            () => /2x3 table at/],
+        ['a missing heading, listing the available headings', SECTIONS, {}, { target: { afterHeading: 'Nonexistent' }, markdown: 'x\n' },
+            () => /Headings present:[\s\S]*Roadmap/],
+        ['an ambiguous heading, listing candidates', [
+            { text: 'Notes', style: 'HEADING_2', headingId: 'h.a' },
+            { text: 'a' },
+            { text: 'Notes', style: 'HEADING_2', headingId: 'h.b' },
+            { text: 'b' },
+        ], {}, { target: { afterHeading: 'Notes' }, markdown: 'x\n' },
+        () => /Found 2 headings matching heading "Notes"[\s\S]*headingId/],
+        ['a text-located range that splits a paragraph, naming the whole paragraph', SPLIT_SPECS, {},
+            { target: { textToFind: 'beta' }, markdown: '- x\n' },
+            (b) => new RegExp(`splits a paragraph[\\s\\S]*${b[0].start}-${b[0].end}`)],
+        // A text search miss carries the diagnosis, not a bare "not found".
+        ['a text search miss', SECTIONS, {}, { target: { textToFind: 'nowhere in this document at all' }, markdown: 'x\n' },
+            () => /Could not find/],
+        // Fidelity is scoped to the range: blocks by default when the range
+        // itself holds an image, naming what would be lost.
+        ['a range holding an image (fidelity loss)', WITH_IMAGES, {}, { target: { afterHeading: 'Risks' }, markdown: '- rewritten\n' },
+            () => /cannot represent[\s\S]*image\(s\)/],
+    ])('rejects %s', async (_label, specs, options, args, message) => {
+        const { batchUpdate, replace } = useDocument(buildBody(specs), options);
+        await expect(replace(args)).rejects.toThrow(message(boundsOf(specs)));
         expect(batchUpdate).not.toHaveBeenCalled();
     });
 
-    it("onFidelityLoss:'warn' proceeds and reports the loss", async () => {
-        const { batchUpdate } = makeGoogle(buildBody(WITH_IMAGES));
-        const documentId = `range-image-warn-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
-        const output = await getTool().execute({
-            documentId, target: { afterHeading: 'Risks' }, markdown: '- rewritten\n', onFidelityLoss: 'warn',
-        }, { log: noopLog });
-        expect(output).toMatch(/Fidelity warnings[\s\S]*image\(s\)/);
+    it.each([
+        ['proceeds silently when the range is clean even though the rest of the document is not', 'Roadmap', {},
+            (output) => expect(output).not.toMatch(/Fidelity warnings/)],
+        ["onFidelityLoss:'warn' proceeds and reports the loss", 'Risks', { onFidelityLoss: 'warn' },
+            (output) => expect(output).toMatch(/Fidelity warnings[\s\S]*image\(s\)/)],
+    ])('fidelity: %s', async (_label, afterHeading, extra, expectReport) => {
+        const { batchUpdate, replace } = useDocument(buildBody(WITH_IMAGES));
+        expectReport(await replace({ target: { afterHeading }, markdown: '- rewritten\n', ...extra }));
         expect(batchUpdate).toHaveBeenCalled();
     });
 });
 
-describe('replaceRangeWithMarkdown — dryRun and partial-failure reporting', () => {
-    it('dryRun resolves and reports without issuing a single write', async () => {
-        const { batchUpdate } = makeGoogle(buildBody(SECTIONS));
-        const documentId = `range-dry-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
-        const output = await getTool().execute({
-            documentId, target: { afterHeading: 'Roadmap' }, markdown: '- x\n', dryRun: true,
-        }, { log: noopLog });
-        expect(output).toContain('DRY RUN — nothing was written.');
-        expect(output).toContain('Covered elements:');
-        expect(batchUpdate).not.toHaveBeenCalled();
-    });
-
-    it('a failed delete after a successful insert reports both copies and the exact leftover range', async () => {
-        const bounds = boundsOf(SECTIONS);
-        const { batches } = makeGoogle(buildBody(SECTIONS), { failDelete: true });
-        const documentId = `range-partial-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
+describe('replaceRangeWithMarkdown — partial-failure reporting', () => {
+    it('reports both copies and the exact leftover range after a non-revision delete failure', async () => {
+        const { documentId, batches, replace } = useDocument(buildBody(SECTIONS), { failDelete: true });
         const { toolFailure } = await import('../dist/mcpServer.js');
-        const diagnostic = await getTool().execute({
-            documentId, target: { afterHeading: 'Roadmap' }, markdown: '- rewritten\n',
-        }, { log: noopLog }).catch(error => toolFailure(error, 'replaceRangeWithMarkdown', noopLog, { documentId }).content[0].text);
+
+        const failure = await replace({ target: { afterHeading: 'Roadmap' }, markdown: '- rewritten\n' })
+            .then(() => null, (error) => error);
+
+        expect(failure).toBeTruthy();
+        const diagnostic = toolFailure(failure, 'replaceRangeWithMarkdown', noopLog, { documentId }).content[0].text;
         expect(diagnostic).toContain('HTTP 500');
         expect(diagnostic).toMatch(/contains BOTH copies[\s\S]*deleteRange/);
 
-        // The reported leftover range is the one the tool actually asked to delete.
+        expect(deletedWidth(batches)).toBe(ROADMAP_WIDTH);
         const attempted = requestsOf(batches, 'deleteContentRange')[0].deleteContentRange.range;
-        expect(attempted.endIndex - attempted.startIndex).toBe(bounds[4].start - bounds[1].end);
+        expect(failure.message).toContain('old content is at ' + attempted.startIndex + '-' + attempted.endIndex);
+        expect(failure.message).not.toMatch(/do NOT delete a numeric range/i);
     });
 
     it('does not delete a computed range when a concurrent edit changes the measurement revision', async () => {
-        const { batches } = makeGoogle(buildBody(SECTIONS), {
+        const { batches, replace } = useDocument(buildBody(SECTIONS), {
             concurrentChangeBeforeMeasurement: true,
             concurrentGrowth: 9,
         });
-        const documentId = `range-concurrent-measurement-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
 
-        await expect(getTool().execute({
-            documentId, target: { afterHeading: 'Roadmap' }, markdown: '- rewritten\n',
-        }, { log: noopLog })).rejects.toThrow(/changed before its new range could be verified[\s\S]*No delete was attempted/);
+        await expect(replace({
+            target: { afterHeading: 'Roadmap' }, markdown: '- rewritten\n',
+        })).rejects.toThrow(/changed before its new range could be verified[\s\S]*No delete was attempted/);
 
         expect(requestsOf(batches, 'deleteContentRange')).toHaveLength(0);
     });
@@ -738,13 +533,11 @@ describe('replaceRangeWithMarkdown — dryRun and partial-failure reporting', ()
     // but the range it was computed from belongs to the pre-collaboration
     // revision, so it must not be surfaced as a deleteRange instruction.
     it('does not surface an exact leftover range when the delete is refused because the document moved', async () => {
-        const { batches } = makeGoogle(buildBody(SECTIONS), { concurrentChangeBeforeDelete: true });
-        const documentId = `range-concurrent-delete-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
+        const { batches, replace } = useDocument(buildBody(SECTIONS), { concurrentChangeBeforeDelete: true });
 
-        const failure = await getTool().execute({
-            documentId, target: { afterHeading: 'Roadmap' }, markdown: '- rewritten\n',
-        }, { log: noopLog }).then(() => null, (error) => error);
+        const failure = await replace({
+            target: { afterHeading: 'Roadmap' }, markdown: '- rewritten\n',
+        }).then(() => null, (error) => error);
 
         expect(failure).toBeTruthy();
         expect(failure.message).toMatch(/contains BOTH copies/);
@@ -755,36 +548,21 @@ describe('replaceRangeWithMarkdown — dryRun and partial-failure reporting', ()
         expect(failure.message).not.toContain(`${attempted.startIndex}-${attempted.endIndex}`);
         expect(failure.message).not.toMatch(/old content is at \d+-\d+/);
     });
-
-    it('still reports the exact leftover range when the delete fails for a non-revision reason', async () => {
-        const { batches } = makeGoogle(buildBody(SECTIONS), { failDelete: true });
-        const documentId = `range-partial-exact-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
-
-        const failure = await getTool().execute({
-            documentId, target: { afterHeading: 'Roadmap' }, markdown: '- rewritten\n',
-        }, { log: noopLog }).then(() => null, (error) => error);
-
-        const attempted = requestsOf(batches, 'deleteContentRange')[0].deleteContentRange.range;
-        expect(failure.message).toContain(`old content is at ${attempted.startIndex}-${attempted.endIndex}`);
-        expect(failure.message).not.toMatch(/do NOT delete a numeric range/i);
-    });
 });
 
 describe('replaceRangeWithMarkdown — WriteControl chain', () => {
     it('carries the tracked revision into the first write and advances it across every batch', async () => {
-        const { batches } = makeGoogle(buildBody(SECTIONS));
-        const documentId = `range-writecontrol-${Date.now()}`;
-        trackRead(documentId, null, '# doc', 'rev-read');
+        const { batches, replace } = useDocument(buildBody(SECTIONS));
 
-        await getTool().execute({
-            documentId, target: { afterHeading: 'Roadmap' }, markdown: '- one\n- two\n',
-        }, { log: noopLog });
+        await replace({
+            target: { afterHeading: 'Roadmap' }, markdown: '- one\n- two\n',
+        });
 
-        expect(batches[0].writeControl).toEqual({ requiredRevisionId: 'rev-read' });
-        // Every subsequent batch requires the revision the previous one produced.
-        for (let i = 1; i < batches.length; i += 1) {
-            expect(batches[i].writeControl).toEqual({ requiredRevisionId: `rev-${i}` });
-        }
+        // The first batch requires the read revision; every subsequent batch
+        // requires the revision the previous one produced.
+        expect(batches.length).toBeGreaterThan(1);
+        expect(batches.map((batch) => batch.writeControl)).toEqual(
+            batches.map((_, i) => ({ requiredRevisionId: i === 0 ? 'rev-read' : `rev-${i}` })),
+        );
     });
 });

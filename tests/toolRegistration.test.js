@@ -18,207 +18,70 @@ function createMockServer() {
     };
 }
 
+// The base (camelCase + dispatch) registrars for the categories the server
+// loads, in registration order.
+const BASE_REGISTRARS = [
+    ['docs/index.js', 'registerDocsTools'],
+    ['utils/index.js', 'registerUtilsTools'],
+    ['drive/index.js', 'registerDriveTools'],
+    ['extras/index.js', 'registerExtrasTools'],
+    ['sheets/index.js', 'registerSheetsTools'],
+    ['calendar/index.js', 'registerCalendarTools'],
+    ['forms/index.js', 'registerFormsTools'],
+    ['maps/index.js', 'registerMapsTools'],
+    ['gmail/messages.js', 'register'],
+    ['gmail/drafts.js', 'register'],
+    ['gmail/threads.js', 'register'],
+    ['gmail/labels.js', 'register'],
+    ['gmail/settings.js', 'register'],
+];
+
+async function registerModule(server, path, exportName) {
+    (await import(`../dist/tools/${path}`))[exportName](server);
+    return server.getTools();
+}
+
 // ---------------------------------------------------------------------------
 // Category-level registration tests
 // ---------------------------------------------------------------------------
 describe('Tool Registration', () => {
-    // --- Docs category ---
-    describe('Docs tools', () => {
-        let tools;
-        beforeAll(async () => {
-            const server = createMockServer();
-            const { registerDocsTools } = await import('../dist/tools/docs/index.js');
-            registerDocsTools(server);
-            tools = server.getTools();
-        });
-
-        it('registers expected core docs tools', () => {
-            const expectedTools = [
-                'readDocument',
-                'listTabs',
-                'renameTab',
-                'addTab',
-                'appendText',
-                'deleteRange',
-                'modifyText',
-                'batchModifyText',
-                'findAndReplace',
-                'findText',
-                'replaceRangeWithMarkdown',
-                'listHeadings',
-                'insertTable',
-                'insertTableWithData',
-                'insertPageBreak',
-                'insertImage',
-                'updateComment',
-            ];
-            for (const name of expectedTools) {
-                expect(tools.has(name)).toBe(true);
-            }
-        });
-
-        it('each tool has name, description, parameters, and execute', () => {
-            for (const [name, tool] of tools) {
-                expect(typeof tool.name).toBe('string');
-                expect(tool.name.length).toBeGreaterThan(0);
-                expect(typeof tool.description).toBe('string');
-                expect(tool.description.length).toBeGreaterThan(0);
-                expect(tool.parameters).toBeDefined();
-                expect(typeof tool.execute).toBe('function');
-            }
-        });
-
-        it('has no duplicate tool names', () => {
-            // The mock server itself throws on duplicates, but verify count matches
-            const names = [...tools.keys()];
-            expect(new Set(names).size).toBe(names.length);
-        });
+    it.each([
+        ['docs/index.js', 'registerDocsTools', 17, [
+            'readDocument', 'listTabs', 'renameTab', 'addTab', 'appendText', 'deleteRange', 'modifyText',
+            'batchModifyText', 'findAndReplace', 'findText', 'replaceRangeWithMarkdown', 'listHeadings',
+            'insertTable', 'insertTableWithData', 'insertPageBreak', 'insertImage', 'updateComment',
+        ]],
+        ['drive/index.js', 'registerDriveTools', 24, [
+            'listDriveFiles', 'searchDocuments', 'getFileInfo', 'createFolder', 'listFolderContents',
+            'getFolderInfo', 'moveFile', 'copyFile', 'renameFile', 'deleteFile', 'createDocument',
+            'createDocumentFromTemplate', 'listSharedDrives', 'listSharedWithMe', 'downloadFile', 'getFilePath',
+            'uploadFile', 'listPermissions', 'addPermission', 'removePermission', 'updatePermission',
+            'listRevisions', 'getRevision', 'updateRevision',
+        ]],
+        ['sheets/index.js', 'registerSheetsTools', 20, ['readSpreadsheet', 'writeSpreadsheet', 'createSpreadsheet', 'getSpreadsheetInfo']],
+        ['extras/index.js', 'registerExtrasTools', 3, ['readFile', 'searchFileContents', 'readDriveFile']],
+        ['utils/index.js', 'registerUtilsTools', 2, ['replaceDocumentWithMarkdown', 'appendMarkdown']],
+        ['calendar/index.js', 'registerCalendarTools', 5, []],
+        ['forms/index.js', 'registerFormsTools', 4, []],
+    ])('%s %s registers at least %i well-formed tools including the expected names', async (path, exportName, minimum, expectedNames) => {
+        const tools = await registerModule(createMockServer(), path, exportName);
+        expect(tools.size).toBeGreaterThanOrEqual(minimum);
+        expect([...tools.keys()]).toEqual(expect.arrayContaining(expectedNames));
+        for (const tool of tools.values()) {
+            expect(typeof tool.name).toBe('string');
+            expect(tool.name.length).toBeGreaterThan(0);
+            expect(typeof tool.description).toBe('string');
+            expect(tool.description.length).toBeGreaterThan(0);
+            expect(tool.parameters).toBeDefined();
+            expect(typeof tool.execute).toBe('function');
+        }
     });
 
-    // --- Drive category ---
-    describe('Drive tools', () => {
-        let tools;
-        beforeAll(async () => {
-            const server = createMockServer();
-            const { registerDriveTools } = await import('../dist/tools/drive/index.js');
-            registerDriveTools(server);
-            tools = server.getTools();
-        });
-
-        it('registers expected drive tools', () => {
-            const expectedTools = [
-                'listDriveFiles',
-                'searchDocuments',
-                'getFileInfo',
-                'createFolder',
-                'listFolderContents',
-                'getFolderInfo',
-                'moveFile',
-                'copyFile',
-                'renameFile',
-                'deleteFile',
-                'createDocument',
-                'createDocumentFromTemplate',
-                'listSharedDrives',
-                'listSharedWithMe',
-                'downloadFile',
-                'getFilePath',
-                'uploadFile',
-                'listPermissions',
-                'addPermission',
-                'removePermission',
-                'updatePermission',
-                'listRevisions',
-                'getRevision',
-                'updateRevision',
-            ];
-            for (const name of expectedTools) {
-                expect(tools.has(name)).toBe(true);
-            }
-        });
-    });
-
-    // --- Sheets category ---
-    describe('Sheets tools', () => {
-        let tools;
-        beforeAll(async () => {
-            const server = createMockServer();
-            const { registerSheetsTools } = await import('../dist/tools/sheets/index.js');
-            registerSheetsTools(server);
-            tools = server.getTools();
-        });
-
-        it('registers multiple sheets tools', () => {
-            // Just verify a reasonable number of tools are registered
-            expect(tools.size).toBeGreaterThanOrEqual(20);
-        });
-
-        it('includes key sheets tools', () => {
-            const expectedTools = [
-                'readSpreadsheet',
-                'writeSpreadsheet',
-                'createSpreadsheet',
-                'getSpreadsheetInfo',
-            ];
-            for (const name of expectedTools) {
-                expect(tools.has(name)).toBe(true);
-            }
-        });
-    });
-
-    // --- Extras tools ---
-    describe('Extras tools', () => {
-        let tools;
-        beforeAll(async () => {
-            const server = createMockServer();
-            const { registerExtrasTools } = await import('../dist/tools/extras/index.js');
-            registerExtrasTools(server);
-            tools = server.getTools();
-        });
-
-        it('registers expected extras tools', () => {
-            expect(tools.has('readFile')).toBe(true);
-            expect(tools.has('searchFileContents')).toBe(true);
-            expect(tools.has('readDriveFile')).toBe(true);
-        });
-    });
-
-    // --- Utils (markdown) tools ---
-    describe('Utils tools', () => {
-        let tools;
-        beforeAll(async () => {
-            const server = createMockServer();
-            const { registerUtilsTools } = await import('../dist/tools/utils/index.js');
-            registerUtilsTools(server);
-            tools = server.getTools();
-        });
-
-        it('registers markdown tools', () => {
-            expect(tools.has('replaceDocumentWithMarkdown')).toBe(true);
-            expect(tools.has('appendMarkdown')).toBe(true);
-        });
-    });
-
-    // --- Calendar tools ---
-    describe('Calendar tools', () => {
-        let tools;
-        beforeAll(async () => {
-            const server = createMockServer();
-            const { registerCalendarTools } = await import('../dist/tools/calendar/index.js');
-            registerCalendarTools(server);
-            tools = server.getTools();
-        });
-
-        it('registers calendar tools', () => {
-            expect(tools.size).toBeGreaterThanOrEqual(5);
-        });
-    });
-
-    // --- Forms tools ---
-    describe('Forms tools', () => {
-        let tools;
-        beforeAll(async () => {
-            const server = createMockServer();
-            const { registerFormsTools } = await import('../dist/tools/forms/index.js');
-            registerFormsTools(server);
-            tools = server.getTools();
-        });
-
-        it('registers forms tools', () => {
-            expect(tools.size).toBeGreaterThanOrEqual(4);
-        });
-    });
-
-    describe('Maps tools', () => {
-        it('registers all first-milestone maps tools', async () => {
-            const server = createMockServer();
-            const { registerMapsTools } = await import('../dist/tools/maps/index.js');
-            registerMapsTools(server);
-            expect([...server.getTools().keys()]).toEqual([
-                'mapsGeocode', 'mapsReverseGeocode', 'mapsSearchNearby',
-                'mapsSearchPlaces', 'mapsPlaceDetails', 'mapsDirections',
-            ]);
-        });
+    it('registers all first-milestone maps tools', async () => {
+        expect([...(await registerModule(createMockServer(), 'maps/index.js', 'registerMapsTools')).keys()]).toEqual([
+            'mapsGeocode', 'mapsReverseGeocode', 'mapsSearchNearby',
+            'mapsSearchPlaces', 'mapsPlaceDetails', 'mapsDirections',
+        ]);
     });
 });
 
@@ -226,40 +89,6 @@ describe('Tool Registration', () => {
 // Tool count verification
 // ---------------------------------------------------------------------------
 describe('Total tool count', () => {
-    // Register all base (new camelCase + dispatch) tools for the categories the
-    // server loads, optionally layering on the legacy snake_case aliases.
-    async function registerBase(server) {
-        const { registerDocsTools } = await import('../dist/tools/docs/index.js');
-        const { registerUtilsTools } = await import('../dist/tools/utils/index.js');
-        const { registerDriveTools } = await import('../dist/tools/drive/index.js');
-        const { registerExtrasTools } = await import('../dist/tools/extras/index.js');
-        const { registerSheetsTools } = await import('../dist/tools/sheets/index.js');
-        const { registerCalendarTools } = await import('../dist/tools/calendar/index.js');
-        const { registerFormsTools } = await import('../dist/tools/forms/index.js');
-        const { registerMapsTools } = await import('../dist/tools/maps/index.js');
-
-        // Gmail modules
-        const { register: registerMessages } = await import('../dist/tools/gmail/messages.js');
-        const { register: registerDrafts } = await import('../dist/tools/gmail/drafts.js');
-        const { register: registerThreads } = await import('../dist/tools/gmail/threads.js');
-        const { register: registerLabels } = await import('../dist/tools/gmail/labels.js');
-        const { register: registerSettings } = await import('../dist/tools/gmail/settings.js');
-
-        registerDocsTools(server);
-        registerUtilsTools(server);
-        registerDriveTools(server);
-        registerExtrasTools(server);
-        registerSheetsTools(server);
-        registerCalendarTools(server);
-        registerFormsTools(server);
-        registerMapsTools(server);
-        registerMessages(server);
-        registerDrafts(server);
-        registerThreads(server);
-        registerLabels(server);
-        registerSettings(server);
-    }
-
     afterEach(() => {
         delete process.env.GOOGLE_MCP_ENABLE_LEGACY_ALIASES;
     });
@@ -270,45 +99,31 @@ describe('Total tool count', () => {
     // number so any future change to the default tool surface is a visible,
     // deliberate diff in this test, not a silent regression.
     //
-    // 132 = the 128 pre-docs-cluster consolidated base tools (docs/utils/drive/
-    // extras/sheets/calendar/forms/maps/gmail subset) + the 4 new docs-cluster
-    // tools (replaceRangeWithMarkdown, updateComment, batchModifyText,
-    // listHeadings). Maps tools have no legacy snake_case aliases (they were
-    // never snake_case), and neither do the 4 new docs tools, so the alias
-    // count added below stays 72.
-    it('registers exactly 132 tools in the consolidated base surface (docs/utils/drive/extras/sheets/calendar/forms/maps/gmail subset)', async () => {
+    // The base surface is the docs/utils/drive/extras/sheets/calendar/forms/maps/
+    // gmail subset: 133 tools. Maps tools and the docs-cluster tools
+    // (replaceRangeWithMarkdown, updateComment, batchModifyText, listHeadings)
+    // have no legacy snake_case aliases, so the alias count stays 72. The unset
+    // row is the issue #31/#33 regression guard: aliases are opt-in, and
+    // registerLegacyAliases is a no-op without the env var.
+    it.each([
+        { label: 'unset', env: undefined, expectedAdded: 0, total: 133 },
+        { label: 'true', env: 'true', expectedAdded: 72, total: 205 },
+    ])('with GOOGLE_MCP_ENABLE_LEGACY_ALIASES $label, the exact 133-tool base surface gains exactly $expectedAdded aliases ($total total)', async ({ env, expectedAdded, total }) => {
+        if (env) process.env.GOOGLE_MCP_ENABLE_LEGACY_ALIASES = env;
         const server = createMockServer();
-        await registerBase(server);
+        for (const [path, exportName] of BASE_REGISTRARS) await registerModule(server, path, exportName);
         expect(server.getTools().size).toBe(133);
-    });
-
-    it('with legacy aliases explicitly enabled, adds exactly 72 snake_case aliases (204 total)', async () => {
-        process.env.GOOGLE_MCP_ENABLE_LEGACY_ALIASES = 'true';
-        const server = createMockServer();
-        await registerBase(server);
         const { registerLegacyAliases } = await import('../dist/tools/legacyAliases.js');
-        const added = registerLegacyAliases(server, server.getTools());
-        expect(added).toBe(72);
-        expect(server.getTools().size).toBe(205);
-    });
-
-    it('legacy aliases are opt-in: registerLegacyAliases is a no-op when the env var is unset (issue #31/#33 regression guard)', async () => {
-        const server = createMockServer();
-        await registerBase(server);
-        const before = server.getTools().size;
-        const { registerLegacyAliases } = await import('../dist/tools/legacyAliases.js');
-        const added = registerLegacyAliases(server, server.getTools());
-        expect(added).toBe(0);
-        expect(server.getTools().size).toBe(before);
+        expect(registerLegacyAliases(server, server.getTools())).toBe(expectedAdded);
+        expect(server.getTools().size).toBe(total);
     });
 
     // The subset above omits slides, tasks, and the 4 always-on utility tools
     // (help/logout/troubleshoot/feedback) that the real server also registers.
     // Pin the exact counts through the real `registerAllTools` production path
     // too, so the number a client actually sees by default is covered, not just
-    // the test-helper subset. 160 = 156 pre-docs-cluster + the 4 new docs tools
-    // (replaceRangeWithMarkdown, updateComment, batchModifyText, listHeadings);
-    // 232 = 228 pre-docs-cluster (with aliases) + the same 4 (no aliases for them).
+    // the test-helper subset: 164 by default, 236 with aliases (the docs-cluster
+    // tools have no aliases).
     it('registerAllTools (real production path) registers exactly 164 tools by default (aliases opt-in, unset)', async () => {
         // Registration must work with a read-only transport adapter.
         const server = Object.freeze(createMockServer());
@@ -334,137 +149,138 @@ describe('Total tool count', () => {
         } finally { loader.mockRestore(); }
     });
 
-    async function toolsWithAliases() {
-        process.env.GOOGLE_MCP_ENABLE_LEGACY_ALIASES = 'true';
-        const server = createMockServer();
-        const { registerAllTools } = await import('../dist/tools/index.js');
-        await registerAllTools(server);
-        return server.getTools();
-    }
-
-    it('classifies reads and consequential writes across all 236 registrations', async () => {
-        const tools = await toolsWithAliases();
-        expect(tools.size).toBe(236);
-        const { RETRY_SAFE_READ_TOOL_NAMES } = await import('../dist/tools/index.js');
-        const { PURE_RENAMES } = await import('../dist/tools/legacyAliases.js');
-        const otherReads = new Set([
-            'help', 'troubleshoot', 'listContacts', 'searchContacts', 'getContact',
-            'get_auto_forwarding', 'get_imap', 'get_language', 'get_pop', 'get_vacation',
-            'get_delegate', 'list_delegates', 'get_forwarding_address', 'list_forwarding_addresses',
-            'get_send_as', 'list_send_as', 'get_smime_info', 'list_smime_info',
-            'get_filter', 'list_filters', 'get_label', 'list_labels',
-        ]);
-        for (const { name, annotations } of tools.values()) {
-            if (annotations.readOnlyHint) {
-                expect({ name, knownRead: otherReads.has(name) || RETRY_SAFE_READ_TOOL_NAMES.has(PURE_RENAMES[name] ?? name) })
-                    .toEqual({ name, knownRead: true });
-            }
-        }
-        const destructive = [
-            ...Array.from(tools.keys()).filter(name => /^(delete|trash|remove)/.test(name)),
-            'addPermission', 'updatePermission', 'writeSpreadsheet', 'clearRange', 'replaceDocumentWithMarkdown', 'logout',
-        ];
-        for (const name of destructive) {
-            expect(tools.get(name).annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
-        }
-        expect(tools.get('sendMessage').annotations).toMatchObject({
-            readOnlyHint: false, destructiveHint: false, idempotentHint: false,
+    describe('with legacy aliases enabled', () => {
+        let tools;
+        beforeAll(async () => {
+            process.env.GOOGLE_MCP_ENABLE_LEGACY_ALIASES = 'true';
+            const server = createMockServer();
+            const { registerAllTools } = await import('../dist/tools/index.js');
+            try {
+                await registerAllTools(server);
+            } finally { delete process.env.GOOGLE_MCP_ENABLE_LEGACY_ALIASES; }
+            tools = server.getTools();
         });
-        const { additiveExemptions, registerSheetsTools } = await import('../dist/tools/sheets/index.js');
-        const sheets = createMockServer();
-        registerSheetsTools(sheets);
-        for (const { name, annotations } of sheets.getTools().values()) {
-            if (!annotations.readOnlyHint) expect(annotations.destructiveHint).toBe(!additiveExemptions.has(name));
-        }
-    });
 
-    it('names the sibling tools for each overlapping use case', async () => {
-        const tools = await toolsWithAliases();
-        const siblings = {
-            readFile: 'readDriveFile',
-            readDriveFile: 'downloadFile getFileInfo',
-            downloadFile: 'readDriveFile',
-            getFileInfo: 'readDriveFile getFilePath',
-            getFilePath: 'getFileInfo',
-            getFolderInfo: 'getFileInfo',
-            listDriveFiles: 'listFolderContents',
-            listFolderContents: 'listDriveFiles',
-            searchDocuments: 'searchFileContents',
-            searchFileContents: 'searchDocuments',
-            listSharedDrives: 'listSharedWithMe',
-            listSharedWithMe: 'listSharedDrives',
-            readDocument: 'listHeadings findText',
-            listHeadings: 'readDocument',
-            findText: 'readDocument',
-            appendText: 'appendMarkdown replaceDocumentWithMarkdown',
-            appendMarkdown: 'appendText replaceRangeWithMarkdown replaceDocumentWithMarkdown',
-            replaceRangeWithMarkdown: 'appendMarkdown replaceDocumentWithMarkdown',
-            replaceDocumentWithMarkdown: 'appendMarkdown replaceRangeWithMarkdown',
-            modifyText: 'batchModifyText',
-            batchModifyText: 'modifyText',
-            findAndReplace: 'modifyText',
-            insertTable: 'insertTableWithData',
-            insertTableWithData: 'insertTable',
-            readSpreadsheet: 'getSpreadsheetInfo readCellFormat',
-            getSpreadsheetInfo: 'readSpreadsheet',
-            readCellFormat: 'readSpreadsheet',
-            writeSpreadsheet: 'batchWrite',
-            batchWrite: 'writeSpreadsheet',
-            appendRows: 'appendTableRows',
-            appendTableRows: 'appendRows',
-            listMessages: 'listThreads batchGetMessages',
-            listThreads: 'listMessages batchGetThreads',
-            getMessage: 'getThread batchGetMessages',
-            getThread: 'getMessage batchGetThreads',
-            batchGetMessages: 'listMessages batchGetThreads',
-            batchGetThreads: 'listThreads batchGetMessages',
-            modifyMessage: 'modifyThread',
-            modifyThread: 'modifyMessage',
-            trashMessage: 'trashThread',
-            trashThread: 'trashMessage',
-            deleteMessage: 'trashMessage',
-            deleteThread: 'trashThread',
-            sendMessage: 'sendDraft replyMessage',
-            sendDraft: 'sendMessage',
-            replyMessage: 'forwardMessage',
-            forwardMessage: 'replyMessage',
-            listContacts: 'searchContacts',
-            searchContacts: 'getContact',
-            getContact: 'searchContacts',
-            getBusy: 'getFree',
-            getFree: 'getBusy',
-            list_form_responses: 'get_form_response',
-            get_form_response: 'list_form_responses',
-            formatSlidesText: 'formatSlidesParagraph',
-            formatSlidesParagraph: 'formatSlidesText',
-            mapsGeocode: 'mapsReverseGeocode',
-            mapsReverseGeocode: 'mapsGeocode',
-            mapsSearchPlaces: 'mapsSearchNearby',
-            mapsSearchNearby: 'mapsSearchPlaces',
-        };
-        for (const [name, alternatives] of Object.entries(siblings)) {
-            for (const sibling of alternatives.split(' ')) {
-                expect(tools.get(name).description).toMatch(new RegExp(`\\b${sibling}\\b`));
+        it('classifies reads and consequential writes across all 236 registrations', async () => {
+            expect(tools.size).toBe(236);
+            const { RETRY_SAFE_READ_TOOL_NAMES } = await import('../dist/tools/index.js');
+            const { PURE_RENAMES } = await import('../dist/tools/legacyAliases.js');
+            const otherReads = new Set([
+                'help', 'troubleshoot', 'listContacts', 'searchContacts', 'getContact',
+                'get_auto_forwarding', 'get_imap', 'get_language', 'get_pop', 'get_vacation',
+                'get_delegate', 'list_delegates', 'get_forwarding_address', 'list_forwarding_addresses',
+                'get_send_as', 'list_send_as', 'get_smime_info', 'list_smime_info',
+                'get_filter', 'list_filters', 'get_label', 'list_labels',
+            ]);
+            for (const { name, annotations } of tools.values()) {
+                if (annotations.readOnlyHint) {
+                    expect({ name, knownRead: otherReads.has(name) || RETRY_SAFE_READ_TOOL_NAMES.has(PURE_RENAMES[name] ?? name) })
+                        .toEqual({ name, knownRead: true });
+                }
             }
-        }
-    });
-
-    it('requires operation hints and unique opening sentences for every registration', async () => {
-        const tools = await toolsWithAliases();
-        const firstSentences = new Map();
-        for (const { name, description, annotations } of tools.values()) {
-            expect({ name, ...annotations }).toMatchObject({
-                name, readOnlyHint: expect.any(Boolean), openWorldHint: expect.any(Boolean),
+            const destructive = [
+                ...Array.from(tools.keys()).filter(name => /^(delete|trash|remove)/.test(name)),
+                'addPermission', 'updatePermission', 'writeSpreadsheet', 'clearRange', 'replaceDocumentWithMarkdown', 'logout',
+            ];
+            for (const name of destructive) {
+                expect(tools.get(name).annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+            }
+            expect(tools.get('sendMessage').annotations).toMatchObject({
+                readOnlyHint: false, destructiveHint: false, idempotentHint: false,
             });
-            if (!annotations.readOnlyHint) {
-                expect(annotations).toMatchObject({
-                    destructiveHint: expect.any(Boolean), idempotentHint: expect.any(Boolean),
-                });
+            const { additiveExemptions } = await import('../dist/tools/sheets/index.js');
+            const sheets = await registerModule(createMockServer(), 'sheets/index.js', 'registerSheetsTools');
+            for (const { name, annotations } of sheets.values()) {
+                if (!annotations.readOnlyHint) expect(annotations.destructiveHint).toBe(!additiveExemptions.has(name));
             }
-            const [first] = description.trim().split(/(?<!\be\.g\.)(?<!\bi\.e\.)(?<=\.)\s+(?=[A-Z])/);
-            if (firstSentences.has(first)) throw new Error(`${name} and ${firstSentences.get(first)} share: ${first}`);
-            firstSentences.set(first, name);
-        }
+        });
+
+        it('names the sibling tools for each overlapping use case', () => {
+            const siblings = {
+                readFile: 'readDriveFile',
+                readDriveFile: 'downloadFile getFileInfo',
+                downloadFile: 'readDriveFile',
+                getFileInfo: 'readDriveFile getFilePath',
+                getFilePath: 'getFileInfo',
+                getFolderInfo: 'getFileInfo',
+                listDriveFiles: 'listFolderContents',
+                listFolderContents: 'listDriveFiles',
+                searchDocuments: 'searchFileContents',
+                searchFileContents: 'searchDocuments',
+                listSharedDrives: 'listSharedWithMe',
+                listSharedWithMe: 'listSharedDrives',
+                readDocument: 'listHeadings findText',
+                listHeadings: 'readDocument',
+                findText: 'readDocument',
+                appendText: 'appendMarkdown replaceDocumentWithMarkdown',
+                appendMarkdown: 'appendText replaceRangeWithMarkdown replaceDocumentWithMarkdown',
+                replaceRangeWithMarkdown: 'appendMarkdown replaceDocumentWithMarkdown',
+                replaceDocumentWithMarkdown: 'appendMarkdown replaceRangeWithMarkdown',
+                modifyText: 'batchModifyText',
+                batchModifyText: 'modifyText',
+                findAndReplace: 'modifyText',
+                insertTable: 'insertTableWithData',
+                insertTableWithData: 'insertTable',
+                readSpreadsheet: 'getSpreadsheetInfo readCellFormat',
+                getSpreadsheetInfo: 'readSpreadsheet',
+                readCellFormat: 'readSpreadsheet',
+                writeSpreadsheet: 'batchWrite',
+                batchWrite: 'writeSpreadsheet',
+                appendRows: 'appendTableRows',
+                appendTableRows: 'appendRows',
+                listMessages: 'listThreads batchGetMessages',
+                listThreads: 'listMessages batchGetThreads',
+                getMessage: 'getThread batchGetMessages',
+                getThread: 'getMessage batchGetThreads',
+                batchGetMessages: 'listMessages batchGetThreads',
+                batchGetThreads: 'listThreads batchGetMessages',
+                modifyMessage: 'modifyThread',
+                modifyThread: 'modifyMessage',
+                trashMessage: 'trashThread',
+                trashThread: 'trashMessage',
+                deleteMessage: 'trashMessage',
+                deleteThread: 'trashThread',
+                sendMessage: 'sendDraft replyMessage',
+                sendDraft: 'sendMessage',
+                replyMessage: 'forwardMessage',
+                forwardMessage: 'replyMessage',
+                listContacts: 'searchContacts',
+                searchContacts: 'getContact',
+                getContact: 'searchContacts',
+                getBusy: 'getFree',
+                getFree: 'getBusy',
+                list_form_responses: 'get_form_response',
+                get_form_response: 'list_form_responses',
+                formatSlidesText: 'formatSlidesParagraph',
+                formatSlidesParagraph: 'formatSlidesText',
+                mapsGeocode: 'mapsReverseGeocode',
+                mapsReverseGeocode: 'mapsGeocode',
+                mapsSearchPlaces: 'mapsSearchNearby',
+                mapsSearchNearby: 'mapsSearchPlaces',
+            };
+            for (const [name, alternatives] of Object.entries(siblings)) {
+                for (const sibling of alternatives.split(' ')) {
+                    expect(tools.get(name).description).toMatch(new RegExp(`\\b${sibling}\\b`));
+                }
+            }
+        });
+
+        it('requires operation hints and unique opening sentences for every registration', () => {
+            const firstSentences = new Map();
+            for (const { name, description, annotations } of tools.values()) {
+                expect({ name, ...annotations }).toMatchObject({
+                    name, readOnlyHint: expect.any(Boolean), openWorldHint: expect.any(Boolean),
+                });
+                if (!annotations.readOnlyHint) {
+                    expect(annotations).toMatchObject({
+                        destructiveHint: expect.any(Boolean), idempotentHint: expect.any(Boolean),
+                    });
+                }
+                const [first] = description.trim().split(/(?<!\be\.g\.)(?<!\bi\.e\.)(?<=\.)\s+(?=[A-Z])/);
+                if (firstSentences.has(first)) throw new Error(`${name} and ${firstSentences.get(first)} share: ${first}`);
+                firstSentences.set(first, name);
+            }
+        });
     });
 });
 

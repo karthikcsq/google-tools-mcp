@@ -53,6 +53,29 @@ async function canSymlink() {
     }
 }
 
+// Points GOOGLE_MCP_WORKSPACE_DIR at a fresh mkdtemp() sandbox for the
+// enclosing describe block only -- never the production path, and unique per
+// run so parallel Jest workers (and parallel CI runs) can never collide on it
+// -- then restores the previous value and removes that sandbox.
+function useSandboxWorkspace(prefix) {
+    let sandboxDir;
+    let previousEnvValue;
+    beforeAll(async () => {
+        previousEnvValue = process.env.GOOGLE_MCP_WORKSPACE_DIR;
+        sandboxDir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
+        process.env.GOOGLE_MCP_WORKSPACE_DIR = sandboxDir;
+    });
+    afterAll(async () => {
+        if (previousEnvValue === undefined) {
+            delete process.env.GOOGLE_MCP_WORKSPACE_DIR;
+        } else {
+            process.env.GOOGLE_MCP_WORKSPACE_DIR = previousEnvValue;
+        }
+        // Safe: sandboxDir is a directory this file created with mkdtemp.
+        await fs.rm(sandboxDir, { recursive: true, force: true });
+    });
+}
+
 describe('workspace path scoping (default, unoverridden directory)', () => {
     const testWorkspace = process.env.GOOGLE_MCP_WORKSPACE_DIR;
     beforeAll(() => { delete process.env.GOOGLE_MCP_WORKSPACE_DIR; });
@@ -95,28 +118,7 @@ describe('workspace path scoping (default, unoverridden directory)', () => {
 });
 
 describe('writeWorkspaceFile', () => {
-    let sandboxDir;
-    let previousEnvValue;
-
-    beforeAll(async () => {
-        previousEnvValue = process.env.GOOGLE_MCP_WORKSPACE_DIR;
-        // A dedicated sandbox for this describe block only. Never the
-        // production path, and unique per test run so parallel Jest workers
-        // (and parallel CI runs) can never collide on it.
-        sandboxDir = await fs.mkdtemp(path.join(os.tmpdir(), 'gtm-workspace-test-'));
-        process.env.GOOGLE_MCP_WORKSPACE_DIR = sandboxDir;
-    });
-
-    afterAll(async () => {
-        if (previousEnvValue === undefined) {
-            delete process.env.GOOGLE_MCP_WORKSPACE_DIR;
-        } else {
-            process.env.GOOGLE_MCP_WORKSPACE_DIR = previousEnvValue;
-        }
-        // Safe: sandboxDir is a directory this file created with mkdtemp, never
-        // the real per-user production workspace.
-        await fs.rm(sandboxDir, { recursive: true, force: true });
-    });
+    useSandboxWorkspace('gtm-workspace-test-');
 
     it('writes content and returns a readable path', async () => {
         const id = `doc-${uid()}`;
@@ -207,23 +209,15 @@ describe('writeWorkspaceFile', () => {
 // whatever is currently on disk to `<path>.bak` when that content looks like
 // something OTHER than this process's own last write to it.
 describe('backupIfLocallyModified (#122)', () => {
-    let sandboxDir;
-    let previousEnvValue;
+    useSandboxWorkspace('gtm-workspace-backup-test-');
 
-    beforeAll(async () => {
-        previousEnvValue = process.env.GOOGLE_MCP_WORKSPACE_DIR;
-        sandboxDir = await fs.mkdtemp(path.join(os.tmpdir(), 'gtm-workspace-backup-test-'));
-        process.env.GOOGLE_MCP_WORKSPACE_DIR = sandboxDir;
-    });
-
-    afterAll(async () => {
-        if (previousEnvValue === undefined) {
-            delete process.env.GOOGLE_MCP_WORKSPACE_DIR;
-        } else {
-            process.env.GOOGLE_MCP_WORKSPACE_DIR = previousEnvValue;
-        }
-        await fs.rm(sandboxDir, { recursive: true, force: true });
-    });
+    // Simulates a human editing the working copy readDocument told them to
+    // edit, stamped after this process's own last write.
+    async function editLocally(p, text) {
+        await fs.writeFile(p, text, 'utf-8');
+        const future = new Date(Date.now() + 10_000);
+        await fs.utimes(p, future, future);
+    }
 
     it('does nothing when there is no file on disk yet', async () => {
         const id = `doc-${uid()}`;
@@ -241,10 +235,7 @@ describe('backupIfLocallyModified (#122)', () => {
     it('backs up when the on-disk file was modified after this process last wrote it', async () => {
         const id = `doc-${uid()}`;
         const p = await writeWorkspaceFile(id, 'original read content');
-        // Simulate a human editing the working copy readDocument told them to edit.
-        await fs.writeFile(p, 'MY UNPUSHED LOCAL EDIT', 'utf-8');
-        const future = new Date(Date.now() + 10_000);
-        await fs.utimes(p, future, future);
+        await editLocally(p, 'MY UNPUSHED LOCAL EDIT');
 
         const result = await backupIfLocallyModified(p);
         expect(result.backedUp).toBe(true);
@@ -269,28 +260,15 @@ describe('backupIfLocallyModified (#122)', () => {
         expect(await fs.readFile(result.backupPath, 'utf-8')).toBe('pre-existing content, unknown origin');
     });
 
-    it('a subsequent writeWorkspaceFile still succeeds normally after a backup', async () => {
+    it('lets the next writeWorkspaceFile succeed after a backup and does not back that own write up again', async () => {
         const id = `doc-${uid()}`;
         const p = await writeWorkspaceFile(id, 'v1');
-        await fs.writeFile(p, 'local edit', 'utf-8');
-        const future = new Date(Date.now() + 10_000);
-        await fs.utimes(p, future, future);
-        await backupIfLocallyModified(p);
-
-        const written = await writeWorkspaceFile(id, 'v2 from the new read');
-        expect(await fs.readFile(written, 'utf-8')).toBe('v2 from the new read');
-    });
-
-    it('does not back up a second time in a row once its own write is the most recent one', async () => {
-        const id = `doc-${uid()}`;
-        const p = await writeWorkspaceFile(id, 'v1');
-        await fs.writeFile(p, 'local edit', 'utf-8');
-        const future = new Date(Date.now() + 10_000);
-        await fs.utimes(p, future, future);
+        await editLocally(p, 'local edit');
         const first = await backupIfLocallyModified(p);
         expect(first.backedUp).toBe(true);
 
-        await writeWorkspaceFile(id, 'v2, our own fresh write');
+        const written = await writeWorkspaceFile(id, 'v2 from the new read');
+        expect(await fs.readFile(written, 'utf-8')).toBe('v2 from the new read');
         const second = await backupIfLocallyModified(p);
         expect(second).toEqual({ backedUp: false });
     });

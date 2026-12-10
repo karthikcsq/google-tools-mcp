@@ -164,16 +164,20 @@ async function driveOAuthCallback({ code, error, state, markDriven = true, expec
     return instance;
 }
 
+// A full successful browser flow: Google grants a refresh token for `code`.
+async function completeFlow(code) {
+    getTokenImpl = async () => ({ tokens: { access_token: 'AT', refresh_token: 'RT' } });
+    const clientPromise = authModule.runAuthFlow();
+    const instance = await driveOAuthCallback({ code });
+    await clientPromise;
+    return instance;
+}
+
 describe('auth.js interactive OAuth consent flow (issue #115)', () => {
     it('requests re-consent on every authenticate() call, including via runAuthFlow (the explicit `google-tools-mcp auth` path)', async () => {
         // index.js's `auth` subcommand calls runAuthFlow() directly with no
         // special-casing, so this covers that CLI path too.
-        getTokenImpl = async () => ({ tokens: { access_token: 'AT', refresh_token: 'RT' } });
-
-        const clientPromise = authModule.runAuthFlow();
-        const instance = await driveOAuthCallback({ code: 'auth-code-explicit' });
-        await clientPromise;
-
+        const instance = await completeFlow('auth-code-explicit');
         expect(instance.lastAuthUrlOpts).toMatchObject({ access_type: 'offline', prompt: 'consent' });
         expect(execFileCalls).toHaveLength(1);
         expect(execFileCalls[0].join(' ')).toContain('accounts.google.com');
@@ -281,16 +285,8 @@ describe('auth.js interactive OAuth consent flow (issue #115)', () => {
 // so every later tool call ran against someone else's Google account.
 describe('auth.js binds the OAuth callback to the request that started it', () => {
     it('puts a unique, non-guessable state and an S256 PKCE challenge on the authorization URL', async () => {
-        getTokenImpl = async () => ({ tokens: { access_token: 'AT', refresh_token: 'RT' } });
-
-        const first = authModule.runAuthFlow();
-        const a = await driveOAuthCallback({ code: 'code-a' });
-        await first;
-
-        const second = authModule.runAuthFlow();
-        const b = await driveOAuthCallback({ code: 'code-b' });
-        await second;
-
+        const a = await completeFlow('code-a');
+        const b = await completeFlow('code-b');
         for (const opts of [a.lastAuthUrlOpts, b.lastAuthUrlOpts]) {
             expect(typeof opts.state).toBe('string');
             expect(opts.state.length).toBeGreaterThanOrEqual(32);
@@ -303,12 +299,7 @@ describe('auth.js binds the OAuth callback to the request that started it', () =
     });
 
     it('sends the PKCE code_verifier on the token exchange, and it matches the challenge it advertised', async () => {
-        getTokenImpl = async () => ({ tokens: { access_token: 'AT', refresh_token: 'RT' } });
-
-        const clientPromise = authModule.runAuthFlow();
-        const instance = await driveOAuthCallback({ code: 'code-pkce' });
-        await clientPromise;
-
+        const instance = await completeFlow('code-pkce');
         expect(instance.lastGetTokenOptions).toMatchObject({ code: 'code-pkce' });
         const verifier = instance.lastGetTokenOptions.codeVerifier;
         expect(typeof verifier).toBe('string');
@@ -318,53 +309,30 @@ describe('auth.js binds the OAuth callback to the request that started it', () =
             .toBe(instance.lastAuthUrlOpts.code_challenge);
     });
 
-    it('ignores a forged callback that carries a code but the wrong state, and still accepts the real redirect afterwards', async () => {
+    it.each([
+        // The attack: right code shape, state that never belonged to this flow.
+        ['carries a code but the wrong state', { code: 'attacker-authorization-code', state: 'not-the-state-we-issued' }],
+        ['carries no state at all, rather than failing the flow', { code: 'no-state-code', state: '' }],
+        // So nobody who can reach the port can cancel a sign-in in progress.
+        ['is an `error` callback', { error: 'access_denied', state: 'wrong' }],
+    ])('ignores a forged callback that %s, and still accepts the real redirect afterwards', async (_label, forged) => {
         getTokenImpl = async () => ({ tokens: { access_token: 'AT', refresh_token: 'RT' } });
         const warnSpy = jest.spyOn(logger, 'warn');
+        try {
+            const clientPromise = authModule.runAuthFlow();
+            // markDriven:false keeps the flow open so the next call can be the real one.
+            await driveOAuthCallback({ ...forged, markDriven: false, expectStatus: 400 });
 
-        const clientPromise = authModule.runAuthFlow();
+            // The flow must still be waiting, not resolved with the attacker's code.
+            const instance = await waitForBrowserFlowClient();
+            expect(instance.lastGetTokenOptions).toBeUndefined();
 
-        // The attack: right code shape, state that never belonged to this flow.
-        // markDriven:false keeps the flow open so the next call can be the real one.
-        await driveOAuthCallback({
-            code: 'attacker-authorization-code', state: 'not-the-state-we-issued',
-            markDriven: false, expectStatus: 400,
-        });
-
-        // The flow must still be waiting, not resolved with the attacker's code.
-        const instance = await waitForBrowserFlowClient();
-        expect(instance.lastGetTokenOptions).toBeUndefined();
-
-        // The genuine redirect still completes normally.
-        await driveOAuthCallback({ code: 'the-real-code', expectStatus: 200 });
-        await clientPromise;
-
-        expect(instance.lastGetTokenOptions.code).toBe('the-real-code');
-        expect(warnSpy.mock.calls.some(([m]) => /state did not match/i.test(String(m)))).toBe(true);
-        warnSpy.mockRestore();
-    });
-
-    it('ignores a forged callback carrying no state at all rather than failing the flow', async () => {
-        getTokenImpl = async () => ({ tokens: { access_token: 'AT', refresh_token: 'RT' } });
-
-        const clientPromise = authModule.runAuthFlow();
-        const instance = await waitForBrowserFlowClient();
-
-        await driveOAuthCallback({ code: 'no-state-code', state: '', markDriven: false, expectStatus: 400 });
-        await driveOAuthCallback({ code: 'the-real-code', expectStatus: 200 });
-        await clientPromise;
-
-        expect(instance.lastGetTokenOptions.code).toBe('the-real-code');
-    });
-
-    it('ignores a forged `error` callback, so nobody who can reach the port can cancel a sign-in in progress', async () => {
-        getTokenImpl = async () => ({ tokens: { access_token: 'AT', refresh_token: 'RT' } });
-
-        const clientPromise = authModule.runAuthFlow();
-        await driveOAuthCallback({ error: 'access_denied', state: 'wrong', markDriven: false, expectStatus: 400 });
-        await driveOAuthCallback({ code: 'survived', expectStatus: 200 });
-
-        await expect(clientPromise).resolves.toBeDefined();
+            // The genuine redirect still completes normally.
+            await driveOAuthCallback({ code: 'the-real-code', expectStatus: 200 });
+            await expect(clientPromise).resolves.toBeDefined();
+            expect(instance.lastGetTokenOptions.code).toBe('the-real-code');
+            expect(warnSpy.mock.calls.some(([m]) => /state did not match/i.test(String(m)))).toBe(true);
+        } finally { warnSpy.mockRestore(); }
     });
 });
 
@@ -373,38 +341,23 @@ describe('auth.js binds the OAuth callback to the request that started it', () =
 // error was never delivered to a caller: the flow hung for the life of the
 // process and index.js's uncaughtException handler just logged it.
 describe('auth.js reports a busy OAuth callback port instead of hanging', () => {
-    let blocker;
-
-    afterEach(async () => {
-        if (blocker) await new Promise((resolve) => blocker.close(resolve));
-        blocker = null;
-    });
-
     it('rejects with actionable EADDRINUSE guidance when GOOGLE_MCP_OAUTH_PORT is occupied', async () => {
-        blocker = http.createServer((_req, res) => res.end());
-        const port = await new Promise((resolve) => {
-            blocker.listen(0, 'localhost', () => resolve(blocker.address().port));
-        });
-        process.env.GOOGLE_MCP_OAUTH_PORT = String(port);
+        const blocker = http.createServer((_req, res) => res.end());
+        try {
+            const port = await new Promise((resolve) => {
+                blocker.listen(0, 'localhost', () => resolve(blocker.address().port));
+            });
+            process.env.GOOGLE_MCP_OAUTH_PORT = String(port);
 
-        await expect(authModule.runAuthFlow()).rejects.toMatchObject({
-            code: 'EADDRINUSE',
-            message: expect.stringContaining('GOOGLE_MCP_OAUTH_PORT'),
-        });
-        // No browser was opened for a flow that could never accept a redirect.
-        expect(execFileCalls).toHaveLength(0);
-    });
-
-    it('surfaces the port_in_use remedy through the clients.js failure classifier', async () => {
-        // The remedy text lives in dist/clients.js keyed on error.code, so the
-        // rethrown conflict has to keep that code for the guidance to appear.
-        blocker = http.createServer((_req, res) => res.end());
-        const port = await new Promise((resolve) => {
-            blocker.listen(0, 'localhost', () => resolve(blocker.address().port));
-        });
-        process.env.GOOGLE_MCP_OAUTH_PORT = String(port);
-
-        const caught = await authModule.runAuthFlow().catch((error) => error);
-        expect(caught.code).toBe('EADDRINUSE');
+            // The port_in_use remedy text lives in dist/clients.js keyed on
+            // error.code, so the rethrown conflict has to keep that code for the
+            // guidance to appear.
+            await expect(authModule.runAuthFlow()).rejects.toMatchObject({
+                code: 'EADDRINUSE',
+                message: expect.stringContaining('GOOGLE_MCP_OAUTH_PORT'),
+            });
+            // No browser was opened for a flow that could never accept a redirect.
+            expect(execFileCalls).toHaveLength(0);
+        } finally { await new Promise((resolve) => blocker.close(resolve)); }
     });
 });

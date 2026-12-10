@@ -20,61 +20,38 @@ import { splitTextByRange, classifyCommentAnchors } from '../dist/docsCollateral
 const SEGMENTS = [{ start: 1, text: 'CATEGORY' }];
 
 describe('splitTextByRange (#fix7)', () => {
+    const { removed, preserved } = splitTextByRange('CATEGORY', SEGMENTS, 4, 7);
+
     it('removed/preserved split the text at the deletion boundary', () => {
-        const { removed, preserved } = splitTextByRange('CATEGORY', SEGMENTS, 4, 7);
         expect(removed).toBe('EGO');
         // The two preserved runs are joined with a separator rather than
         // concatenated directly, so "CAT" and "RY" are not read as adjacent.
         expect(preserved).toBe('CAT' + String.fromCharCode(0) + 'RY');
-        expect(preserved).not.toBe('CATRY');
-    });
-
-    it('a quote that only exists by accident of the old no-separator join no longer matches', () => {
-        const { preserved } = splitTextByRange('CATEGORY', SEGMENTS, 4, 7);
         // "TR" is the last char of the "before" run immediately followed by
         // the first char of the "after" run: exactly the shape of a quote
         // that would have falsely matched under plain concatenation
         // ("CATRY".includes("TR") === true) but is not, and never was,
         // genuinely contiguous in the document.
         expect(preserved.includes('TR')).toBe(false);
-        // A real, honestly-contiguous preserved substring still matches.
-        expect(preserved.includes('CAT')).toBe(true);
-        expect(preserved.includes('RY')).toBe(true);
     });
 
-    it('a quote straddling the cut is reported (not silently dropped as "survives")', () => {
-        const { removed, preserved } = splitTextByRange('CATEGORY', SEGMENTS, 4, 7);
-        const comments = [{ id: 'c1', author: { displayName: 'Alice' }, resolved: false, quotedFileContent: { value: 'TR' } }];
-        const { affected, maybe, unknown } = classifyCommentAnchors(comments, { removed, preserved });
+    const anchoredTo = (quote) => [{ id: 'c1', author: { displayName: 'Alice' }, resolved: false, quotedFileContent: { value: quote } }];
+    const reported = (quote) => [{ id: 'c1', author: 'Alice', quote, comment: '' }];
 
+    it.each([
         // Under the old no-separator join this comment matched `preserved`
         // and classifyCommentAnchors's final "found only in preserved:
         // survives" branch meant it was pushed into NONE of the three
         // buckets: silently dropped, invisible to every caller. With the
         // separator it is neither in `removed` nor genuinely contiguous in
         // `preserved`, so it lands in `unknown`: reported, not dropped.
-        expect(affected).toHaveLength(0);
-        expect(maybe).toHaveLength(0);
-        expect(unknown).toHaveLength(1);
-        expect(unknown[0].id).toBe('c1');
-    });
-
-    it('a quote genuinely still present in the preserved text is not misreported', () => {
-        const { removed, preserved } = splitTextByRange('CATEGORY', SEGMENTS, 4, 7);
-        const comments = [{ id: 'c2', author: { displayName: 'Bob' }, resolved: false, quotedFileContent: { value: 'CAT' } }];
-        const { affected, maybe, unknown } = classifyCommentAnchors(comments, { removed, preserved });
-
-        expect(affected).toHaveLength(0);
-        expect(maybe).toHaveLength(0);
-        expect(unknown).toHaveLength(0);
-    });
-
-    it('a quote fully inside the removed region is reported as affected', () => {
-        const { removed, preserved } = splitTextByRange('CATEGORY', SEGMENTS, 4, 7);
-        const comments = [{ id: 'c3', author: { displayName: 'Carol' }, resolved: false, quotedFileContent: { value: 'EGO' } }];
-        const { affected } = classifyCommentAnchors(comments, { removed, preserved });
-
-        expect(affected).toHaveLength(1);
-        expect(affected[0].id).toBe('c3');
+        ['a quote straddling the cut is reported (not silently dropped as "survives")',
+            'TR', { affected: [], maybe: [], unknown: reported('TR') }],
+        ['a quote genuinely still present in the preserved text is not misreported',
+            'CAT', { affected: [], maybe: [], unknown: [] }],
+        ['a quote fully inside the removed region is reported as affected',
+            'EGO', { affected: reported('EGO'), maybe: [], unknown: [] }],
+    ])('%s', (_name, quote, buckets) => {
+        expect(classifyCommentAnchors(anchoredTo(quote), { removed, preserved })).toEqual(buckets);
     });
 });

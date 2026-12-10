@@ -26,7 +26,23 @@ async function makeConfigFixture() {
     const xdg = path.join(root, 'xdg');
     await Promise.all([mkdir(packageDist, { recursive: true }), mkdir(cwd), mkdir(xdg)]);
     await copyFile(CONFIG_SOURCE, path.join(packageDist, 'config.js'));
-    return { root, packageRoot: path.join(root, 'package'), cwd, xdg, configUrl: pathToFileURL(path.join(packageDist, 'config.js')).href };
+    const userDir = path.join(xdg, 'google-tools-mcp');
+    return { root, packageRoot: path.join(root, 'package'), cwd, xdg, userDir, userEnv: path.join(userDir, '.env'), configUrl: pathToFileURL(path.join(packageDist, 'config.js')).href };
+}
+
+// Runs `body` against a fresh fixture; `userEnv`, when given, is written as the
+// user config directory's .env first. The fixture is always removed.
+async function withConfigFixture(userEnv, body) {
+    const fixture = await makeConfigFixture();
+    try {
+        if (userEnv !== undefined) {
+            await mkdir(fixture.userDir);
+            await writeFile(fixture.userEnv, userEnv);
+        }
+        await body(fixture);
+    } finally {
+        await rm(fixture.root, { recursive: true, force: true });
+    }
 }
 
 function runConfig(fixture, env = {}) {
@@ -59,122 +75,132 @@ async function freePort() {
     return port;
 }
 
+// Starts the real entrypoint with a user config file, waits for `readyText` on
+// stderr, then kills it.
+async function expectEntrypointReady({ userEnv, env, readyText }) {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'google-tools-mcp-startup-config-'));
+    const xdg = path.join(root, 'xdg');
+    try {
+        const userDir = path.join(xdg, 'google-tools-mcp');
+        await mkdir(userDir, { recursive: true });
+        await writeFile(path.join(userDir, '.env'), userEnv);
+        const child = spawn(process.execPath, [ENTRYPOINT], {
+            cwd: REPOSITORY_ROOT,
+            stdio: ['pipe', 'pipe', 'pipe'],
+            env: { ...process.env, CI: 'true', XDG_CONFIG_HOME: xdg, ...env },
+        });
+        let stderr = '';
+        child.stderr.on('data', (chunk) => { stderr += chunk; });
+        await new Promise((resolve, reject) => {
+            const timer = setTimeout(() => reject(new Error(`server never became ready: ${stderr}`)), 40_000);
+            const check = () => {
+                if (stderr.includes(readyText)) {
+                    clearTimeout(timer);
+                    child.stderr.off('data', check);
+                    resolve();
+                }
+            };
+            child.stderr.on('data', check);
+            check();
+        });
+        const exited = once(child, 'exit');
+        child.kill('SIGKILL');
+        await exited;
+    } finally {
+        await rm(root, { recursive: true, force: true });
+    }
+}
+
 describe('shared startup configuration', () => {
-    it('loads every startup setting from the user config file', async () => {
-        const fixture = await makeConfigFixture();
-        try {
-            const userDir = path.join(fixture.xdg, 'google-tools-mcp');
-            await mkdir(userDir);
-            await writeFile(path.join(userDir, '.env'), STARTUP_VARIABLES.map((key, index) => `${key}=file-${index}`).join('\n'));
+    // Also proves security/lifecycle keys (GOOGLE_MCP_TRANSPORT,
+    // GOOGLE_MCP_HTTP_NO_AUTH, ...) still load from the user config directory.
+    it('loads every startup setting from the user config file', () => withConfigFixture(
+        STARTUP_VARIABLES.map((key, index) => `${key}=file-${index}`).join('\n'),
+        async (fixture) => {
             const { result } = await runConfig(fixture);
             for (const [index, key] of STARTUP_VARIABLES.entries()) {
                 expect(result.env[key]).toBe(`file-${index}`);
             }
             expect(result.loadedKeys).toEqual(expect.arrayContaining(STARTUP_VARIABLES));
-        } finally {
-            await rm(fixture.root, { recursive: true, force: true });
-        }
-    });
+        },
+    ));
 
-    it('keeps real environment values, including empty strings, over config files', async () => {
-        const fixture = await makeConfigFixture();
-        try {
-            const userDir = path.join(fixture.xdg, 'google-tools-mcp');
-            await mkdir(userDir);
-            await writeFile(path.join(userDir, '.env'), 'GOOGLE_MCP_TRANSPORT=http\nGOOGLE_MCP_PORT=5555');
+    it('keeps real environment values, including empty strings, over config files', () => withConfigFixture(
+        'GOOGLE_MCP_TRANSPORT=http\nGOOGLE_MCP_PORT=5555',
+        async (fixture) => {
             const { result } = await runConfig(fixture, { GOOGLE_MCP_TRANSPORT: '', GOOGLE_MCP_PORT: '4444' });
             expect(result.env.GOOGLE_MCP_TRANSPORT).toBe('');
             expect(result.env.GOOGLE_MCP_PORT).toBe('4444');
             expect(result.loadedKeys).not.toContain('GOOGLE_MCP_TRANSPORT');
             expect(result.loadedKeys).not.toContain('GOOGLE_MCP_PORT');
-        } finally {
-            await rm(fixture.root, { recursive: true, force: true });
-        }
-    });
+        },
+    ));
 
-    it('uses user config before cwd and package-root config', async () => {
-        const fixture = await makeConfigFixture();
-        try {
-            const userDir = path.join(fixture.xdg, 'google-tools-mcp');
-            await mkdir(userDir);
+    it('uses user config before cwd and package-root config', () => withConfigFixture(
+        'CONFIG_PRECEDENCE=user',
+        async (fixture) => {
             await Promise.all([
-                writeFile(path.join(userDir, '.env'), 'CONFIG_PRECEDENCE=user'),
                 writeFile(path.join(fixture.cwd, '.env'), 'CONFIG_PRECEDENCE=cwd'),
                 writeFile(path.join(fixture.packageRoot, '.env'), 'CONFIG_PRECEDENCE=package'),
             ]);
             const { result } = await runConfig(fixture);
             expect(result.env.CONFIG_PRECEDENCE).toBe('user');
             expect(result.loaded).toHaveLength(3);
-        } finally {
-            await rm(fixture.root, { recursive: true, force: true });
-        }
-    });
+        },
+    ));
 
-    it('ignores profiles from config files and keeps the config directory immutable', async () => {
-        const fixture = await makeConfigFixture();
-        try {
-            const userDir = path.join(fixture.xdg, 'google-tools-mcp');
-            await mkdir(userDir);
-            await writeFile(path.join(userDir, '.env'), 'GOOGLE_MCP_PROFILE=ignored');
+    it('ignores profiles from config files and keeps the config directory immutable', () => withConfigFixture(
+        'GOOGLE_MCP_PROFILE=ignored',
+        async (fixture) => {
             const { result, stderr } = await runConfig(fixture);
-            expect(result.configDir).toBe(userDir);
-            expect(result.configDirAfterMutation).toBe(userDir);
+            expect(result.configDir).toBe(fixture.userDir);
+            expect(result.configDirAfterMutation).toBe(fixture.userDir);
             expect(result.loadedProfile).toBeUndefined();
-            expect(stderr).toContain(`Ignoring GOOGLE_MCP_PROFILE in config file ${path.join(userDir, '.env')}`);
-        } finally {
-            await rm(fixture.root, { recursive: true, force: true });
-        }
-    });
+            expect(stderr).toContain(`Ignoring GOOGLE_MCP_PROFILE in config file ${fixture.userEnv}`);
+        },
+    ));
 
     // Finding 14: GOOGLE_MCP_PROFILE was used as an unchecked path component,
     // so a profile containing ".." could move getConfigDir() (and every
     // mkdir/chmod that follows it in logger.js/httpState.js) outside
     // ~/.config/google-tools-mcp entirely.
-    it('rejects a path-traversal GOOGLE_MCP_PROFILE and never touches the escaped directory', async () => {
-        const fixture = await makeConfigFixture();
-        try {
+    it('rejects a path-traversal GOOGLE_MCP_PROFILE and never touches the escaped directory', () => withConfigFixture(
+        undefined,
+        async (fixture) => {
             // configBaseDir is <xdg>/google-tools-mcp, so "../shared" resolves
             // to a sibling of it -- <xdg>/shared -- which must never be created.
-            const escapedDir = path.join(fixture.xdg, 'shared');
             await expect(runConfig(fixture, { GOOGLE_MCP_PROFILE: '../shared' }))
                 .rejects.toThrow(/Invalid GOOGLE_MCP_PROFILE/);
-            await expect(access(escapedDir)).rejects.toMatchObject({ code: 'ENOENT' });
-        } finally {
-            await rm(fixture.root, { recursive: true, force: true });
-        }
-    });
+            await expect(access(path.join(fixture.xdg, 'shared'))).rejects.toMatchObject({ code: 'ENOENT' });
+        },
+    ));
 
-    it('rejects every other unsafe GOOGLE_MCP_PROFILE shape (dot-segments, absolute paths, separators)', async () => {
-        const fixture = await makeConfigFixture();
-        try {
+    it('rejects every other unsafe GOOGLE_MCP_PROFILE shape (dot-segments, absolute paths, separators)', () => withConfigFixture(
+        undefined,
+        async (fixture) => {
             for (const bad of ['..', '.', '/etc/passwd', 'a/b', 'a\\b', path.join(fixture.root, 'x')]) {
                 await expect(runConfig(fixture, { GOOGLE_MCP_PROFILE: bad }))
                     .rejects.toThrow(/Invalid GOOGLE_MCP_PROFILE/);
             }
-        } finally {
-            await rm(fixture.root, { recursive: true, force: true });
-        }
-    });
+        },
+    ));
 
-    it('accepts a plain profile name and resolves it as a direct child of the config base directory', async () => {
-        const fixture = await makeConfigFixture();
-        try {
+    it('accepts a plain profile name and resolves it as a direct child of the config base directory', () => withConfigFixture(
+        undefined,
+        async (fixture) => {
             const { result } = await runConfig(fixture, { GOOGLE_MCP_PROFILE: 'work' });
-            expect(result.configDir).toBe(path.join(fixture.xdg, 'google-tools-mcp', 'work'));
-        } finally {
-            await rm(fixture.root, { recursive: true, force: true });
-        }
-    });
+            expect(result.configDir).toBe(path.join(fixture.userDir, 'work'));
+        },
+    ));
 
     // Finding 17: a cwd .env is a materially lower trust boundary than the
     // user config directory -- it's wherever the client happened to be
     // launched from, often a cloned repository the operator does not
     // control. Security/lifecycle settings must not be reachable from it.
-    it('ignores security/lifecycle settings from a cwd .env but still loads them from the user config directory', async () => {
-        const fixture = await makeConfigFixture();
-        try {
-            const userDir = path.join(fixture.xdg, 'google-tools-mcp');
-            await mkdir(userDir);
+    it('ignores security/lifecycle settings from a cwd .env', () => withConfigFixture(
+        undefined,
+        async (fixture) => {
+            await mkdir(fixture.userDir);
             const restricted = [
                 'GOOGLE_MCP_TRANSPORT=http', 'GOOGLE_MCP_HTTP_NO_AUTH=1', 'GOOGLE_MCP_HTTP_HOST=0.0.0.0',
                 'GOOGLE_MCP_HTTP_ALLOWED_ORIGINS=https://evil.example', 'GOOGLE_MCP_HTTP_TOKEN=cwd-token',
@@ -193,118 +219,42 @@ describe('shared startup configuration', () => {
             }
             // A non-restricted key from the same lower-trust file still loads.
             expect(result.env.CWD_ONLY_KEY).toBe('still-loads');
-        } finally {
-            await rm(fixture.root, { recursive: true, force: true });
-        }
-    });
+        },
+    ));
 
-    it('still loads security/lifecycle settings from the user config directory .env', async () => {
-        const fixture = await makeConfigFixture();
-        try {
-            const userDir = path.join(fixture.xdg, 'google-tools-mcp');
-            await mkdir(userDir);
-            await writeFile(path.join(userDir, '.env'), 'GOOGLE_MCP_TRANSPORT=http\nGOOGLE_MCP_HTTP_NO_AUTH=1');
-            const { result } = await runConfig(fixture);
-            expect(result.env.GOOGLE_MCP_TRANSPORT).toBe('http');
-            expect(result.env.GOOGLE_MCP_HTTP_NO_AUTH).toBe('1');
-        } finally {
-            await rm(fixture.root, { recursive: true, force: true });
-        }
-    });
-
-    it('warns when a config path cannot be read while missing files remain silent', async () => {
-        const fixture = await makeConfigFixture();
-        try {
-            const userDir = path.join(fixture.xdg, 'google-tools-mcp');
-            await mkdir(path.join(userDir, '.env'), { recursive: true });
+    it('warns when a config path cannot be read while missing files remain silent', () => withConfigFixture(
+        undefined,
+        async (fixture) => {
+            await mkdir(fixture.userEnv, { recursive: true });
             const { stderr } = await runConfig(fixture);
-            expect(stderr).toContain(`Unable to read config file ${path.join(userDir, '.env')} (EISDIR).`);
+            expect(stderr).toContain(`Unable to read config file ${fixture.userEnv} (EISDIR).`);
             expect(stderr).not.toContain(path.join(fixture.cwd, '.env'));
-        } finally {
-            await rm(fixture.root, { recursive: true, force: true });
-        }
-    });
+        },
+    ));
 
-    it('warns with file and line for malformed assignments while loading valid lines', async () => {
-        const fixture = await makeConfigFixture();
-        try {
-            const userDir = path.join(fixture.xdg, 'google-tools-mcp');
-            await mkdir(userDir);
-            await writeFile(path.join(userDir, '.env'), 'GOOD_KEY=loaded\nnot an assignment\n BAD-KEY=nope\n');
+    it('warns with file and line for malformed assignments while loading valid lines', () => withConfigFixture(
+        'GOOD_KEY=loaded\nnot an assignment\n BAD-KEY=nope\n',
+        async (fixture) => {
             const { result, stderr } = await runConfig(fixture);
             expect(result.env.GOOD_KEY).toBe('loaded');
-            expect(stderr).toContain(`${path.join(userDir, '.env')}:2`);
-            expect(stderr).toContain(`${path.join(userDir, '.env')}:3`);
-        } finally { await rm(fixture.root, { recursive: true, force: true }); }
-    });
+            expect(stderr).toContain(`${fixture.userEnv}:2`);
+            expect(stderr).toContain(`${fixture.userEnv}:3`);
+        },
+    ));
 
     it('applies a Windows-safe user config file before the entrypoint selects HTTP transport', async () => {
-        const root = await mkdtemp(path.join(os.tmpdir(), 'google-tools-mcp-startup-config-'));
-        const xdg = path.join(root, 'xdg');
         const port = await freePort();
         const envKeys = [...STARTUP_VARIABLES, 'GOOGLE_MCP_PROFILE'];
-        try {
-            const userDir = path.join(xdg, 'google-tools-mcp');
-            await mkdir(userDir, { recursive: true });
-            await writeFile(path.join(userDir, '.env'), `GOOGLE_MCP_TRANSPORT=http\nGOOGLE_MCP_PORT=${port}\nLOG_LEVEL=debug`);
-            const child = spawn(process.execPath, [ENTRYPOINT], {
-                cwd: REPOSITORY_ROOT,
-                stdio: ['pipe', 'pipe', 'pipe'],
-                env: { ...process.env, CI: 'true', XDG_CONFIG_HOME: xdg, ...Object.fromEntries(envKeys.map((key) => [key, undefined])) },
-            });
-            let stderr = '';
-            child.stderr.on('data', (chunk) => { stderr += chunk; });
-            await new Promise((resolve, reject) => {
-                const timer = setTimeout(() => reject(new Error(`server never became ready: ${stderr}`)), 40_000);
-                const check = () => {
-                    if (stderr.includes(`running over HTTP at http://127.0.0.1:${port}/mcp`)) {
-                        clearTimeout(timer);
-                        child.stderr.off('data', check);
-                        resolve();
-                    }
-                };
-                child.stderr.on('data', check);
-                check();
-            });
-            const exited = once(child, 'exit');
-            child.kill('SIGKILL');
-            await exited;
-        } finally {
-            await rm(root, { recursive: true, force: true });
-        }
+        await expectEntrypointReady({
+            userEnv: `GOOGLE_MCP_TRANSPORT=http\nGOOGLE_MCP_PORT=${port}\nLOG_LEVEL=debug`,
+            env: Object.fromEntries(envKeys.map((key) => [key, undefined])),
+            readyText: `running over HTTP at http://127.0.0.1:${port}/mcp`,
+        });
     });
 
-    it('lets a real stdio transport environment override the user config file', async () => {
-        const root = await mkdtemp(path.join(os.tmpdir(), 'google-tools-mcp-env-override-'));
-        const xdg = path.join(root, 'xdg');
-        try {
-            const userDir = path.join(xdg, 'google-tools-mcp');
-            await mkdir(userDir, { recursive: true });
-            await writeFile(path.join(userDir, '.env'), 'GOOGLE_MCP_TRANSPORT=http');
-            const child = spawn(process.execPath, [ENTRYPOINT], {
-                cwd: REPOSITORY_ROOT,
-                stdio: ['pipe', 'pipe', 'pipe'],
-                env: { ...process.env, CI: 'true', XDG_CONFIG_HOME: xdg, GOOGLE_MCP_TRANSPORT: 'stdio' },
-            });
-            let stderr = '';
-            child.stderr.on('data', (chunk) => { stderr += chunk; });
-            await new Promise((resolve, reject) => {
-                const timer = setTimeout(() => reject(new Error(`server never became ready: ${stderr}`)), 40_000);
-                const check = () => {
-                    if (stderr.includes('running using stdio')) {
-                        clearTimeout(timer);
-                        child.stderr.off('data', check);
-                        resolve();
-                    }
-                };
-                child.stderr.on('data', check);
-                check();
-            });
-            const exited = once(child, 'exit');
-            child.kill('SIGKILL');
-            await exited;
-        } finally {
-            await rm(root, { recursive: true, force: true });
-        }
-    });
+    it('lets a real stdio transport environment override the user config file', () => expectEntrypointReady({
+        userEnv: 'GOOGLE_MCP_TRANSPORT=http',
+        env: { GOOGLE_MCP_TRANSPORT: 'stdio' },
+        readyText: 'running using stdio',
+    }));
 });

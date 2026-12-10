@@ -31,87 +31,34 @@ beforeAll(async () => {
 // Issue #12: Cross-references between editing tools
 // ---------------------------------------------------------------------------
 describe('Tool description cross-references (issue #12)', () => {
-    it('modifyText description references replaceDocumentWithMarkdown', () => {
-        const tool = allTools.get('modifyText');
-        expect(tool.description).toContain('replaceDocumentWithMarkdown');
-    });
-
-    it('modifyText description references appendMarkdown', () => {
-        const tool = allTools.get('modifyText');
-        expect(tool.description).toContain('appendMarkdown');
-    });
-
-    it('modifyText description mentions it is for small/targeted changes', () => {
-        const tool = allTools.get('modifyText');
-        expect(tool.description).toMatch(/small|targeted|single/i);
-    });
-
-    // Issue #88: the point of batchModifyText is that a model reaching for a
-    // full-body rewrite to make ten small edits should be steered here instead,
-    // so the routing has to be stated on every neighbouring tool.
-    it('modifyText points at batchModifyText for multiple edits', () => {
-        const tool = allTools.get('modifyText');
-        expect(tool.description).toContain('batchModifyText');
-        expect(tool.description).toMatch(/MULTIPLE edits/i);
-    });
-
-    it('batchModifyText says which tools own structured content and whole-body rewrites', () => {
-        const tool = allTools.get('batchModifyText');
-        expect(tool.description).toContain('replaceRangeWithMarkdown');
-        expect(tool.description).toContain('replaceDocumentWithMarkdown');
-        expect(tool.description).toContain('modifyText');
-        expect(tool.description).toMatch(/TEXT-ONLY/);
-        expect(tool.description).toMatch(/atomic/i);
-        expect(tool.description).toContain('dryRun');
-    });
-
-    it('replaceDocumentWithMarkdown warns about comment and heading collateral and names dryRun', () => {
-        const tool = allTools.get('replaceDocumentWithMarkdown');
-        expect(tool.description).toMatch(/comment/i);
-        expect(tool.description).toContain('headingId');
-        expect(tool.description).toContain('dryRun');
-        expect(tool.description).toContain('batchModifyText');
-    });
-
-    it('listHeadings distinguishes itself from readDocument format=index', () => {
-        const tool = allTools.get('listHeadings');
-        expect(tool.description).toContain("format='index'");
-        expect(tool.description).toContain('headingId is null');
-    });
-
-    it('replaceDocumentWithMarkdown description references modifyText', () => {
-        const tool = allTools.get('replaceDocumentWithMarkdown');
-        expect(tool.description).toContain('modifyText');
-    });
-
-    it('replaceDocumentWithMarkdown description references appendMarkdown', () => {
-        const tool = allTools.get('replaceDocumentWithMarkdown');
-        expect(tool.description).toContain('appendMarkdown');
-    });
-
-    it('replaceDocumentWithMarkdown description mentions full document rewrite', () => {
-        const tool = allTools.get('replaceDocumentWithMarkdown');
-        expect(tool.description).toMatch(/section|full|entire|rewrite/i);
-    });
-
-    it('appendMarkdown description references modifyText', () => {
-        const tool = allTools.get('appendMarkdown');
-        expect(tool.description).toContain('modifyText');
-    });
-
-    it('appendMarkdown description references replaceDocumentWithMarkdown', () => {
-        const tool = allTools.get('appendMarkdown');
-        expect(tool.description).toContain('replaceDocumentWithMarkdown');
-    });
-
-    it('appendText description references modifyText', () => {
-        const tool = allTools.get('appendText');
-        expect(tool.description).toContain('modifyText');
-    });
-
-    it('appendText description references replaceDocumentWithMarkdown', () => {
-        const tool = allTools.get('appendText');
-        expect(tool.description).toContain('replaceDocumentWithMarkdown');
+    // A string must appear verbatim; a RegExp must match.
+    it.each([
+        ['modifyText', [
+            'replaceDocumentWithMarkdown', 'appendMarkdown', /small|targeted|single/i,
+            // Issue #88: the point of batchModifyText is that a model reaching for a
+            // full-body rewrite to make ten small edits should be steered here instead,
+            // so the routing has to be stated on every neighbouring tool.
+            'batchModifyText', /MULTIPLE edits/i,
+            // Issue #13: modifyText supports delete (empty string).
+            /delete|empty string/i,
+        ]],
+        // batchModifyText says which tools own structured content and whole-body rewrites.
+        ['batchModifyText', ['replaceRangeWithMarkdown', 'replaceDocumentWithMarkdown', 'modifyText', /TEXT-ONLY/, /atomic/i, 'dryRun']],
+        // replaceDocumentWithMarkdown warns about comment and heading collateral and names dryRun.
+        ['replaceDocumentWithMarkdown', [
+            /comment/i, 'headingId', 'dryRun', 'batchModifyText',
+            'modifyText', 'appendMarkdown', /section|full|entire|rewrite/i,
+        ]],
+        // listHeadings distinguishes itself from readDocument format=index.
+        ['listHeadings', ["format='index'", 'headingId is null']],
+        ['appendMarkdown', ['modifyText', 'replaceDocumentWithMarkdown']],
+        ['appendText', ['modifyText', 'replaceDocumentWithMarkdown']],
+    ])('%s description names its routing text', (name, patterns) => {
+        const { description } = allTools.get(name);
+        for (const pattern of patterns) {
+            if (pattern instanceof RegExp) expect(description).toMatch(pattern);
+            else expect(description).toContain(pattern);
+        }
     });
 });
 
@@ -168,61 +115,15 @@ describe("index discovery points at format='index' (issue #105)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Issue #13: modifyText supports delete (empty string)
-// ---------------------------------------------------------------------------
-describe('modifyText delete capability in description (issue #13)', () => {
-    it('modifyText description mentions delete/empty string', () => {
-        const tool = allTools.get('modifyText');
-        expect(tool.description).toMatch(/delete|empty string/i);
-    });
-});
-
-// ---------------------------------------------------------------------------
 // Issue #19: filePath parameter on large-content tools
 // ---------------------------------------------------------------------------
 describe('filePath parameter support (issue #19)', () => {
-    it('replaceDocumentWithMarkdown has filePath parameter', () => {
-        const tool = allTools.get('replaceDocumentWithMarkdown');
-        // Zod schema — check the shape description mentions filePath
-        const schema = tool.parameters;
-        // Parse with a filePath to verify it's accepted
-        const result = schema.safeParse({
-            documentId: 'test-id',
-            filePath: '/tmp/test.md',
-        });
-        expect(result.success).toBe(true);
-    });
-
-    it('replaceDocumentWithMarkdown accepts markdown OR filePath', () => {
-        const tool = allTools.get('replaceDocumentWithMarkdown');
-        // Both should parse fine
-        const withMarkdown = tool.parameters.safeParse({
-            documentId: 'test-id',
-            markdown: '# Hello',
-        });
-        const withFilePath = tool.parameters.safeParse({
-            documentId: 'test-id',
-            filePath: '/tmp/test.md',
-        });
-        expect(withMarkdown.success).toBe(true);
-        expect(withFilePath.success).toBe(true);
-    });
-
-    it('appendMarkdown has filePath parameter', () => {
-        const tool = allTools.get('appendMarkdown');
-        const result = tool.parameters.safeParse({
-            documentId: 'test-id',
-            filePath: '/tmp/test.md',
-        });
-        expect(result.success).toBe(true);
-    });
-
-    it('appendText has filePath parameter', () => {
-        const tool = allTools.get('appendText');
-        const result = tool.parameters.safeParse({
-            documentId: 'test-id',
-            filePath: '/tmp/test.txt',
-        });
-        expect(result.success).toBe(true);
+    it.each([
+        ['replaceDocumentWithMarkdown', { filePath: '/tmp/test.md' }],
+        ['replaceDocumentWithMarkdown', { markdown: '# Hello' }],
+        ['appendMarkdown', { filePath: '/tmp/test.md' }],
+        ['appendText', { filePath: '/tmp/test.txt' }],
+    ])('%s accepts %j', (name, content) => {
+        expect(allTools.get(name).parameters.safeParse({ documentId: 'test-id', ...content }).success).toBe(true);
     });
 });

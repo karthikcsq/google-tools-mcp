@@ -164,26 +164,19 @@ const para = (elements, extra = {}) => ({ paragraph: { elements, ...extra } });
 const BULLETS = { L1: { listProperties: { nestingLevels: [{ glyphSymbol: '●' }] } } };
 const NUMBERS = { L1: { listProperties: { nestingLevels: [{ glyphType: 'DECIMAL' }] } } };
 
+const bulletPara = (elements) => para(elements, { bullet: { listId: 'L1', nestingLevel: 0 } });
+
 describe('markdown export round-trips through the importer', () => {
-    it('survives a bold run whose range includes the trailing space (#118)', () => {
-        const markdown = expectRoundTripStable({
-            body: {
-                content: [
-                    para([
-                        run('Owner: Andres. ', { bold: true }),
-                        run('The kickoff is Monday.\n'),
-                    ]),
-                ],
-            },
-        });
+    // Each row is exported, re-imported, and compared structurally by
+    // expectRoundTripStable; `exact`, `present` and `absent` then pin the
+    // exported markdown itself.
+    it.each([
         // The normalization itself: the space moved out from between the text
         // and its closing delimiter, where CommonMark refuses to read one.
-        expect(markdown).toBe('**Owner: Andres.** The kickoff is Monday.');
-        expect(markdown).not.toContain('. **');
-    });
-
-    it('survives italic and strikethrough runs with edge whitespace (#118)', () => {
-        const markdown = expectRoundTripStable({
+        ['a bold run whose range includes the trailing space (#118)', {
+            body: { content: [para([run('Owner: Andres. ', { bold: true }), run('The kickoff is Monday.\n')])] },
+        }, { exact: '**Owner: Andres.** The kickoff is Monday.', absent: ['. **'] }],
+        ['italic and strikethrough runs with edge whitespace (#118)', {
             body: {
                 content: [
                     para([run('draft note ', { italic: true }), run('follows.\n')]),
@@ -191,10 +184,49 @@ describe('markdown export round-trips through the importer', () => {
                     para([run('leading'), run(' emphasised', { bold: true }), run(' tail.\n')]),
                 ],
             },
-        });
-        expect(markdown).toContain('*draft note* follows.');
-        expect(markdown).toContain('~~dropped text~~ stays.');
-        expect(markdown).toContain('leading **emphasised** tail.');
+        }, { present: ['*draft note* follows.', '~~dropped text~~ stays.', 'leading **emphasised** tail.'] }],
+        // A blank line, not a bare newline: without it CommonMark reads the
+        // header as a lazy continuation of the last bullet and merges them.
+        ['a bold-text header immediately following a bulleted list (#123)', {
+            body: {
+                content: [
+                    bulletPara([run('We hand you your sticker sheet at setup.\n')]),
+                    bulletPara([run('Nobody misses you.\n')]),
+                    para([run('Free Social Media Content\n', { bold: true })]),
+                    para([run('Body copy under the header.\n')]),
+                ],
+            },
+            lists: BULLETS,
+        }, { present: ['misses you.\n\n**Free Social Media Content**'], absentPattern: /misses you\.\n\*\*/ }],
+        ['a real heading immediately following a numbered list (#123)', {
+            body: {
+                content: [
+                    bulletPara([run('First step.\n')]),
+                    bulletPara([run('Second step.\n')]),
+                    para([run('Risks\n')], { paragraphStyle: { namedStyleType: 'HEADING_2' } }),
+                    para([run('None at all.\n')]),
+                ],
+            },
+            lists: NUMBERS,
+        }, { present: ['2. Second step.\n\n## Risks'] }],
+        ['both defects in one document (a styled label inside a list, then a header)', {
+            body: {
+                content: [
+                    para([run('Plan\n')], { paragraphStyle: { namedStyleType: 'HEADING_1' } }),
+                    bulletPara([run('Owner: Andres. ', { bold: true }), run('Ships Monday.\n')]),
+                    bulletPara([run('Reviewer: Sam. ', { bold: true }), run('Reads Tuesday.\n')]),
+                    para([run('Free Social Media Content\n', { bold: true })]),
+                    para([run('Body copy.\n')]),
+                ],
+            },
+            lists: BULLETS,
+        }, {}],
+    ])('survives %s', (_label, docData, { exact, present = [], absent = [], absentPattern }) => {
+        const markdown = expectRoundTripStable(docData);
+        if (exact !== undefined) expect(markdown).toBe(exact);
+        for (const fragment of present) expect(markdown).toContain(fragment);
+        for (const fragment of absent) expect(markdown).not.toContain(fragment);
+        if (absentPattern) expect(markdown).not.toMatch(absentPattern);
     });
 
     it('emits no delimiters for a run that is nothing but whitespace (#118)', () => {
@@ -204,71 +236,10 @@ describe('markdown export round-trips through the importer', () => {
         expect(markdown).toBe('before after');
     });
 
-    it('survives a bold-text header immediately following a bulleted list (#123)', () => {
-        const markdown = expectRoundTripStable({
-            body: {
-                content: [
-                    para([run('We hand you your sticker sheet at setup.\n')], { bullet: { listId: 'L1', nestingLevel: 0 } }),
-                    para([run('Nobody misses you.\n')], { bullet: { listId: 'L1', nestingLevel: 0 } }),
-                    para([run('Free Social Media Content\n', { bold: true })]),
-                    para([run('Body copy under the header.\n')]),
-                ],
-            },
-            lists: BULLETS,
-        });
-        // A blank line, not a bare newline: without it CommonMark reads the
-        // header as a lazy continuation of the last bullet and merges them.
-        expect(markdown).toContain('misses you.\n\n**Free Social Media Content**');
-        expect(markdown).not.toMatch(/misses you\.\n\*\*/);
-    });
-
-    it('survives a real heading immediately following a numbered list (#123)', () => {
-        const markdown = expectRoundTripStable({
-            body: {
-                content: [
-                    para([run('First step.\n')], { bullet: { listId: 'L1', nestingLevel: 0 } }),
-                    para([run('Second step.\n')], { bullet: { listId: 'L1', nestingLevel: 0 } }),
-                    para([run('Risks\n')], { paragraphStyle: { namedStyleType: 'HEADING_2' } }),
-                    para([run('None at all.\n')]),
-                ],
-            },
-            lists: NUMBERS,
-        });
-        expect(markdown).toContain('2. Second step.\n\n## Risks');
-    });
-
     it.each(['https://example.test/?q=50%25', 'tel:+18005551234', 'mailto:a@example.com?body=hello%0Aworld'])('retains valid URL %s', (url) => {
         const { requests, warnings } = convertMarkdownToRequests(`[link](${url})`, 1);
         expect(warnings).toEqual([]);
         expect(requests.flatMap(r => r.updateTextStyle?.textStyle?.link?.url ?? [])).toEqual([url]);
-    });
-
-    it.each(['commonmark', 'preserve'])('keeps repeated and edge soft returns in one paragraph in %s', (lineBreakMode) => {
-        for (const value of ['\v', '\v\v', 'a\vb', 'a\v\vb', '\va', 'a\v', '\va\v\vb\v']) {
-            const markdown = docsJsonToMarkdown({body: {content: [para([run(value + '\n')])]}});
-            const {requests} = convertMarkdownToRequests(markdown, 1, undefined, {lineBreakMode});
-            expect(requests.map(r => r.insertText?.text ?? '').join('')).toBe(value + '\n');
-        }
-    });
-
-    it.each(['commonmark', 'preserve'])('preserves a soft return inside a table cell in %s', (lineBreakMode) => {
-        const cell = value => ({content: [para([run(value + '\n')])]});
-        const tableRows = [{tableCells: [cell('A'), cell('B')]}, {tableCells: [cell('first\u000bsecond'), cell('other')]}];
-        const markdown = docsJsonToMarkdown({body: {content: [{table: {rows: 2, columns: 2, tableRows}}]}});
-        expect(markdown).toContain('first<br>second');
-        const {requests} = convertMarkdownToRequests(markdown, 1, undefined, {lineBreakMode});
-        expect(requests.some(r => r.insertText?.text === 'first\u000bsecond')).toBe(true);
-    });
-
-    it.each(['commonmark', 'preserve'])('preserves heading and monospace soft returns in %s', (lineBreakMode) => {
-        for (const paragraph of [
-            para([run('first\u000bsecond\n')], { paragraphStyle: { namedStyleType: 'HEADING_1' } }),
-            para([run('first\u000bsecond\n', { weightedFontFamily: { fontFamily: 'Courier New' } })]),
-        ]) {
-            const markdown = docsJsonToMarkdown({body: {content: [paragraph]}});
-            const { requests } = convertMarkdownToRequests(markdown, 1, undefined, {lineBreakMode});
-            expect(requests.map(r => r.insertText?.text ?? '').join('')).toContain('first\u000bsecond');
-        }
     });
 
     it('reports dropped comments and placeholder links, retaining legitimate encoded links', () => {
@@ -279,15 +250,6 @@ describe('markdown export round-trips through the importer', () => {
         const links = requests.flatMap((r) => r.updateTextStyle?.textStyle?.link?.url ?? []);
         expect(links).toEqual(['https://example.test/a%20b']);
         expect(requests.some((r) => r.insertText?.text.includes('signup'))).toBe(true);
-    });
-
-    it('round-trips a Docs soft return through an explicit Markdown hard break in either mode', () => {
-        const markdown = docsJsonToMarkdown({ body: { content: [para([run('first\u000bsecond\n')])] } });
-        expect(markdown).toBe('first  \nsecond');
-        for (const lineBreakMode of ['preserve', 'commonmark']) {
-            const { requests } = convertMarkdownToRequests(markdown, 1, undefined, { lineBreakMode });
-            expect(requests.map((r) => r.insertText?.text ?? '').join('')).toContain('first\u000bsecond');
-        }
     });
 
     it('round-trips repeated ordered parents with bullet children through the submitted batches (#185)', async () => {
@@ -425,20 +387,34 @@ describe('markdown export round-trips through the importer', () => {
             '   - Follow up on the table count and space capacity.'
         );
     });
+});
 
-    it('survives both defects in one document (a styled label inside a list, then a header)', () => {
-        expectRoundTripStable({
-            body: {
-                content: [
-                    para([run('Plan\n')], { paragraphStyle: { namedStyleType: 'HEADING_1' } }),
-                    para([run('Owner: Andres. ', { bold: true }), run('Ships Monday.\n')], { bullet: { listId: 'L1', nestingLevel: 0 } }),
-                    para([run('Reviewer: Sam. ', { bold: true }), run('Reads Tuesday.\n')], { bullet: { listId: 'L1', nestingLevel: 0 } }),
-                    para([run('Free Social Media Content\n', { bold: true })]),
-                    para([run('Body copy.\n')]),
-                ],
-            },
-            lists: BULLETS,
-        });
+describe.each(['commonmark', 'preserve'])('soft returns survive import in %s mode', (lineBreakMode) => {
+    const importedText = (markdown) => convertMarkdownToRequests(markdown, 1, undefined, { lineBreakMode })
+        .requests.map((r) => r.insertText?.text ?? '').join('');
+
+    it.each(['\v', '\v\v', 'a\vb', 'a\v\vb', '\va', 'a\v', '\va\v\vb\v'])('keeps repeated and edge soft returns %j in one paragraph', (value) => {
+        expect(importedText(docsJsonToMarkdown({ body: { content: [para([run(value + '\n')])] } }))).toBe(value + '\n');
+    });
+
+    it('preserves a soft return inside a table cell', () => {
+        const cell = value => ({content: [para([run(value + '\n')])]});
+        const tableRows = [{tableCells: [cell('A'), cell('B')]}, {tableCells: [cell('first\u000bsecond'), cell('other')]}];
+        const markdown = docsJsonToMarkdown({body: {content: [{table: {rows: 2, columns: 2, tableRows}}]}});
+        expect(markdown).toContain('first<br>second');
+        const {requests} = convertMarkdownToRequests(markdown, 1, undefined, {lineBreakMode});
+        expect(requests.some(r => r.insertText?.text === 'first\u000bsecond')).toBe(true);
+    });
+
+    it.each([
+        ['heading', para([run('first\u000bsecond\n')], { paragraphStyle: { namedStyleType: 'HEADING_1' } })],
+        ['monospace', para([run('first\u000bsecond\n', { weightedFontFamily: { fontFamily: 'Courier New' } })])],
+        // A plain paragraph exports the soft return as an explicit Markdown hard break.
+        ['plain-paragraph', para([run('first\u000bsecond\n')]), 'first  \nsecond'],
+    ])('preserves a %s soft return', (_label, paragraph, exactMarkdown = undefined) => {
+        const markdown = docsJsonToMarkdown({ body: { content: [paragraph] } });
+        if (exactMarkdown) expect(markdown).toBe(exactMarkdown);
+        expect(importedText(markdown)).toContain('first\u000bsecond');
     });
 });
 
@@ -461,52 +437,22 @@ describe('markdown export round-trips through the importer', () => {
 // string for a coloured run.
 describe('rich markdown export and the default-black sentinel', () => {
     const SENTINEL = { color: { rgbColor: { red: 0, green: 0, blue: 1 / 255 } } };
+    const yellow = { color: { rgbColor: { red: 1, green: 1, blue: 0 } } };
 
-    it('does not wrap runs carrying the #000001 default-black sentinel', () => {
-        const markdown = docsJsonToMarkdown({
-            body: {
-                content: [
-                    para([run('Next steps\n', { foregroundColor: SENTINEL })], {
-                        paragraphStyle: { namedStyleType: 'HEADING_2' },
-                    }),
-                    para([run('Some body text.\n', { foregroundColor: SENTINEL })]),
-                ],
-            },
-        }, { richMarkdown: true });
-
-        expect(markdown).not.toContain('<span');
-        expect(markdown).not.toContain('#000001');
-        expect(markdown).toContain('## Next steps');
-        expect(markdown).toContain('Some body text.');
-    });
-
-    it('still exports a colour the author actually chose', () => {
-        const markdown = docsJsonToMarkdown({
-            body: {
-                content: [
-                    para([run('danger\n', {
-                        foregroundColor: { color: { rgbColor: { red: 1, green: 0, blue: 0 } } },
-                    })]),
-                ],
-            },
-        }, { richMarkdown: true });
-
-        expect(markdown).toContain('color:#ff0000');
-    });
-
-    it('suppresses the sentinel without dropping other styling on the same run', () => {
-        const markdown = docsJsonToMarkdown({
-            body: {
-                content: [
-                    para([run('highlighted\n', {
-                        foregroundColor: SENTINEL,
-                        backgroundColor: { color: { rgbColor: { red: 1, green: 1, blue: 0 } } },
-                    })]),
-                ],
-            },
-        }, { richMarkdown: true });
-
-        expect(markdown).toContain('background-color:#ffff00');
-        expect(markdown).not.toContain('color:#000001');
+    it.each([
+        ['does not wrap runs carrying the #000001 default-black sentinel', [
+            para([run('Next steps\n', { foregroundColor: SENTINEL })], { paragraphStyle: { namedStyleType: 'HEADING_2' } }),
+            para([run('Some body text.\n', { foregroundColor: SENTINEL })]),
+        ], ['## Next steps', 'Some body text.'], ['<span', '#000001']],
+        ['still exports a colour the author actually chose', [
+            para([run('danger\n', { foregroundColor: { color: { rgbColor: { red: 1, green: 0, blue: 0 } } } })]),
+        ], ['color:#ff0000'], []],
+        ['suppresses the sentinel without dropping other styling on the same run', [
+            para([run('highlighted\n', { foregroundColor: SENTINEL, backgroundColor: yellow })]),
+        ], ['background-color:#ffff00'], ['color:#000001']],
+    ])('%s', (_label, content, present, absent) => {
+        const markdown = docsJsonToMarkdown({ body: { content } }, { richMarkdown: true });
+        for (const fragment of present) expect(markdown).toContain(fragment);
+        for (const fragment of absent) expect(markdown).not.toContain(fragment);
     });
 });

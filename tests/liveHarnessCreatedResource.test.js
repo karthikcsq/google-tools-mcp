@@ -89,58 +89,48 @@ jest.unstable_mockModule('../dist/clients.js', () => ({
     withAuthRetry: (fn) => fn(),
 }));
 
+// Verbatim shape from dist/tools/slides/createPresentation.js.
+const presentationResult = JSON.stringify({
+    presentationId: PRES_ID,
+    title: 'probe',
+    link: `https://docs.google.com/presentation/d/${PRES_ID}`,
+    slidesCreated: 2,
+}, null, 2);
+// Verbatim shape from dist/tools/drive/createFromTemplate.js.
+const templateResult = `Successfully created document "Q3 report" from template (ID: ${DOC_ID})\n`
+    + `View Link: https://docs.google.com/document/d/${DOC_ID}/edit\n\n`
+    + 'Applied 3 text replacements to the document.';
+
 describe('live harness created-resource extraction', () => {
-    it('finds the id in the plain JSON shape most creating tools return', () => {
-        const result = JSON.stringify({ id: DOC_ID, name: 'probe', url: 'https://docs.google.com/…' }, null, 2);
-        expect(extractCreatedId(result)).toBe(DOC_ID);
-    });
-
-    it('finds createPresentation\'s id, which is keyed presentationId and not id', () => {
-        // Verbatim shape from dist/tools/slides/createPresentation.js.
-        const result = JSON.stringify({
-            presentationId: PRES_ID,
-            title: 'probe',
-            link: `https://docs.google.com/presentation/d/${PRES_ID}`,
-            slidesCreated: 2,
-        }, null, 2);
-        expect(extractCreatedId(result)).toBe(PRES_ID);
-        expect(classifyCreation('createPresentation', result)).toEqual({ kind: 'drive', id: PRES_ID });
-    });
-
-    it('finds createDocumentFromTemplate\'s id in prose, where JSON.parse throws', () => {
-        // Verbatim shape from dist/tools/drive/createFromTemplate.js.
-        const result = `Successfully created document "Q3 report" from template (ID: ${DOC_ID})\n`
-            + `View Link: https://docs.google.com/document/d/${DOC_ID}/edit\n\n`
-            + 'Applied 3 text replacements to the document.';
-        expect(extractCreatedId(result)).toBe(DOC_ID);
-        expect(classifyCreation('createDocumentFromTemplate', result)).toEqual({ kind: 'drive', id: DOC_ID });
-    });
-
-    it('still finds the id from the View Link alone if the (ID: …) wording changes', () => {
-        expect(extractCreatedId(`Created it.\nView Link: https://docs.google.com/document/d/${DOC_ID}/edit`)).toBe(DOC_ID);
-        expect(extractCreatedId(`https://drive.google.com/file/d/${DOC_ID}/view`)).toBe(DOC_ID);
-    });
-
-    it('finds a Gmail draft id through its nesting', () => {
-        expect(extractCreatedId(JSON.stringify({ id: 'r-123456789012345', message: { id: 'm-1', threadId: 't-1' } })))
-            .toBe('r-123456789012345');
-        expect(extractCreatedId(JSON.stringify({ draft: { id: 'r-987654321098765' } }))).toBe('r-987654321098765');
-    });
-
-    it('returns null rather than a wrong id when a result names none', () => {
-        expect(extractCreatedId('Nothing was created.')).toBeNull();
-        expect(extractCreatedId(JSON.stringify({ ok: true }))).toBeNull();
-        expect(extractCreatedId(null)).toBeNull();
-        expect(extractCreatedId(undefined)).toBeNull();
+    it.each([
+        ['the plain JSON shape most creating tools return', JSON.stringify({ id: DOC_ID, name: 'probe', url: 'https://docs.google.com/…' }, null, 2), DOC_ID],
+        ['createPresentation\'s id, which is keyed presentationId and not id', presentationResult, PRES_ID],
+        ['createDocumentFromTemplate\'s id in prose, where JSON.parse throws', templateResult, DOC_ID],
+        // Still found from the View Link alone if the (ID: …) wording changes.
+        ['a View Link without the (ID: …) wording', `Created it.\nView Link: https://docs.google.com/document/d/${DOC_ID}/edit`, DOC_ID],
+        ['a Drive file link', `https://drive.google.com/file/d/${DOC_ID}/view`, DOC_ID],
+        ['a Gmail draft id through its nesting', JSON.stringify({ id: 'r-123456789012345', message: { id: 'm-1', threadId: 't-1' } }), 'r-123456789012345'],
+        ['a Gmail draft wrapped in { draft }', JSON.stringify({ draft: { id: 'r-987654321098765' } }), 'r-987654321098765'],
+        // Null rather than a wrong id when a result names none.
+        ['nothing in prose that names no id', 'Nothing was created.', null],
+        ['nothing in JSON without an id', JSON.stringify({ ok: true }), null],
+        ['nothing in null', null, null],
+        ['nothing in undefined', undefined, null],
         // A short token must not be mistaken for a Drive id.
-        expect(extractCreatedId('(ID: short)')).toBeNull();
+        ['nothing in a short (ID: …) token', '(ID: short)', null],
+    ])('extracts %s', (_label, result, expected) => {
+        expect(extractCreatedId(result)).toBe(expected);
     });
 
-    it('ignores tools that create nothing this harness has to clean up', () => {
-        expect(classifyCreation('readDocument', JSON.stringify({ id: DOC_ID }))).toBeNull();
-        expect(classifyCreation('listMessages', '[]')).toBeNull();
+    it.each([
+        ['createPresentation', presentationResult, { kind: 'drive', id: PRES_ID }],
+        ['createDocumentFromTemplate', templateResult, { kind: 'drive', id: DOC_ID }],
+        // Tools that create nothing this harness has to clean up.
+        ['readDocument', JSON.stringify({ id: DOC_ID }), null],
+        ['listMessages', '[]', null],
+    ])('classifies a %s result', (toolName, result, expected) => {
+        expect(classifyCreation(toolName, result)).toEqual(expected);
     });
-
 });
 
 // The whole failure mode was a claim in a comment that the code did not keep.

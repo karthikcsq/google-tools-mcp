@@ -138,17 +138,15 @@ describe('offline agent backend', () => {
             }),
         );
         expect(document.warnings).toBeUndefined();
+        const readText = () =>
+            client.callTool('readDocument', {
+                documentId: document.id,
+                format: 'text',
+                writeLocalFile: false,
+            });
 
-        const firstRead = await client.callTool('readDocument', {
-            documentId: document.id,
-            format: 'text',
-            writeLocalFile: false,
-        });
-        const secondRead = await client.callTool('readDocument', {
-            documentId: document.id,
-            format: 'text',
-            writeLocalFile: false,
-        });
+        const firstRead = await readText();
+        const secondRead = await readText();
         expect(firstRead.result.readHandle).toEqual(expect.any(String));
         expect(secondRead.result.readHandle).toEqual(expect.any(String));
 
@@ -169,11 +167,7 @@ describe('offline agent backend', () => {
         expect(staleAppend.result.isError).toBe(true);
         expect(toolText(staleAppend)).toMatch(/revision|changed|read handle/i);
 
-        const current = await client.callTool('readDocument', {
-            documentId: document.id,
-            format: 'text',
-            writeLocalFile: false,
-        });
+        const current = await readText();
         expect(toolText(current)).toContain('alpha beta');
 
         const modified = await client.callTool('modifyText', {
@@ -183,11 +177,7 @@ describe('offline agent backend', () => {
             readHandle: current.result.readHandle,
         });
         expect(toolText(modified)).toContain('Successfully replaced text');
-        const afterModify = await client.callTool('readDocument', {
-            documentId: document.id,
-            format: 'text',
-            writeLocalFile: false,
-        });
+        const afterModify = await readText();
         expect(toolText(afterModify)).toContain('alpha gamma');
 
         const copied = jsonToolResult(

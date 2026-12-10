@@ -22,39 +22,24 @@ beforeAll(async () => {
 });
 
 describe('uploadFile tool (issue #15)', () => {
-    it('is registered with correct name', () => {
+    it('is registered with the correct name, a description and an execute function', () => {
         expect(uploadTool).toBeDefined();
         expect(uploadTool.name).toBe('uploadFile');
-    });
-
-    it('has a description', () => {
         expect(typeof uploadTool.description).toBe('string');
         expect(uploadTool.description.length).toBeGreaterThan(0);
-    });
-
-    it('has an execute function', () => {
         expect(typeof uploadTool.execute).toBe('function');
     });
 
-    it('requires localPath parameter', () => {
-        const result = uploadTool.parameters.safeParse({});
-        expect(result.success).toBe(false);
-    });
-
-    it('accepts localPath only', () => {
-        const result = uploadTool.parameters.safeParse({
-            localPath: '/tmp/test.pdf',
-        });
-        expect(result.success).toBe(true);
-    });
-
-    it('accepts all optional parameters', () => {
-        const result = uploadTool.parameters.safeParse({
+    it.each([
+        ['requires localPath', {}, false],
+        ['accepts localPath only', { localPath: '/tmp/test.pdf' }, true],
+        ['accepts all optional parameters', {
             localPath: '/tmp/test.pdf',
             name: 'My Report.pdf',
             parentFolderId: 'folder-id-123',
             mimeType: 'application/pdf',
-        });
-        expect(result.success).toBe(true);
+        }, true],
+    ])('%s', (_label, args, success) => {
+        expect(uploadTool.parameters.safeParse(args).success).toBe(success);
     });
 });

@@ -49,6 +49,30 @@ function expectNoSecrets(value) {
     return serialized;
 }
 
+// No 8+ character window of the secret may survive anywhere in the output.
+function expectNoSecretWindow(output, secret) {
+    for (let start = 0; start + 8 <= secret.length; start += 1) {
+        expect(output).not.toContain(secret.slice(start, start + 8));
+    }
+}
+
+// Mirrors dist/errors.js's MAX_DIAGNOSTIC_STRING_LENGTH. Not exported, so
+// it is duplicated here deliberately; if that constant changes, the boundary
+// math below needs to move with it.
+const MAX_DIAGNOSTIC_STRING_LENGTH = 65_536;
+
+// Runs a module script against the built logger in a child process, so the
+// file sink and stdout can be observed without touching this process's logger.
+function runLoggerChild(lines, env) {
+    const loggerUrl = pathToFileURL(resolve('dist/logger.js')).href;
+    const script = [`import { logger } from ${JSON.stringify(loggerUrl)};`, ...lines].join('\n');
+    return spawnSync(process.execPath, ['--input-type=module', '--eval', script], {
+        cwd: resolve('.'),
+        encoding: 'utf8',
+        env: { ...process.env, ...env },
+    });
+}
+
 describe('local error boundary', () => {
     it('redacts quoted credential keys in JSON and single-quoted diagnostics', () => {
         const input = '{"access_token":"ya29.x","MY_API_KEY": "k-999","GOOGLE_MCP_HTTP_TOKEN":"private-abc"}';
@@ -262,39 +286,28 @@ describe('diagnostic redaction', () => {
         expect(redactDiagnostic(revoked.proxy)).toBe('[Unserializable diagnostic]');
     });
 
+    // Registered secrets in these tests are released by afterEach's
+    // resetRegisteredSecretsForTests().
     it('redacts a registered secret that straddles the 65,536-character truncation boundary', () => {
-        // Mirrors dist/errors.js's MAX_DIAGNOSTIC_STRING_LENGTH. Not exported, so
-        // it is duplicated here deliberately; if that constant changes, this
-        // boundary math needs to move with it.
-        const MAX_DIAGNOSTIC_STRING_LENGTH = 65_536;
         const secret = 'straddling-runtime-secret-0123456789ABCDEF';
-        const remove = registerSecret(secret);
-        try {
-            // Position the secret so it starts before the cutoff and ends well
-            // after it, i.e. it straddles the boundary the old truncate-first
-            // implementation would have sliced through.
-            const prefixLength = MAX_DIAGNOSTIC_STRING_LENGTH - Math.floor(secret.length / 2);
-            const value = `${'x'.repeat(prefixLength)}${secret}${'y'.repeat(256)}`;
-            expect(prefixLength).toBeLessThan(MAX_DIAGNOSTIC_STRING_LENGTH);
-            expect(prefixLength + secret.length).toBeGreaterThan(MAX_DIAGNOSTIC_STRING_LENGTH);
+        registerSecret(secret);
+        // Position the secret so it starts before the cutoff and ends well
+        // after it, i.e. it straddles the boundary the old truncate-first
+        // implementation would have sliced through.
+        const prefixLength = MAX_DIAGNOSTIC_STRING_LENGTH - Math.floor(secret.length / 2);
+        const value = `${'x'.repeat(prefixLength)}${secret}${'y'.repeat(256)}`;
+        expect(prefixLength).toBeLessThan(MAX_DIAGNOSTIC_STRING_LENGTH);
+        expect(prefixLength + secret.length).toBeGreaterThan(MAX_DIAGNOSTIC_STRING_LENGTH);
 
-            const redacted = redactDiagnostic(value);
-            expect(typeof redacted).toBe('string');
-
-            // No 8+ character window of the secret may survive anywhere in the
-            // output — including the prefix half that a truncate-then-redact
-            // implementation would have left behind.
-            for (let start = 0; start + 8 <= secret.length; start += 1) {
-                expect(redacted).not.toContain(secret.slice(start, start + 8));
-            }
-            expect(redacted).toContain('[REDACTED]');
-        } finally {
-            remove();
-        }
+        const redacted = redactDiagnostic(value);
+        expect(typeof redacted).toBe('string');
+        // Including the prefix half that a truncate-then-redact implementation
+        // would have left behind.
+        expectNoSecretWindow(redacted, secret);
+        expect(redacted).toContain('[REDACTED]');
     });
 
     it('still bounds output length after redacting a very large string', () => {
-        const MAX_DIAGNOSTIC_STRING_LENGTH = 65_536;
         const value = `${'z'.repeat(MAX_DIAGNOSTIC_STRING_LENGTH * 3)}token=${secretValues[1]}`;
         const redacted = redactDiagnostic(value, { secrets: [secretValues[1]] });
 
@@ -305,53 +318,31 @@ describe('diagnostic redaction', () => {
 
     it('redacts a secret embedded in a Symbol description, a function source, and nested {fn, sym} properties', () => {
         const secret = 'symbol-and-closure-guarded-0123456789';
-        const remove = registerSecret(secret);
-        try {
-            const sym = Symbol(`leaked ${secret} description`);
-            // Built via new Function so the *source text* literally embeds the
-            // secret (a closure over a variable named `secret` would only put
-            // the identifier "secret" in the source, not the value).
-            // eslint-disable-next-line no-new-func
-            const tagged = new Function(`return "${secret}";`);
+        registerSecret(secret);
+        const sym = Symbol(`leaked ${secret} description`);
+        // Built via new Function so the *source text* literally embeds the
+        // secret (a closure over a variable named `secret` would only put
+        // the identifier "secret" in the source, not the value).
+        // eslint-disable-next-line no-new-func
+        const tagged = new Function(`return "${secret}";`);
 
-            expectNoSecrets(redactDiagnostic(sym));
-            expectNoSecrets(redactDiagnostic(tagged));
-            expectNoSecrets(redactDiagnostic({ fn: tagged, sym }));
-
-            // No 8+ character window of the secret may survive anywhere.
-            const outputs = [
-                String(redactDiagnostic(sym)),
-                String(redactDiagnostic(tagged)),
-                JSON.stringify(redactDiagnostic({ fn: tagged, sym }), (_key, value) => (
-                    typeof value === 'string' ? value : value
-                )),
-            ];
-            for (const output of outputs) {
-                for (let start = 0; start + 8 <= secret.length; start += 1) {
-                    expect(output).not.toContain(secret.slice(start, start + 8));
-                }
-            }
-        } finally {
-            remove();
-        }
+        expectNoSecretWindow(String(redactDiagnostic(sym)), secret);
+        expectNoSecretWindow(String(redactDiagnostic(tagged)), secret);
+        expectNoSecretWindow(JSON.stringify(redactDiagnostic({ fn: tagged, sym })), secret);
     });
 
     it('redacts a bigint stringification and a secret used as an object property key', () => {
         const secret = 'bigint-and-key-secret-value';
-        const remove = registerSecret(secret);
-        try {
-            const bigintRedacted = redactDiagnostic(123456789012345678901234567890n);
-            expect(typeof bigintRedacted).toBe('string');
-            expect(bigintRedacted).not.toContain(secret);
+        registerSecret(secret);
+        const bigintRedacted = redactDiagnostic(123456789012345678901234567890n);
+        expect(typeof bigintRedacted).toBe('string');
+        expect(bigintRedacted).not.toContain(secret);
 
-            const keyed = { [secret]: 'value', safeStatus: 'preserved' };
-            const redacted = redactDiagnostic(keyed);
-            expect(Object.keys(redacted).some((key) => key.includes(secret))).toBe(false);
-            expect(JSON.stringify(redacted)).not.toContain(secret);
-            expect(redacted.safeStatus).toBe('preserved');
-        } finally {
-            remove();
-        }
+        const keyed = { [secret]: 'value', safeStatus: 'preserved' };
+        const redacted = redactDiagnostic(keyed);
+        expect(Object.keys(redacted).some((key) => key.includes(secret))).toBe(false);
+        expect(JSON.stringify(redacted)).not.toContain(secret);
+        expect(redacted.safeStatus).toBe('preserved');
     });
 
     it('bounds diagnostic depth and node count', () => {
@@ -407,23 +398,12 @@ describe('logger redaction', () => {
     it('redacts the optional file sink as well as stderr without writing protocol stdout', async () => {
         const directory = await mkdtemp(join(tmpdir(), 'google-tools-mcp-log-'));
         const logPath = join(directory, 'server.log');
-        const loggerUrl = pathToFileURL(resolve('dist/logger.js')).href;
         const childMessage = `https://example.test/?key=${secretValues[3]} Authorization: Bearer ${secretValues[1]} ${secretValues[0]}`;
-        const script = [
-            `import { logger } from ${JSON.stringify(loggerUrl)};`,
-            `logger.error(new Error(${JSON.stringify(childMessage)}));`,
-        ].join('\n');
-
         try {
-            const child = spawnSync(process.execPath, ['--input-type=module', '--eval', script], {
-                cwd: resolve('.'),
-                encoding: 'utf8',
-                env: {
-                    ...process.env,
-                    GOOGLE_MCP_LOG_FILE: logPath,
-                    GOOGLE_CLIENT_SECRET: secretValues[0],
-                    LOG_LEVEL: 'debug',
-                },
+            const child = runLoggerChild([`logger.error(new Error(${JSON.stringify(childMessage)}));`], {
+                GOOGLE_MCP_LOG_FILE: logPath,
+                GOOGLE_CLIENT_SECRET: secretValues[0],
+                LOG_LEVEL: 'debug',
             });
             expect(child.status).toBe(0);
             expect(child.stdout).toBe('');
@@ -436,20 +416,12 @@ describe('logger redaction', () => {
 
     it('handles asynchronous file-stream errors without crashing or writing stdout', async () => {
         const directory = await mkdtemp(join(tmpdir(), 'google-tools-mcp-log-error-'));
-        const loggerUrl = pathToFileURL(resolve('dist/logger.js')).href;
-        const script = [
-            `import { logger } from ${JSON.stringify(loggerUrl)};`,
-            `logger.error('before stream error');`,
-            `await new Promise((resolve) => setTimeout(resolve, 25));`,
-            `logger.error('after stream error');`,
-        ].join('\n');
-
         try {
-            const child = spawnSync(process.execPath, ['--input-type=module', '--eval', script], {
-                cwd: resolve('.'),
-                encoding: 'utf8',
-                env: { ...process.env, GOOGLE_MCP_LOG_FILE: directory },
-            });
+            const child = runLoggerChild([
+                `logger.error('before stream error');`,
+                `await new Promise((resolve) => setTimeout(resolve, 25));`,
+                `logger.error('after stream error');`,
+            ], { GOOGLE_MCP_LOG_FILE: directory });
             expect(child.status).toBe(0);
             expect(child.stdout).toBe('');
             expect(child.stderr).toContain('before stream error');

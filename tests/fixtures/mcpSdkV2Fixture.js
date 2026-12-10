@@ -71,22 +71,25 @@ export function createCompatibilityFixtureHandler() {
     return createMcpHandler(buildCompatibilityFixtureServer);
 }
 
-export function modernMeta() {
+export function modernMeta(protocolVersion = MODERN_PROTOCOL_VERSION) {
     return {
-        'io.modelcontextprotocol/protocolVersion': MODERN_PROTOCOL_VERSION,
+        'io.modelcontextprotocol/protocolVersion': protocolVersion,
         'io.modelcontextprotocol/clientCapabilities': {},
     };
 }
 
-export function modernRequest({ id, method, params = {}, includeProtocolHeader = true, headers = {}, signal }) {
+export function modernRequest({
+    id, method, params = {}, includeProtocolHeader = true, headers = {}, signal,
+    protocolVersion = MODERN_PROTOCOL_VERSION, url = 'http://compatibility.test/mcp',
+}) {
     const requestHeaders = {
         'content-type': 'application/json',
         'mcp-method': method,
         ...headers,
     };
-    if (includeProtocolHeader) requestHeaders['mcp-protocol-version'] = MODERN_PROTOCOL_VERSION;
+    if (includeProtocolHeader) requestHeaders['mcp-protocol-version'] = protocolVersion;
 
-    return new Request('http://compatibility.test/mcp', {
+    return new Request(url, {
         method: 'POST',
         headers: requestHeaders,
         signal,
@@ -94,7 +97,7 @@ export function modernRequest({ id, method, params = {}, includeProtocolHeader =
             jsonrpc: '2.0',
             id,
             method,
-            params: { ...params, _meta: modernMeta() },
+            params: { ...params, _meta: modernMeta(protocolVersion) },
         }),
     });
 }

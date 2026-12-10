@@ -28,38 +28,26 @@ const req = (headers = {}) => ({ headers });
 
 describe('httpAuth', () => {
     describe('resolveHttpAuthConfig', () => {
-        it('defaults to loopback host, auth enabled, no explicit token', () => {
-            const cfg = resolveHttpAuthConfig({});
-            expect(cfg.host).toBe('127.0.0.1');
-            expect(cfg.noAuth).toBe(false);
-            expect(cfg.explicitToken).toBe('');
-            expect(cfg.allowedOrigins).toEqual([]);
-        });
-
-        it('reads explicit token, host, and allow-listed origins', () => {
-            const cfg = resolveHttpAuthConfig({
+        it.each([
+            ['defaults to loopback host, auth enabled, no explicit token', {},
+                { explicitToken: '', noAuth: false, host: '127.0.0.1', allowedOrigins: [] }],
+            ['reads explicit token, host, and allow-listed origins', {
                 GOOGLE_MCP_HTTP_TOKEN: '  secret123  ',
                 GOOGLE_MCP_HTTP_HOST: '0.0.0.0',
                 GOOGLE_MCP_HTTP_ALLOWED_ORIGINS: 'https://a.example, https://b.example',
-            });
-            expect(cfg.explicitToken).toBe('secret123');
-            expect(cfg.host).toBe('0.0.0.0');
-            expect(cfg.allowedOrigins).toEqual(['https://a.example', 'https://b.example']);
-        });
-
-        it('parses the no-auth opt-out flag', () => {
-            expect(resolveHttpAuthConfig({ GOOGLE_MCP_HTTP_NO_AUTH: '1' }).noAuth).toBe(true);
-            expect(resolveHttpAuthConfig({ GOOGLE_MCP_HTTP_NO_AUTH: 'true' }).noAuth).toBe(true);
-            expect(resolveHttpAuthConfig({ GOOGLE_MCP_HTTP_NO_AUTH: 'no' }).noAuth).toBe(false);
-            expect(resolveHttpAuthConfig({ GOOGLE_MCP_HTTP_NO_AUTH: '' }).noAuth).toBe(false);
-        });
-
-        it('resolves a whitespace-only host down to an empty string', () => {
+            }, { explicitToken: 'secret123', noAuth: false, host: '0.0.0.0', allowedOrigins: ['https://a.example', 'https://b.example'] }],
             // `env.HOST || '127.0.0.1'` treats a whitespace-only string as truthy,
             // so it is never replaced by the loopback default; only the
             // subsequent .trim() empties it. assertSafeHttpBinding is what
             // actually rejects this, not resolveHttpAuthConfig itself.
-            expect(resolveHttpAuthConfig({ GOOGLE_MCP_HTTP_HOST: '   ' }).host).toBe('');
+            ['resolves a whitespace-only host down to an empty string', { GOOGLE_MCP_HTTP_HOST: '   ' },
+                { explicitToken: '', noAuth: false, host: '', allowedOrigins: [] }],
+        ])('%s', (_label, env, expected) => {
+            expect(resolveHttpAuthConfig(env)).toEqual(expected);
+        });
+
+        it.each([['1', true], ['true', true], ['no', false], ['', false]])('parses GOOGLE_MCP_HTTP_NO_AUTH=%p as noAuth=%p', (value, expected) => {
+            expect(resolveHttpAuthConfig({ GOOGLE_MCP_HTTP_NO_AUTH: value }).noAuth).toBe(expected);
         });
 
         it('feeds a remote-exposure combination straight into assertSafeHttpBinding', () => {
@@ -76,33 +64,23 @@ describe('httpAuth', () => {
     // reachable, completely unauthenticated server. A log line after binding
     // is not a safeguard for that credential boundary — startup must refuse.
     describe('assertSafeHttpBinding', () => {
-        it('allows noAuth with a loopback host', () => {
-            expect(() => assertSafeHttpBinding({ host: '127.0.0.1', noAuth: true })).not.toThrow();
-            expect(() => assertSafeHttpBinding({ host: 'localhost', noAuth: true })).not.toThrow();
-            expect(() => assertSafeHttpBinding({ host: '::1', noAuth: true })).not.toThrow();
+        it.each(['127.0.0.1', 'localhost', '::1'])('allows noAuth with the loopback host %p', (host) => {
+            expect(() => assertSafeHttpBinding({ host, noAuth: true })).not.toThrow();
         });
 
-        it('rejects a non-loopback host even when auth is required until TLS exists', () => {
-            expect(() => assertSafeHttpBinding({ host: '0.0.0.0', noAuth: false })).toThrow(/loopback-only/);
-        });
-
-        it('rejects noAuth combined with a non-loopback IPv4 host', () => {
-            expect(() => assertSafeHttpBinding({ host: '0.0.0.0', noAuth: true })).toThrow(/Refusing to start/);
-        });
-
-        it('rejects noAuth combined with the IPv6 unspecified host', () => {
-            expect(() => assertSafeHttpBinding({ host: '::', noAuth: true })).toThrow(/Refusing to start/);
-        });
-
-        it('rejects noAuth combined with a LAN/hostname host', () => {
-            expect(() => assertSafeHttpBinding({ host: '192.168.1.50', noAuth: true })).toThrow(/Refusing to start/);
-            expect(() => assertSafeHttpBinding({ host: 'my-machine.local', noAuth: true })).toThrow(/Refusing to start/);
-        });
-
-        it('rejects an empty host after trimming regardless of noAuth', () => {
-            expect(() => assertSafeHttpBinding({ host: '', noAuth: false })).toThrow(/empty/);
-            expect(() => assertSafeHttpBinding({ host: '   ', noAuth: false })).toThrow(/empty/);
-            expect(() => assertSafeHttpBinding({ host: '   ', noAuth: true })).toThrow(/empty/);
+        it.each([
+            // Until TLS exists, even an authenticated server stays loopback-only.
+            ['0.0.0.0', false, /loopback-only/],
+            ['0.0.0.0', true, /Refusing to start/],
+            ['::', true, /Refusing to start/],
+            ['192.168.1.50', true, /Refusing to start/],
+            ['my-machine.local', true, /Refusing to start/],
+            // An empty host after trimming, regardless of noAuth.
+            ['', false, /empty/],
+            ['   ', false, /empty/],
+            ['   ', true, /empty/],
+        ])('rejects host %p with noAuth=%p', (host, noAuth, expected) => {
+            expect(() => assertSafeHttpBinding({ host, noAuth })).toThrow(expected);
         });
     });
 
@@ -116,140 +94,85 @@ describe('httpAuth', () => {
         });
     });
 
-    describe('isLoopbackHost', () => {
-        it('recognizes loopback addresses', () => {
-            expect(isLoopbackHost('localhost')).toBe(true);
-            expect(isLoopbackHost('127.0.0.1')).toBe(true);
-            expect(isLoopbackHost('::1')).toBe(true);
-        });
-        it('rejects non-loopback addresses', () => {
-            expect(isLoopbackHost('evil.example')).toBe(false);
-            expect(isLoopbackHost('10.0.0.5')).toBe(false);
-        });
+    it.each([
+        ['localhost', true], ['127.0.0.1', true], ['::1', true],
+        ['evil.example', false], ['10.0.0.5', false],
+    ])('isLoopbackHost(%p) is %p', (host, expected) => {
+        expect(isLoopbackHost(host)).toBe(expected);
     });
 
-    describe('isOriginAllowed', () => {
-        it('allows requests with no Origin (native MCP clients)', () => {
-            expect(isOriginAllowed(undefined, [])).toBe(true);
-            expect(isOriginAllowed('', [])).toBe(true);
-        });
-        it('allows loopback origins', () => {
-            expect(isOriginAllowed('http://localhost:3000', [])).toBe(true);
-            expect(isOriginAllowed('http://127.0.0.1:9999', [])).toBe(true);
-        });
-        it('rejects foreign browser origins', () => {
-            expect(isOriginAllowed('https://evil.example', [])).toBe(false);
-        });
-        it('honors the explicit allow-list', () => {
-            expect(isOriginAllowed('https://trusted.example', ['https://trusted.example'])).toBe(true);
-        });
-        it('rejects malformed origins', () => {
-            expect(isOriginAllowed('not a url', [])).toBe(false);
-        });
+    it.each([
+        // No Origin at all: native MCP clients.
+        [undefined, [], true],
+        ['', [], true],
+        ['http://localhost:3000', [], true],
+        ['http://127.0.0.1:9999', [], true],
+        ['https://evil.example', [], false],
+        ['https://trusted.example', ['https://trusted.example'], true],
+        ['not a url', [], false],
+    ])('isOriginAllowed(%p, %p) is %p', (origin, allowList, expected) => {
+        expect(isOriginAllowed(origin, allowList)).toBe(expected);
     });
 
-    describe('extractBearerToken', () => {
-        it('parses a Bearer Authorization header', () => {
-            expect(extractBearerToken(req({ authorization: 'Bearer abc.def' }))).toBe('abc.def');
-            expect(extractBearerToken(req({ authorization: 'bearer XYZ' }))).toBe('XYZ');
-        });
-        it('falls back to X-MCP-Token', () => {
-            expect(extractBearerToken(req({ 'x-mcp-token': 'tok' }))).toBe('tok');
-        });
-        it('returns null when absent', () => {
-            expect(extractBearerToken(req({}))).toBeNull();
-            expect(extractBearerToken(req({ authorization: 'Basic zzz' }))).toBeNull();
-        });
+    it.each([
+        [{ authorization: 'Bearer abc.def' }, 'abc.def'],
+        [{ authorization: 'bearer XYZ' }, 'XYZ'],
+        // Falls back to X-MCP-Token.
+        [{ 'x-mcp-token': 'tok' }, 'tok'],
+        [{}, null],
+        [{ authorization: 'Basic zzz' }, null],
+    ])('extractBearerToken(%p) is %p', (headers, expected) => {
+        expect(extractBearerToken(req(headers))).toBe(expected);
     });
 
-    describe('tokensMatch', () => {
-        it('matches identical tokens', () => {
-            expect(tokensMatch('s3cret', 's3cret')).toBe(true);
-        });
-        it('rejects mismatches, length differences, empties, and non-strings', () => {
-            expect(tokensMatch('s3cret', 'other')).toBe(false);
-            expect(tokensMatch('s3cret', 's3cre')).toBe(false);
-            expect(tokensMatch('', '')).toBe(false);
-            expect(tokensMatch(null, 's3cret')).toBe(false);
-            expect(tokensMatch(undefined, undefined)).toBe(false);
-        });
+    it.each([
+        ['s3cret', 's3cret', true],
+        // Mismatches, length differences, empties, and non-strings.
+        ['s3cret', 'other', false],
+        ['s3cret', 's3cre', false],
+        ['', '', false],
+        [null, 's3cret', false],
+        [undefined, undefined, false],
+    ])('tokensMatch(%p, %p) is %p', (a, b, expected) => {
+        expect(tokensMatch(a, b)).toBe(expected);
     });
 
     // The gate the facade applies to every HTTP request before it routes.
     // Ported from the removed createHttpAuthenticate/createHttpRequestGuard
     // suites: same accept/reject matrix, now asserted on the one function that
-    // survived the cutover.
+    // survived the cutover. Rejections are compared whole, which also pins that
+    // the server-side reason differs from the caller-facing message and that
+    // neither string carries the configured token.
     describe('checkHttpAuth', () => {
         const token = 'correct-horse-battery-staple';
-        const headers = (h = {}) => h;
+        const unauthorized = {
+            ok: false, status: 401,
+            message: 'Unauthorized: missing or invalid authentication token',
+            reason: 'Rejected HTTP request: missing or invalid authentication token.',
+        };
+        const forbidden = {
+            ok: false, status: 403,
+            message: 'Forbidden: request Origin is not allowed',
+            reason: 'Rejected HTTP request from disallowed Origin: https://evil.example',
+        };
 
-        it('accepts a request with the correct bearer token', () => {
-            expect(checkHttpAuth(headers({ authorization: `Bearer ${token}` }), { token })).toEqual({ ok: true });
-        });
-
-        it('accepts the X-MCP-Token alternative header', () => {
-            expect(checkHttpAuth(headers({ 'x-mcp-token': token }), { token })).toEqual({ ok: true });
-        });
-
-        it('rejects a missing token with 401', () => {
-            const result = checkHttpAuth(headers({}), { token });
-            expect(result.ok).toBe(false);
-            expect(result.status).toBe(401);
-            expect(result.message).toMatch(/Unauthorized/);
-        });
-
-        it('rejects a wrong token with 401', () => {
-            const result = checkHttpAuth(headers({ authorization: 'Bearer wrong' }), { token });
-            expect(result.ok).toBe(false);
-            expect(result.status).toBe(401);
-        });
-
-        it('rejects a foreign browser Origin with 403 even when the token is right', () => {
-            const result = checkHttpAuth(
-                headers({ authorization: `Bearer ${token}`, origin: 'https://evil.example' }),
-                { token },
-            );
-            expect(result.ok).toBe(false);
-            expect(result.status).toBe(403);
-            expect(result.message).toMatch(/Origin/);
-        });
-
-        it('checks Origin before the token, so a disallowed Origin is 403 and not 401', () => {
-            const result = checkHttpAuth(headers({ origin: 'https://evil.example' }), { token });
-            expect(result.status).toBe(403);
-        });
-
-        it('allows a loopback Origin with a valid token', () => {
-            expect(checkHttpAuth(
-                headers({ authorization: `Bearer ${token}`, origin: 'http://localhost:5173' }),
-                { token },
-            )).toEqual({ ok: true });
-        });
-
-        it('honors the explicit Origin allow-list', () => {
-            expect(checkHttpAuth(
-                headers({ authorization: `Bearer ${token}`, origin: 'https://trusted.example' }),
-                { token, allowedOrigins: ['https://trusted.example'] },
-            )).toEqual({ ok: true });
-        });
-
-        it('skips the token check when noAuth is set but still guards Origin', () => {
-            expect(checkHttpAuth(headers({}), { noAuth: true })).toEqual({ ok: true });
-            const rejected = checkHttpAuth(headers({ origin: 'https://evil.example' }), { noAuth: true });
-            expect(rejected.ok).toBe(false);
-            expect(rejected.status).toBe(403);
-        });
-
-        it('carries a server-side reason distinct from the caller-facing message', () => {
-            const result = checkHttpAuth(headers({}), { token });
-            expect(result.reason).toMatch(/Rejected HTTP request/);
-            expect(result.reason).not.toBe(result.message);
-        });
-
-        it('does not leak the configured token in either string', () => {
-            const result = checkHttpAuth(headers({ authorization: 'Bearer wrong' }), { token });
-            expect(result.message).not.toContain(token);
-            expect(result.reason).not.toContain(token);
+        it.each([
+            ['accepts a request with the correct bearer token', { authorization: `Bearer ${token}` }, { token }, { ok: true }],
+            ['accepts the X-MCP-Token alternative header', { 'x-mcp-token': token }, { token }, { ok: true }],
+            ['rejects a missing token with 401', {}, { token }, unauthorized],
+            ['rejects a wrong token with 401', { authorization: 'Bearer wrong' }, { token }, unauthorized],
+            ['rejects a foreign browser Origin with 403 even when the token is right',
+                { authorization: `Bearer ${token}`, origin: 'https://evil.example' }, { token }, forbidden],
+            ['checks Origin before the token, so a disallowed Origin is 403 and not 401',
+                { origin: 'https://evil.example' }, { token }, forbidden],
+            ['allows a loopback Origin with a valid token',
+                { authorization: `Bearer ${token}`, origin: 'http://localhost:5173' }, { token }, { ok: true }],
+            ['honors the explicit Origin allow-list',
+                { authorization: `Bearer ${token}`, origin: 'https://trusted.example' }, { token, allowedOrigins: ['https://trusted.example'] }, { ok: true }],
+            ['skips the token check when noAuth is set', {}, { noAuth: true }, { ok: true }],
+            ['still guards Origin when noAuth is set', { origin: 'https://evil.example' }, { noAuth: true }, forbidden],
+        ])('%s', (_label, headers, config, expected) => {
+            expect(checkHttpAuth(headers, config)).toEqual(expected);
         });
     });
 });

@@ -37,12 +37,19 @@ function fakeJournal() {
     return { lines, progress(text) { lines.push(text); }, write() {} };
 }
 
-const entry = (id, name, extra = {}) => ({ id, name, path: name, mimeType: 'application/vnd.google-apps.document', parentIds: [FOLDER_ID], ...extra });
+const DOC_MIME = 'application/vnd.google-apps.document';
+const entry = (id, name, extra = {}) => ({ id, name, path: name, mimeType: DOC_MIME, parentIds: [FOLDER_ID], ...extra });
+// What listLeftovers reports for an entry: its path as the name, so the report
+// says where a nested leftover is.
+const listed = (id, name) => ({ id, name, mimeType: DOC_MIME });
+const listing = (fields = {}) => () => JSON.stringify({ entries: [], count: 0, truncated: false, unreadable: [], apiCalls: 1, ...fields });
+const audit = (tools, { registry = [], journal = fakeJournal() } = {}) =>
+    listLeftovers({ tools, folderId: FOLDER_ID, registry, runId: RUN_ID, journal });
 
 describe('listLeftovers (sandbox audit after cleanup)', () => {
     it('scans the whole tree, including subfolders and files, in one recursive call', async () => {
-        const tools = fakeTools({ listFolderContents: () => JSON.stringify({ entries: [], count: 0, truncated: false, unreadable: [], apiCalls: 1 }) });
-        await listLeftovers({ tools, folderId: FOLDER_ID, registry: [], runId: RUN_ID, journal: fakeJournal() });
+        const tools = fakeTools({ listFolderContents: listing() });
+        await audit(tools);
         expect(tools.calls).toHaveLength(1);
         expect(tools.calls[0].name).toBe('listFolderContents');
         expect(tools.calls[0].args).toMatchObject({ folderId: FOLDER_ID, includeSubfolders: true, includeFiles: true, depth: 'all' });
@@ -50,57 +57,41 @@ describe('listLeftovers (sandbox audit after cleanup)', () => {
     });
 
     it('splits what is left into owned (registry id or run id in the name) and foreign', async () => {
-        const registry = [{ kind: 'drive', id: 'registered-1', scenario: 's' }];
         const entries = [
             entry('registered-1', 'Registered doc'),
             entry('named-2', `Probe doc ${RUN_ID}`),
             entry('nested-3', `Folder ${RUN_ID}/inner file`),
             entry('someone-elses-4', 'Left by another run'),
         ];
-        const tools = fakeTools({ listFolderContents: () => JSON.stringify({ entries, count: entries.length, truncated: false, unreadable: [], apiCalls: 2 }) });
+        const tools = fakeTools({ listFolderContents: listing({ entries, count: entries.length, apiCalls: 2 }) });
+        const result = await audit(tools, { registry: [{ kind: 'drive', id: 'registered-1', scenario: 's' }] });
 
-        const result = await listLeftovers({ tools, folderId: FOLDER_ID, registry, runId: RUN_ID, journal: fakeJournal() });
-
-        expect(result.unverified).toBeNull();
-        expect(result.all.map((f) => f.id)).toEqual(['registered-1', 'named-2', 'nested-3', 'someone-elses-4']);
-        expect(result.owned.map((f) => f.id)).toEqual(['registered-1', 'named-2', 'nested-3']);
-        expect(result.foreign.map((f) => f.id)).toEqual(['someone-elses-4']);
-        // The nested entry is reported by its path so the report says where it is.
-        expect(result.owned[2].name).toBe(`Folder ${RUN_ID}/inner file`);
+        const owned = [listed('registered-1', 'Registered doc'), listed('named-2', `Probe doc ${RUN_ID}`), listed('nested-3', `Folder ${RUN_ID}/inner file`)];
+        const foreign = [listed('someone-elses-4', 'Left by another run')];
+        expect(result).toEqual({ all: [...owned, ...foreign], owned, foreign, unverified: null });
     });
 
     it('reports a clean sandbox as an empty list, not as unverified', async () => {
-        const tools = fakeTools({ listFolderContents: () => JSON.stringify({ entries: [], count: 0, truncated: false, unreadable: [], apiCalls: 1 }) });
-        const result = await listLeftovers({ tools, folderId: FOLDER_ID, registry: [], runId: RUN_ID, journal: fakeJournal() });
+        const result = await audit(fakeTools({ listFolderContents: listing() }));
         expect(result).toEqual({ all: [], owned: [], foreign: [], unverified: null });
     });
 
-    it('does not fail open when the listing throws', async () => {
-        const tools = fakeTools({ listFolderContents: () => { throw new Error('Quota exceeded for quota metric'); } });
+    // "Nothing found" and "could not look" are different answers: each of these
+    // must come back unverified, with no listing, and say so in the journal.
+    it.each([
+        ['the listing throws', () => { throw new Error('Quota exceeded for quota metric'); },
+            'could not list the test folder after cleanup: Quota exceeded for quota metric'],
+        ['the listing was cut short',
+            listing({ entries: [entry('a', 'a')], count: 1, truncated: true, truncationReason: 'maxItems reached', apiCalls: 3 }),
+            'test folder listing was cut short (maxItems reached); leftovers could not be verified'],
+        ['a folder inside the sandbox could not be read',
+            listing({ unreadable: [{ id: 'sub-1', path: `Folder ${RUN_ID}`, error: 'Forbidden' }], apiCalls: 2 }),
+            `1 folder(s) inside the test folder could not be read (Folder ${RUN_ID}); leftovers could not be verified`],
+    ])('does not fail open when %s', async (_label, listFolderContents, unverified) => {
         const journal = fakeJournal();
-        const result = await listLeftovers({ tools, folderId: FOLDER_ID, registry: [], runId: RUN_ID, journal });
-
-        expect(result.all).toBeNull();
-        expect(result.owned).toEqual([]);
-        expect(result.foreign).toEqual([]);
-        expect(result.unverified).toMatch(/could not list the test folder after cleanup: Quota exceeded/);
-        expect(journal.lines.join('\n')).toMatch(/could not list the test folder/);
-    });
-
-    it('does not fail open when the listing was cut short', async () => {
-        const tools = fakeTools({ listFolderContents: () => JSON.stringify({ entries: [entry('a', 'a')], count: 1, truncated: true, truncationReason: 'maxItems reached', unreadable: [], apiCalls: 3 }) });
-        const result = await listLeftovers({ tools, folderId: FOLDER_ID, registry: [], runId: RUN_ID, journal: fakeJournal() });
-
-        expect(result.all).toBeNull();
-        expect(result.unverified).toMatch(/cut short \(maxItems reached\)/);
-    });
-
-    it('does not fail open when a folder inside the sandbox could not be read', async () => {
-        const tools = fakeTools({ listFolderContents: () => JSON.stringify({ entries: [], count: 0, truncated: false, unreadable: [{ id: 'sub-1', path: `Folder ${RUN_ID}`, error: 'Forbidden' }], apiCalls: 2 }) });
-        const result = await listLeftovers({ tools, folderId: FOLDER_ID, registry: [], runId: RUN_ID, journal: fakeJournal() });
-
-        expect(result.all).toBeNull();
-        expect(result.unverified).toMatch(new RegExp(`1 folder\\(s\\) inside the test folder could not be read \\(Folder ${RUN_ID}\\)`));
+        const result = await audit(fakeTools({ listFolderContents }), { journal });
+        expect(result).toEqual({ all: null, owned: [], foreign: [], unverified });
+        expect(journal.lines).toEqual([`  ${unverified}`]);
     });
 });
 
@@ -140,20 +131,16 @@ describe('listLeftoverDrafts (draft audit after cleanup)', () => {
                 throw new Error('socket hang up');
             },
         });
-        const result = await listLeftoverDrafts({ tools, registry });
-
-        expect(result.left).toEqual([]);
-        expect(result.unverified).toEqual([
-            { id: 'r-2', reason: 'invalid_grant' },
-            { id: 'r-3', reason: 'socket hang up' },
-        ]);
+        expect(await listLeftoverDrafts({ tools, registry })).toEqual({
+            left: [],
+            unverified: [{ id: 'r-2', reason: 'invalid_grant' }, { id: 'r-3', reason: 'socket hang up' }],
+        });
     });
 
     it('does not let a message that mentions 404 stand in for a real not-found status', async () => {
         const tools = fakeTools({ getDraft: () => { throw new Error('upstream returned 404 while refreshing the token'); } });
-        const result = await listLeftoverDrafts({ tools, registry: registry.slice(1, 2) });
-        expect(result.left).toEqual([]);
-        expect(result.unverified).toEqual([{ id: 'r-1', reason: 'upstream returned 404 while refreshing the token' }]);
+        expect(await listLeftoverDrafts({ tools, registry: registry.slice(1, 2) }))
+            .toEqual({ left: [], unverified: [{ id: 'r-1', reason: 'upstream returned 404 while refreshing the token' }] });
     });
 });
 
@@ -168,17 +155,16 @@ describe('a run with an unverified audit cannot report cleanup success', () => {
             || (leftover?.owned.length ?? 0) > 0 || Boolean(leftover?.unverified);
     }
 
-    it('passes on a verified, empty audit', () => {
-        expect(runnerFailed({ leftover: { all: [], owned: [], foreign: [], unverified: null }, drafts: { left: [], unverified: [] } })).toBe(false);
-    });
-
-    it('passes when only foreign items remain (another run is answerable for them)', () => {
-        expect(runnerFailed({ leftover: { all: [entry('x', 'x')], owned: [], foreign: [entry('x', 'x')], unverified: null }, drafts: { left: [], unverified: [] } })).toBe(false);
+    it.each([
+        ['on a verified, empty audit', { all: [], owned: [], foreign: [], unverified: null }],
+        ['when only foreign items remain (another run is answerable for them)',
+            { all: [entry('x', 'x')], owned: [], foreign: [entry('x', 'x')], unverified: null }],
+    ])('passes %s', (_label, leftover) => {
+        expect(runnerFailed({ leftover, drafts: { left: [], unverified: [] } })).toBe(false);
     });
 
     it('fails when the sandbox listing could not be verified', async () => {
-        const tools = fakeTools({ listFolderContents: () => { throw new Error('ECONNRESET'); } });
-        const leftover = await listLeftovers({ tools, folderId: FOLDER_ID, registry: [], runId: RUN_ID, journal: fakeJournal() });
+        const leftover = await audit(fakeTools({ listFolderContents: () => { throw new Error('ECONNRESET'); } }));
         expect(runnerFailed({ leftover, drafts: { left: [], unverified: [] } })).toBe(true);
     });
 

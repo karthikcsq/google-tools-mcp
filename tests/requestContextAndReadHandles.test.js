@@ -17,23 +17,9 @@ function fingerprint(name = 'principal-A') {
     return fingerprintCredential(`Bearer ${name}`, { hmacKey: HMAC_KEY });
 }
 
-function httpContext(overrides = {}) {
-    return createHttpRequestContext({
-        principalFingerprint: fingerprint('principal-A'),
-        profile: 'primary',
-        epoch: 1,
-        ...overrides,
-    });
-}
-
-function stdioContext(overrides = {}) {
-    return createStdioConnectionContext({
-        principalFingerprint: fingerprint('principal-A'),
-        profile: 'primary',
-        epoch: 1,
-        ...overrides,
-    });
-}
+const bindingA = () => ({ principalFingerprint: fingerprint('principal-A'), profile: 'primary', epoch: 1 });
+const httpContext = (overrides = {}) => createHttpRequestContext({ ...bindingA(), ...overrides });
+const stdioContext = (overrides = {}) => createStdioConnectionContext({ ...bindingA(), ...overrides });
 
 let workspaceSequence = 0;
 function workspace(overrides = {}) {
@@ -76,15 +62,22 @@ function errorCode(callback) {
     return caught(callback).code;
 }
 
+// Issues a handle carrying `metadata`, completes a successor with the same
+// metadata, and returns what the successor stored.
+function successorMetadata(store, context, metadata) {
+    const issued = store.issue(handleInput({ metadata, workspace: null }), { context });
+    const lease = store.beginMutation(issued.readHandle, { context });
+    const successor = store.completeSuccess(lease.operationId, { metadata }, { context });
+    return { issued, stored: store.getInternalMetadata(successor.readHandle, { context }) };
+}
+
 describe('request context and read-handle core', () => {
     it('uses configured metadata budgets for issuance and successor credential scans', () => {
         const context = httpContext();
         const store = createReadHandleStore({ maxMetadataNodes: 512 });
         const metadata = { observations: Array.from({ length: 507 }, (_, index) => index) };
-        const issued = store.issue(handleInput({ metadata, workspace: null }), { context });
-        const lease = store.beginMutation(issued.readHandle, { context });
-        const successor = store.completeSuccess(lease.operationId, { metadata }, { context });
-        expect(store.getInternalMetadata(successor.readHandle, { context })).toEqual(metadata);
+        const { issued, stored } = successorMetadata(store, context, metadata);
+        expect(stored).toEqual(metadata);
         expect(errorCode(() => store.validate(issued.readHandle, { context }))).toBe('READ_HANDLE_CONSUMED');
         expect(() => store.issue(handleInput({ metadata: { observations: Array(600).fill(0) } }), { context }))
             .toThrow(/node limit/);
@@ -96,10 +89,7 @@ describe('request context and read-handle core', () => {
         const context = httpContext();
         const store = createReadHandleStore({ maxMetadataDepth: 2 });
         const metadata = { observations: [0] };
-        const issued = store.issue(handleInput({ metadata, workspace: null }), { context });
-        const lease = store.beginMutation(issued.readHandle, { context });
-        const successor = store.completeSuccess(lease.operationId, { metadata }, { context });
-        expect(store.getInternalMetadata(successor.readHandle, { context })).toEqual(metadata);
+        expect(successorMetadata(store, context, metadata).stored).toEqual(metadata);
         expect(() => store.issue(handleInput({ metadata: { observations: [[0]] }, workspace: null }), { context }))
             .toThrow(/depth limit/);
     });
@@ -360,9 +350,7 @@ describe('request context and read-handle core', () => {
     });
 
     it('supports direct principal/profile/epoch invalidation and a complete binding rotation', () => {
-        const oldBinding = {
-            principalFingerprint: fingerprint('principal-A'), profile: 'primary', epoch: 1,
-        };
+        const oldBinding = bindingA();
         for (const [invalidate, code] of [
             [(store) => store.invalidatePrincipal(oldBinding.principalFingerprint), 'READ_HANDLE_INVALID'],
             [(store) => store.invalidateProfile(oldBinding.profile), 'READ_HANDLE_INVALID'],

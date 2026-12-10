@@ -101,18 +101,15 @@ describe('Drive permission tools', () => {
         expect(removeResult).toEqual({ fileId: 'file-1', permissionId: 'permission-42', removed: true });
     });
 
-    it('propagates a 403 as an error instead of returning success for every permission operation', async () => {
-        const forbidden = Object.assign(new Error('forbidden'), { code: 403 });
-        setDrive({
-            list: jest.fn(async () => { throw forbidden; }),
-            create: jest.fn(async () => { throw forbidden; }),
-            update: jest.fn(async () => { throw forbidden; }),
-            delete: jest.fn(async () => { throw forbidden; }),
-        });
+    it.each([
+        ['listPermissions', registerList, { fileId: 'file-1' }],
+        ['addPermission', registerAdd, { fileId: 'file-1', type: 'anyone', role: 'reader' }],
+        ['updatePermission', registerUpdate, { fileId: 'file-1', permissionId: 'permission-1', role: 'reader' }],
+        ['removePermission', registerRemove, { fileId: 'file-1', permissionId: 'permission-1' }],
+    ])('%s propagates a 403 as an error instead of returning success', async (_name, register, args) => {
+        const forbidden = async () => { throw Object.assign(new Error('forbidden'), { code: 403 }); };
+        setDrive({ list: jest.fn(forbidden), create: jest.fn(forbidden), update: jest.fn(forbidden), delete: jest.fn(forbidden) });
 
-        await expect(getTool(registerList).execute({ fileId: 'file-1' }, { log })).rejects.toThrow('Permission denied');
-        await expect(getTool(registerAdd).execute({ fileId: 'file-1', type: 'anyone', role: 'reader' }, { log })).rejects.toThrow('Permission denied');
-        await expect(getTool(registerUpdate).execute({ fileId: 'file-1', permissionId: 'permission-1', role: 'reader' }, { log })).rejects.toThrow('Permission denied');
-        await expect(getTool(registerRemove).execute({ fileId: 'file-1', permissionId: 'permission-1' }, { log })).rejects.toThrow('Permission denied');
+        await expect(getTool(register).execute(args, { log })).rejects.toThrow('Permission denied');
     });
 });

@@ -67,12 +67,20 @@ class FakeCandidate extends EventEmitter {
     }
 }
 
+async function withProbeRoot(name, fn) {
+    const root = await fs.mkdtemp(
+        path.join(os.tmpdir(), `google-tools-mcp-probe-${name}-`),
+    );
+    try {
+        return await fn(root);
+    } finally {
+        await fs.rm(root, { recursive: true, force: true });
+    }
+}
+
 describe('packed candidate stdio probe', () => {
-    it('sanitizes inherited HTTP settings and verifies discovery then tools/list through stdio', async () => {
-        const root = await fs.mkdtemp(
-            path.join(os.tmpdir(), 'google-tools-mcp-probe-unit-'),
-        );
-        try {
+    it('sanitizes inherited HTTP settings and verifies discovery then tools/list through stdio', () =>
+        withProbeRoot('unit', async (root) => {
             let spawnOptions;
             const spawnImpl = jest.fn((_nodePath, _args, options) => {
                 spawnOptions = options;
@@ -106,16 +114,10 @@ describe('packed candidate stdio probe', () => {
             expect(spawnOptions.env.GOOGLE_MCP_HTTP_TOKEN).toBeUndefined();
             expect(spawnOptions.env.GOOGLE_MCP_HTTP_NO_AUTH).toBeUndefined();
             expect(spawnOptions.env.GOOGLE_MCP_PORT).toBeUndefined();
-        } finally {
-            await fs.rm(root, { recursive: true, force: true });
-        }
-    });
+        }));
 
-    it('runs discovery and tools/list against the actual candidate entrypoint with stdin open', async () => {
-        const root = await fs.mkdtemp(
-            path.join(os.tmpdir(), 'google-tools-mcp-probe-live-'),
-        );
-        try {
+    it('runs discovery and tools/list against the actual candidate entrypoint with stdin open', () =>
+        withProbeRoot('live', async (root) => {
             const expectedVersion = JSON.parse(
                 await fs.readFile(
                     new URL('../package.json', import.meta.url),
@@ -128,18 +130,11 @@ describe('packed candidate stdio probe', () => {
                 expectedVersion,
                 timeoutMs: 40_000,
             });
-            expect(result.healthy).toBe(true);
-            expect(result.toolCount).toBe(164);
-        } finally {
-            await fs.rm(root, { recursive: true, force: true });
-        }
-    });
+            expect(result).toEqual({ healthy: true, toolCount: 164 });
+        }));
 
-    it('bounds total stdout even when each complete notification is small', async () => {
-        const root = await fs.mkdtemp(
-            path.join(os.tmpdir(), 'google-tools-mcp-probe-noise-'),
-        );
-        try {
+    it('bounds total stdout even when each complete notification is small', () =>
+        withProbeRoot('noise', async (root) => {
             const candidate = new FakeCandidate();
             candidate.stdin.removeAllListeners('data');
             candidate.stdin.on('data', () => {
@@ -164,10 +159,7 @@ describe('packed candidate stdio probe', () => {
                     spawnImpl: () => candidate,
                 }),
             ).rejects.toThrow(/stdout response limit/);
-        } finally {
-            await fs.rm(root, { recursive: true, force: true });
-        }
-    });
+        }));
 
     it('force-kills a candidate ignoring EOF and SIGTERM, and waits for close', async () => {
         const root = await fs.mkdtemp(
@@ -260,36 +252,28 @@ describe('packed candidate stdio probe', () => {
         },
     );
 
-    it('rejects an empty catalog and a discovery result that does not identify the expected version', async () => {
-        const root = await fs.mkdtemp(
-            path.join(os.tmpdir(), 'google-tools-mcp-probe-reject-'),
-        );
-        const base = {
-            entrypoint: path.join(root, 'candidate', 'dist', 'index.js'),
-            configDir: path.join(root, 'config'),
-        };
-        try {
+    it.each([
+        [
+            'an empty catalog',
+            {},
+            { tools: [] },
+            /nonempty valid tool catalog/,
+        ],
+        [
+            'a discovery result that does not identify the expected version',
+            { expectedVersion: '9.9.9' },
+            { serverInfo: { name: 'google-tools-mcp', version: '0.0.0' } },
+            /expected package version/,
+        ],
+    ])('rejects %s', (_label, options, candidate, expected) =>
+        withProbeRoot('reject', async (root) => {
             await expect(
                 probeStdioCandidate({
-                    ...base,
-                    spawnImpl: () => new FakeCandidate({ tools: [] }),
+                    entrypoint: path.join(root, 'candidate', 'dist', 'index.js'),
+                    configDir: path.join(root, 'config'),
+                    ...options,
+                    spawnImpl: () => new FakeCandidate(candidate),
                 }),
-            ).rejects.toThrow(/nonempty valid tool catalog/);
-            await expect(
-                probeStdioCandidate({
-                    ...base,
-                    expectedVersion: '9.9.9',
-                    spawnImpl: () =>
-                        new FakeCandidate({
-                            serverInfo: {
-                                name: 'google-tools-mcp',
-                                version: '0.0.0',
-                            },
-                        }),
-                }),
-            ).rejects.toThrow(/expected package version/);
-        } finally {
-            await fs.rm(root, { recursive: true, force: true });
-        }
-    });
+            ).rejects.toThrow(expected);
+        }));
 });

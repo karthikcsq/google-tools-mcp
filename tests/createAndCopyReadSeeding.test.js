@@ -42,30 +42,19 @@ function freshId(label) {
     return `${label}-${idSequence}`;
 }
 
-function getTool(register) {
+function run(register, args) {
     let tool;
     register({ addTool(definition) { tool = definition; } });
-    return tool;
+    return tool.execute(args, { log });
 }
 
 function docPayload(id) {
+    const text = 'copied content\n';
     return {
         data: {
             id,
             revisionId: REVISION,
-            body: {
-                content: [{
-                    startIndex: 1,
-                    endIndex: 16,
-                    paragraph: {
-                        elements: [{
-                            startIndex: 1,
-                            endIndex: 16,
-                            textRun: { content: 'copied content\n' },
-                        }],
-                    },
-                }],
-            },
+            body: { content: [{ startIndex: 1, endIndex: 16, paragraph: { elements: [{ startIndex: 1, endIndex: 16, textRun: { content: text } }] } }] },
         },
     };
 }
@@ -94,58 +83,26 @@ function setGoogleMocks(id, {
     fakeDocs = { documents: { get: documentsGet, batchUpdate } };
     fakeSheets = {
         spreadsheets: {
-            get: jest.fn(async () => ({
-                data: {
-                    properties: { title: 'Seeded spreadsheet' },
-                    sheets: [{
-                        properties: {
-                            sheetId: 0,
-                            title: 'Sheet1',
-                            hidden: false,
-                            gridProperties: { rowCount: 1000, columnCount: 26 },
-                        },
-                        data: [],
-                    }],
-                },
-            })),
+            get: jest.fn(async () => ({ data: {
+                properties: { title: 'Seeded spreadsheet' },
+                sheets: [{ properties: { sheetId: 0, title: 'Sheet1', hidden: false, gridProperties: { rowCount: 1000, columnCount: 26 } }, data: [] }],
+            } })),
             values: {
                 update: valuesUpdate,
                 batchUpdate: jest.fn(async () => ({
-                    data: {
-                        totalUpdatedCells: 1,
-                        totalUpdatedRows: 1,
-                        totalUpdatedColumns: 1,
-                        totalUpdatedSheets: 1,
-                    },
+                    data: { totalUpdatedCells: 1, totalUpdatedRows: 1, totalUpdatedColumns: 1, totalUpdatedSheets: 1 },
                 })),
             },
         },
     };
+    const copied = { name: 'Copied file', mimeType: copiedMimeType, modifiedTime: MODIFIED_TIME };
     const filesCreate = jest.fn(async () => ({
         data: { id, name: 'Created spreadsheet', webViewLink: `https://sheets/${id}` },
     }));
-    const filesCopy = jest.fn(async () => ({
-        data: {
-            id,
-            name: 'Copied file',
-            webViewLink: `https://drive/${id}`,
-            mimeType: copiedMimeType,
-            modifiedTime: MODIFIED_TIME,
-        },
+    const filesCopy = jest.fn(async () => ({ data: { id, webViewLink: `https://drive/${id}`, ...copied } }));
+    const filesGet = jest.fn(async ({ fileId }) => ({
+        data: fileId === 'source-file' ? { name: 'Source file', parents: ['source-parent'] } : { ...copied, version: '1' },
     }));
-    const filesGet = jest.fn(async ({ fileId }) => {
-        if (fileId === 'source-file') {
-            return { data: { name: 'Source file', parents: ['source-parent'] } };
-        }
-        return {
-            data: {
-                name: 'Copied file',
-                mimeType: copiedMimeType,
-                modifiedTime: MODIFIED_TIME,
-                version: '1',
-            },
-        };
-    });
     fakeDrive = {
         files: {
             create: filesCreate,
@@ -163,11 +120,9 @@ describe('create and copy read seeding (#87)', () => {
         const id = freshId('created-sheet-write');
         const { filesCreate, valuesUpdate } = setGoogleMocks(id);
 
-        const created = await getTool(registerCreateSpreadsheet).execute({ title: 'Created sheet' }, { log });
+        const created = await run(registerCreateSpreadsheet, { title: 'Created sheet' });
         expect(JSON.parse(created).id).toBe(id);
-        const written = await getTool(registerWriteSpreadsheet).execute({
-            spreadsheetId: id, range: 'A1', values: [['created then written']],
-        }, { log });
+        const written = await run(registerWriteSpreadsheet, { spreadsheetId: id, range: 'A1', values: [['created then written']] });
 
         expect(written).toMatch(/Successfully wrote 1 cells/);
         expect(filesCreate).toHaveBeenCalledTimes(1);
@@ -178,14 +133,12 @@ describe('create and copy read seeding (#87)', () => {
         const id = freshId('created-sheet-batch');
         setGoogleMocks(id, { initialDataFails: true });
 
-        const created = await getTool(registerCreateSpreadsheet).execute({
-            title: 'Created sheet', initialData: [['this write fails']],
-        }, { log });
+        const created = await run(registerCreateSpreadsheet, { title: 'Created sheet', initialData: [['this write fails']] });
         expect(JSON.parse(created)).toMatchObject({ id, initialData: 'failed' });
-        await expect(getTool(registerBatchWrite).execute({
+        await expect(run(registerBatchWrite, {
             spreadsheetId: id,
             data: [{ range: 'A1', values: [['batch write after create']] }],
-        }, { log })).rejects.toThrow(/has not been read/i);
+        })).rejects.toThrow(/has not been read/i);
     });
 
     it('copyFile seeds a Google Doc from a fetched content and revision snapshot before appendText', async () => {
@@ -194,11 +147,9 @@ describe('create and copy read seeding (#87)', () => {
             copiedMimeType: 'application/vnd.google-apps.document',
         });
 
-        const copied = await getTool(registerCopyFile).execute({ fileId: 'source-file' }, { log });
+        const copied = await run(registerCopyFile, { fileId: 'source-file' });
         expect(JSON.parse(copied).id).toBe(id);
-        const appended = await getTool(registerAppendText).execute({
-            documentId: id, text: 'after copy',
-        }, { log });
+        const appended = await run(registerAppendText, { documentId: id, text: 'after copy' });
 
         expect(appended).toMatch(/Successfully appended text/);
         expect(documentsGet).toHaveBeenCalled();
@@ -209,11 +160,9 @@ describe('create and copy read seeding (#87)', () => {
         const id = freshId('copied-sheet');
         setGoogleMocks(id, { copiedMimeType: 'application/vnd.google-apps.spreadsheet' });
 
-        const copied = await getTool(registerCopyFile).execute({ fileId: 'source-file' }, { log });
+        const copied = await run(registerCopyFile, { fileId: 'source-file' });
         expect(JSON.parse(copied).id).toBe(id);
-        const written = await getTool(registerWriteSpreadsheet).execute({
-            spreadsheetId: id, range: 'A1', values: [['after copy']],
-        }, { log });
+        const written = await run(registerWriteSpreadsheet, { spreadsheetId: id, range: 'A1', values: [['after copy']] });
 
         expect(written).toMatch(/Successfully wrote 1 cells/);
     });
@@ -222,12 +171,11 @@ describe('create and copy read seeding (#87)', () => {
         const id = freshId('copied-binary');
         setGoogleMocks(id, { copiedMimeType: 'application/pdf' });
 
-        await getTool(registerCopyFile).execute({ fileId: 'source-file' }, { log });
+        await run(registerCopyFile, { fileId: 'source-file' });
 
         // Intentional: deleteFile is the generic guarded mutation, but an
         // arbitrary binary copy has no trustworthy content snapshot here.
-        await expect(getTool(registerDeleteFile).execute({ fileId: id }, { log }))
-            .rejects.toThrow(/has not been read in this session/i);
+        await expect(run(registerDeleteFile, { fileId: id })).rejects.toThrow(/has not been read in this session/i);
     });
 
     it('returns the successful copied-Doc payload when its best-effort seed fetch fails', async () => {
@@ -236,7 +184,7 @@ describe('create and copy read seeding (#87)', () => {
             copiedMimeType: 'application/vnd.google-apps.document', docsSeedFails: true,
         });
 
-        const copied = await getTool(registerCopyFile).execute({ fileId: 'source-file' }, { log });
+        const copied = await run(registerCopyFile, { fileId: 'source-file' });
 
         expect(JSON.parse(copied)).toMatchObject({
             id,

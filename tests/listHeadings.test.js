@@ -70,61 +70,51 @@ const DOC = [
     { text: 'A bulleted line', style: 'HEADING_2', bullet: { listId: 'l1', nestingLevel: 0 } },
 ];
 
+const run = async (args) => JSON.parse(await getTool().execute(args, { log: noopLog }));
+
 describe('listHeadings', () => {
-    it('returns text, nullable headingId, level and start index for every heading', async () => {
-        setUp(buildBody(DOC));
-        const payload = JSON.parse(await getTool().execute({ documentId: 'doc-1' }, { log: noopLog }));
+    it('returns text, nullable headingId, level and indices for every heading, and nothing else', async () => {
+        const body = buildBody(DOC);
+        setUp(body);
+        const heading = (i, headingId, level) => ({
+            text: DOC[i].text,
+            headingId,
+            level,
+            namedStyleType: DOC[i].style,
+            // Real Docs indices, usable straight in modifyText.
+            startIndex: body.content[i].startIndex,
+            endIndex: body.content[i].endIndex,
+        });
 
-        expect(payload.headingCount).toBe(4);
-        expect(payload.headings.map((h) => [h.text, h.level, h.headingId])).toEqual([
-            ['The Whole Document', 1, 'h.title'],
-            ['A subtitle', 2, null],
-            ['Section One', 1, 'h.one'],
-            ['Subsection', 3, 'h.sub'],
-        ]);
-        // Start indices are real Docs indices, usable straight in modifyText.
-        expect(payload.headings[0].startIndex).toBe(1);
-        expect(payload.headings[2].startIndex).toBe(
-            1 + DOC.slice(0, 3).reduce((sum, s) => sum + s.text.length + 1, 0),
-        );
-        expect(payload.revisionId).toBe('rev-1');
+        // TITLE counts as level 1 and SUBTITLE as level 2, matching the markdown
+        // export; the subtitle's headingId stays null (never invented, and still
+        // present as a key); the bulleted HEADING_2 paragraph is excluded.
+        expect(await run({ documentId: 'doc-1' })).toEqual({
+            documentId: 'doc-1',
+            tabId: null,
+            revisionId: 'rev-1',
+            headingCount: 4,
+            returnedCount: 4,
+            truncated: false,
+            headings: [
+                heading(0, 'h.title', 1),
+                heading(1, null, 2),
+                heading(3, 'h.one', 1),
+                heading(4, 'h.sub', 3),
+            ],
+        });
+        expect(body.content[3].startIndex).toBe(1 + DOC.slice(0, 3).reduce((sum, spec) => sum + spec.text.length + 1, 0));
     });
 
-    it('counts TITLE as level 1 and SUBTITLE as level 2, matching the markdown export', async () => {
-        setUp(buildBody(DOC));
-        const payload = JSON.parse(await getTool().execute({ documentId: 'doc-1' }, { log: noopLog }));
-        const byStyle = Object.fromEntries(payload.headings.map((h) => [h.namedStyleType, h.level]));
-        expect(byStyle.TITLE).toBe(1);
-        expect(byStyle.SUBTITLE).toBe(2);
-    });
-
-    it('never invents a headingId for a heading Google has not assigned one to', async () => {
-        setUp(buildBody(DOC));
-        const payload = JSON.parse(await getTool().execute({ documentId: 'doc-1' }, { log: noopLog }));
-        const subtitle = payload.headings.find((h) => h.text === 'A subtitle');
-        expect(subtitle.headingId).toBeNull();
-        expect(Object.keys(subtitle)).toContain('headingId');
-    });
-
-    it('excludes a bulleted paragraph even when it carries a heading style', async () => {
-        setUp(buildBody(DOC));
-        const payload = JSON.parse(await getTool().execute({ documentId: 'doc-1' }, { log: noopLog }));
-        expect(payload.headings.map((h) => h.text)).not.toContain('A bulleted line');
-    });
-
-    it('says so explicitly on a document with no headings', async () => {
-        setUp(buildBody([{ text: 'Just a paragraph' }]));
-        const payload = JSON.parse(await getTool().execute({ documentId: 'doc-empty' }, { log: noopLog }));
+    it.each([
+        ['a document with no headings', [{ text: 'Just a paragraph' }]],
+        ['a completely empty body', []],
+    ])('says so explicitly on %s', async (_name, specs) => {
+        setUp(buildBody(specs));
+        const payload = await run({ documentId: 'doc-empty' });
         expect(payload.headingCount).toBe(0);
         expect(payload.headings).toEqual([]);
         expect(payload.note).toContain('no headings');
-    });
-
-    it('handles a completely empty body', async () => {
-        setUp({ content: [] });
-        const payload = JSON.parse(await getTool().execute({ documentId: 'doc-void' }, { log: noopLog }));
-        expect(payload.headingCount).toBe(0);
-        expect(payload.note).toBeDefined();
     });
 
     it('uses a NARROW field mask and never fetches the whole document', async () => {
@@ -144,7 +134,7 @@ describe('listHeadings', () => {
     it('reads the requested TAB, with a tab-specific mask', async () => {
         const tabBody = buildBody([{ text: 'Tab heading', style: 'HEADING_1', headingId: 'h.tab' }]);
         const { documentsGet } = setUp(tabBody, { tabId: 'tab-9' });
-        const payload = JSON.parse(await getTool().execute({ documentId: 'doc-1', tabId: 'tab-9' }, { log: noopLog }));
+        const payload = await run({ documentId: 'doc-1', tabId: 'tab-9' });
 
         expect(documentsGet.mock.calls[0][0].includeTabsContent).toBe(true);
         expect(documentsGet.mock.calls[0][0].fields).toContain('tabs(');
@@ -172,7 +162,7 @@ describe('listHeadings', () => {
     it('truncates in document order and says so when maxResults is exceeded', async () => {
         const specs = Array.from({ length: 10 }, (_, i) => ({ text: `H${i}`, style: 'HEADING_2' }));
         setUp(buildBody(specs));
-        const payload = JSON.parse(await getTool().execute({ documentId: 'doc-1', maxResults: 3 }, { log: noopLog }));
+        const payload = await run({ documentId: 'doc-1', maxResults: 3 });
         expect(payload.headingCount).toBe(10);
         expect(payload.returnedCount).toBe(3);
         expect(payload.truncated).toBe(true);
@@ -182,25 +172,22 @@ describe('listHeadings', () => {
 });
 
 describe('collectHeadings / collectHeadingLinks (shared with the collateral scan)', () => {
+    /** A 1x1 table spanning [startIndex, endIndex) whose one cell holds `cellParagraph`. */
+    const tableAround = (startIndex, endIndex, cellParagraph) => ({
+        startIndex,
+        endIndex,
+        table: {
+            rows: 1,
+            columns: 1,
+            tableRows: [{ tableCells: [{ startIndex: startIndex + 2, endIndex: endIndex - 10, content: [cellParagraph] }] }],
+        },
+    });
+
     it('ignores headings inside table cells: they are not part of the outline', () => {
         const body = {
             content: [
                 { startIndex: 1, endIndex: 10, paragraph: { paragraphStyle: { namedStyleType: 'HEADING_1' }, elements: [{ textRun: { content: 'Real\n' } }] } },
-                {
-                    startIndex: 10,
-                    endIndex: 40,
-                    table: {
-                        rows: 1,
-                        columns: 1,
-                        tableRows: [{
-                            tableCells: [{
-                                startIndex: 12,
-                                endIndex: 30,
-                                content: [{ startIndex: 13, endIndex: 25, paragraph: { paragraphStyle: { namedStyleType: 'HEADING_2' }, elements: [{ textRun: { content: 'In a cell\n' } }] } }],
-                            }],
-                        }],
-                    },
-                },
+                tableAround(10, 40, { startIndex: 13, endIndex: 25, paragraph: { paragraphStyle: { namedStyleType: 'HEADING_2' }, elements: [{ textRun: { content: 'In a cell\n' } }] } }),
             ],
         };
         expect(collectHeadings({ body }).map((h) => h.text)).toEqual(['Real']);
@@ -215,21 +202,7 @@ describe('collectHeadings / collectHeadingLinks (shared with the collateral scan
         const body = {
             content: [
                 { startIndex: 1, endIndex: 12, paragraph: { elements: [linkRun('top link', 'h.one', 1)] } },
-                {
-                    startIndex: 12,
-                    endIndex: 60,
-                    table: {
-                        rows: 1,
-                        columns: 1,
-                        tableRows: [{
-                            tableCells: [{
-                                startIndex: 14,
-                                endIndex: 50,
-                                content: [{ startIndex: 15, endIndex: 40, paragraph: { elements: [linkRun('cell link', 'h.two', 15)] } }],
-                            }],
-                        }],
-                    },
-                },
+                tableAround(12, 60, { startIndex: 15, endIndex: 40, paragraph: { elements: [linkRun('cell link', 'h.two', 15)] } }),
             ],
         };
         const links = collectHeadingLinks({ body });

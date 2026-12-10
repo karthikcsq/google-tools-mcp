@@ -55,7 +55,8 @@ function setSuccessfulClients() {
 }
 
 describe('createDocument', () => {
-    it('creates a root document and returns the API identity fields', async () => {
+    // Also seeds read state (#87) from a fresh fetch of the created document.
+    it('creates a root document, seeds read state, and returns the API identity fields', async () => {
         setSuccessfulClients();
         const result = JSON.parse(await getTool().execute({ title: 'Roadmap' }, { log }));
 
@@ -64,17 +65,10 @@ describe('createDocument', () => {
             fields: 'id,name,webViewLink',
             supportsAllDrives: true,
         });
+        expect(fakeDocs.documents.get).toHaveBeenCalledWith({ documentId: 'doc-123', fields: '*' });
         expect(result).toEqual({ id: 'doc-123', name: 'Roadmap', url: createdDocument.webViewLink });
         expect(fakeDocs.documents.batchUpdate).not.toHaveBeenCalled();
         expect(insertMarkdown).not.toHaveBeenCalled();
-    });
-
-    it('seeds read state after successful creation', async () => {
-        setSuccessfulClients();
-        const result = JSON.parse(await getTool().execute({ title: 'Roadmap' }, { log }));
-
-        expect(fakeDocs.documents.get).toHaveBeenCalledWith({ documentId: 'doc-123', fields: '*' });
-        expect(result).toEqual({ id: 'doc-123', name: 'Roadmap', url: createdDocument.webViewLink });
     });
 
     it('places the document in its parent folder and inserts raw initial content', async () => {
@@ -149,12 +143,12 @@ describe('createDocument', () => {
         expect(JSON.stringify(result)).not.toContain('backend hiccup');
     });
 
-    it('maps Drive 404 and 403 failures to public folder errors', async () => {
+    it.each([
+        [404, 'not found', 'Parent folder not found'],
+        [403, 'forbidden', 'Permission denied'],
+    ])('maps a Drive %i failure to a public folder error', async (code, message, publicMessage) => {
         fakeDocs = { documents: { batchUpdate: jest.fn() } };
-        fakeDrive = { files: { create: jest.fn(async () => { throw Object.assign(new Error('not found'), { code: 404 }); }) } };
-        await expect(getTool().execute({ title: 'Roadmap' }, { log })).rejects.toThrow('Parent folder not found');
-
-        fakeDrive.files.create.mockImplementation(async () => { throw Object.assign(new Error('forbidden'), { code: 403 }); });
-        await expect(getTool().execute({ title: 'Roadmap' }, { log })).rejects.toThrow('Permission denied');
+        fakeDrive = { files: { create: jest.fn(async () => { throw Object.assign(new Error(message), { code }); }) } };
+        await expect(getTool().execute({ title: 'Roadmap' }, { log })).rejects.toThrow(publicMessage);
     });
 });

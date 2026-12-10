@@ -42,9 +42,34 @@ function request(name) {
     });
 }
 
+// Registers one tool whose execute is supplied by the test, calls it through
+// the production HTTP handler, and returns the JSON-RPC `result`.
+async function callTool(name, execute) {
+    const factory = await prepareMcpServerFactory({ registerTools: async (server) => {
+        server.addTool({ name, description: 'test', parameters: z.object({}), execute });
+    } });
+    const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
+    try {
+        return (await (await handler.fetch(request(name))).json()).result;
+    } finally { await handler.close(); }
+}
+
+const RATE_LIMITED_403 = { code: 'RATE_LIMITED', status: 403, retryable: true, reason: 'rate-limit' };
+
+function setupOptions(overrides = {}) {
+    return {
+        adapters: [{ name: 'Codex', detect: async () => true, get: async () => ({ status: 'missing' }) }],
+        desiredEntry: { command: 'google-tools-mcp', args: [] },
+        credentialsCheck: async () => ({ configured: true }),
+        tokenCheck: async () => ({ status: 'valid' }),
+        configWarnings: [],
+        ...overrides,
+    };
+}
+
 describe('Phase 1 diagnostic contracts', () => {
     it.each([
-        [403, 'userRateLimitExceeded', { code: 'RATE_LIMITED', status: 403, retryable: true, reason: 'rate-limit' }],
+        [403, 'userRateLimitExceeded', RATE_LIMITED_403],
         [429, 'dailyLimitExceeded', { code: 'QUOTA_EXHAUSTED', status: 429, retryable: false, reason: 'quota-exhausted' }],
         [403, 'dailyLimitExceeded', { code: 'QUOTA_EXHAUSTED', status: 403, retryable: false, reason: 'quota-exhausted' }],
         [403, 'domainPolicy', { code: 'PERMISSION_DENIED', status: 403, retryable: false, reason: 'permission-denied' }],
@@ -65,22 +90,14 @@ describe('Phase 1 diagnostic contracts', () => {
 
     it('returns a safe structured API failure without exposing upstream text', async () => {
         const raw = apiError(403, 'userRateLimitExceeded', 'Bearer hidden-token from C:/private/token.json');
-        const factory = await prepareMcpServerFactory({ registerTools: async (server) => {
-            server.addTool({ name: 'listMessages', description: 'read', parameters: z.object({}), execute: async () => { throw raw; } });
-        } });
-        const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
-        try {
-            const response = await (await handler.fetch(request('listMessages'))).json();
-            expect(response.result.isError).toBe(true);
-            expect(response.result.structuredContent).toEqual({ error: {
-                code: 'RATE_LIMITED', status: 403, retryable: true, reason: 'rate-limit',
-            } });
-            expect(response.result.content[0].text).toContain('HTTP 403');
-            expect(response.result.content[0].text).toContain('userRateLimitExceeded');
-            expect(response.result.content[0].text).toContain('Retry after a delay');
-            expect(JSON.stringify(response.result)).not.toContain('hidden-token');
-            expect(JSON.stringify(response.result)).not.toContain('C:/private');
-        } finally { await handler.close(); }
+        const result = await callTool('listMessages', async () => { throw raw; });
+        expect(result.isError).toBe(true);
+        expect(result.structuredContent).toEqual({ error: RATE_LIMITED_403 });
+        expect(result.content[0].text).toContain('HTTP 403');
+        expect(result.content[0].text).toContain('userRateLimitExceeded');
+        expect(result.content[0].text).toContain('Retry after a delay');
+        expect(JSON.stringify(result)).not.toContain('hidden-token');
+        expect(JSON.stringify(result)).not.toContain('C:/private');
     });
 
     it.each([
@@ -91,33 +108,17 @@ describe('Phase 1 diagnostic contracts', () => {
             throw apiError(403, 'userRateLimitExceeded', 'Docs quota at C:/private/docs-token.json');
         } } }, 'doc-1', [{ insertText: {} }])],
     ])('keeps a %s quota cause intact through the production MCP error wrapper', async (_service, execute) => {
-        const factory = await prepareMcpServerFactory({ registerTools: async (server) => {
-            server.addTool({ name: 'listMessages', description: 'read', parameters: z.object({}), execute });
-        } });
-        const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
-        try {
-            const response = await (await handler.fetch(request('listMessages'))).json();
-            expect(response.result.structuredContent.error).toEqual({
-                code: 'RATE_LIMITED', status: 403, retryable: true, reason: 'rate-limit',
-            });
-            expect(JSON.stringify(response.result)).not.toContain('C:/private');
-        } finally { await handler.close(); }
+        const result = await callTool('listMessages', execute);
+        expect(result.structuredContent.error).toEqual(RATE_LIMITED_403);
+        expect(JSON.stringify(result)).not.toContain('C:/private');
     });
 
     it('marks transient mutation outcomes non-retryable', async () => {
-        const factory = await prepareMcpServerFactory({ registerTools: async (server) => {
-            server.addTool({ name: 'writeThing', description: 'write', parameters: z.object({}), execute: async () => {
-                throw apiError(503, 'backendError');
-            } });
-        } });
-        const handler = createV2HttpHandler(factory, { auth: { token: TOKEN } });
-        try {
-            const response = await (await handler.fetch(request('writeThing'))).json();
-            expect(response.result.structuredContent.error).toMatchObject({
-                code: 'SERVICE_UNAVAILABLE', status: 503, retryable: false, reason: 'outcome-unknown',
-            });
-            expect(response.result.content[0].text).toContain('did not confirm whether this change completed');
-        } finally { await handler.close(); }
+        const result = await callTool('writeThing', async () => { throw apiError(503, 'backendError'); });
+        expect(result.structuredContent.error).toMatchObject({
+            code: 'SERVICE_UNAVAILABLE', status: 503, retryable: false, reason: 'outcome-unknown',
+        });
+        expect(result.content[0].text).toContain('did not confirm whether this change completed');
     });
 
     it('retries only known read operations with bounded exponential delays', async () => {
@@ -194,27 +195,14 @@ describe('Phase 1 diagnostic contracts', () => {
     });
 
     it('reports an installed but unconfigured client without failing doctor', async () => {
-        const report = await inspectSetup({
-            adapters: [{ name: 'Codex', detect: async () => true, get: async () => ({ status: 'missing' }) }],
-            desiredEntry: { command: 'google-tools-mcp', args: [] },
-            credentialsCheck: async () => ({ configured: true }),
-            tokenCheck: async () => ({ status: 'valid' }),
-            configWarnings: [],
-        });
+        const report = await inspectSetup(setupOptions());
         expect(report.healthy).toBe(true);
         expect(report.clients).toEqual([expect.objectContaining({ client: 'Codex', status: 'unconfigured' })]);
         expect(report.problems).toEqual([]);
     });
 
     it('treats a selected client missing registration as a doctor failure', async () => {
-        const report = await inspectSetup({
-            adapters: [{ name: 'Codex', detect: async () => true, get: async () => ({ status: 'missing' }) }],
-            desiredEntry: { command: 'google-tools-mcp', args: [] },
-            requiredClients: ['Codex'],
-            credentialsCheck: async () => ({ configured: true }),
-            tokenCheck: async () => ({ status: 'valid' }),
-            configWarnings: [],
-        });
+        const report = await inspectSetup(setupOptions({ requiredClients: ['Codex'] }));
         expect(report.healthy).toBe(false);
         expect(report.clients[0]).toEqual(expect.objectContaining({ status: 'problem', problem: 'missing client entry' }));
     });

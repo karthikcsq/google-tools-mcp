@@ -10,6 +10,7 @@ import { getArgumentShape, getLogFilePath, getStructuredLogFilePath, logToolCall
 import { publicError, registerSecret } from '../dist/errors.js';
 
 const LOGGER_MODULE_URL = pathToFileURL(fileURLToPath(new URL('../dist/logger.js', import.meta.url))).href;
+const JSONL_FIELDS = ['ts', 'event', 'tool', 'reqId', 'durationMs', 'outcome', 'errCode', 'errMsg', 'argShape'];
 
 jest.setTimeout(30_000);
 
@@ -28,6 +29,28 @@ function request(name, args) {
         headers: { authorization: 'Bearer diagnostic-test-token', 'content-type': 'application/json', 'mcp-protocol-version': MCP_PROTOCOL_VERSION, 'mcp-method': 'tools/call', 'mcp-name': name },
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args, _meta: { 'io.modelcontextprotocol/protocolVersion': MCP_PROTOCOL_VERSION, 'io.modelcontextprotocol/clientCapabilities': {} } } }),
     });
+}
+
+function toolCall(tool, overrides = {}) {
+    return { ts: new Date().toISOString(), event: 'tool_call', tool, reqId: 1, durationMs: 0, outcome: 'ok', errCode: null, errMsg: null, argShape: {}, ...overrides };
+}
+
+const stderrText = (spy) => spy.mock.calls.map(([value]) => String(value)).join('');
+
+// Points the plain and JSONL sinks into a fresh temp directory (a sink set to
+// '0' or 'off' is passed through as the env value, i.e. disabled), silences
+// console.error for the run, and always removes the directory.
+async function withLogDir(prefix, { plain = 'server.log', jsonl = 'server.jsonl' }, run) {
+    const directory = await mkdtemp(join(tmpdir(), `google-tools-mcp-${prefix}-`));
+    const sink = (value) => (value === '0' || value === 'off' ? value : join(directory, value));
+    const plainPath = sink(plain);
+    const jsonlPath = sink(jsonl);
+    process.env.GOOGLE_MCP_LOG_FILE = plainPath;
+    process.env.GOOGLE_MCP_JSONL_FILE = jsonlPath;
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+        await run({ directory, plainPath, jsonlPath });
+    } finally { errorSpy.mockRestore(); await rm(directory, { recursive: true, force: true }); }
 }
 
 describe('structured diagnostics', () => {
@@ -60,110 +83,87 @@ describe('structured diagnostics', () => {
     });
 
     it('keeps caller-supplied public-error text out of JSONL while retaining the classified failure', async () => {
-        const directory = await mkdtemp(join(tmpdir(), 'google-tools-mcp-jsonl-'));
-        process.env.GOOGLE_MCP_LOG_FILE = join(directory, 'server.log');
-        process.env.GOOGLE_MCP_JSONL_FILE = join(directory, 'server.jsonl');
-        const secret = 'diagnostic-secret-value-0123456789';
-        const release = registerSecret(secret);
-        const factory = await prepareMcpServerFactory({ registerTools: async (server) => {
-            server.addTool({ name: 'ok', parameters: z.object({ body: z.string() }), execute: async () => 'ok' });
-            server.addTool({ name: 'user', parameters: z.object({}), execute: async () => { throw publicError(`fix requested text=diagnostic-caller-content-7f8e9d`); } });
-            server.addTool({ name: 'broken', parameters: z.object({}), execute: async () => { throw new Error(`private ${secret}`); } });
-        } });
-        const handler = createV2HttpHandler(factory, { auth: { token: 'diagnostic-test-token' } });
-        try {
-            await handler.fetch(request('ok', { body: `content ${secret}` }));
-            await handler.fetch(request('user', {}));
-            await handler.fetch(request('broken', {}));
-            const records = (await readFile(join(directory, 'server.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);
-            expect(records).toHaveLength(3);
-            expect(records.map((record) => record.outcome)).toEqual(['ok', 'user_error', 'error']);
-            expect(records.map((record) => record.reqId)).toEqual([...records.map((record) => record.reqId)].sort((a, b) => a - b));
-            expect(records[0].argShape).toEqual({ body: `string:${Buffer.byteLength(`content ${secret}`, 'utf8')}` });
-            expect(JSON.stringify(records)).not.toContain(secret);
-            expect(JSON.stringify(records)).not.toContain('diagnostic-caller-content-7f8e9d');
-            expect(records[1]).toMatchObject({ tool: 'user', outcome: 'user_error', errCode: 'USER_ERROR', errMsg: 'caller-visible error' });
-            expect(new Set(Object.keys(records[0]))).toEqual(new Set(['ts', 'event', 'tool', 'reqId', 'durationMs', 'outcome', 'errCode', 'errMsg', 'argShape']));
-        } finally { release(); await handler.close(); await rm(directory, { recursive: true, force: true }); }
+        await withLogDir('jsonl', {}, async ({ jsonlPath }) => {
+            const secret = 'diagnostic-secret-value-0123456789';
+            const release = registerSecret(secret);
+            const factory = await prepareMcpServerFactory({ registerTools: async (server) => {
+                server.addTool({ name: 'ok', parameters: z.object({ body: z.string() }), execute: async () => 'ok' });
+                server.addTool({ name: 'user', parameters: z.object({}), execute: async () => { throw publicError(`fix requested text=diagnostic-caller-content-7f8e9d`); } });
+                server.addTool({ name: 'broken', parameters: z.object({}), execute: async () => { throw new Error(`private ${secret}`); } });
+            } });
+            const handler = createV2HttpHandler(factory, { auth: { token: 'diagnostic-test-token' } });
+            try {
+                await handler.fetch(request('ok', { body: `content ${secret}` }));
+                await handler.fetch(request('user', {}));
+                await handler.fetch(request('broken', {}));
+                const records = (await readFile(jsonlPath, 'utf8')).trim().split('\n').map(JSON.parse);
+                expect(records).toHaveLength(3);
+                expect(records.map((record) => record.outcome)).toEqual(['ok', 'user_error', 'error']);
+                expect(records.map((record) => record.reqId)).toEqual([...records.map((record) => record.reqId)].sort((a, b) => a - b));
+                expect(records[0].argShape).toEqual({ body: `string:${Buffer.byteLength(`content ${secret}`, 'utf8')}` });
+                expect(JSON.stringify(records)).not.toContain(secret);
+                expect(JSON.stringify(records)).not.toContain('diagnostic-caller-content-7f8e9d');
+                expect(records[1]).toMatchObject({ tool: 'user', outcome: 'user_error', errCode: 'USER_ERROR', errMsg: 'caller-visible error' });
+                expect(new Set(Object.keys(records[0]))).toEqual(new Set(JSONL_FIELDS));
+            } finally { release(); await handler.close(); }
+        });
     });
 
     it('rotates an oversized JSONL file at open and replaces stale retention', async () => {
-        const directory = await mkdtemp(join(tmpdir(), 'google-tools-mcp-rotation-'));
-        const jsonlPath = join(directory, 'server.jsonl');
-        process.env.GOOGLE_MCP_LOG_FILE = join(directory, 'server.log');
-        process.env.GOOGLE_MCP_JSONL_FILE = jsonlPath;
-        await writeFile(jsonlPath, 'x'.repeat(5 * 1024 * 1024 + 1));
-        await writeFile(`${jsonlPath}.1`, 'stale');
-        logToolCall({ ts: new Date().toISOString(), event: 'tool_call', tool: 'ok', reqId: 1, durationMs: 0, outcome: 'ok', errCode: null, errMsg: null, argShape: getArgumentShape({}) });
-        expect((await stat(`${jsonlPath}.1`)).size).toBeGreaterThan(5 * 1024 * 1024);
-        expect(await readFile(jsonlPath, 'utf8')).toContain('"tool":"ok"');
-        await rm(directory, { recursive: true, force: true });
+        await withLogDir('rotation', {}, async ({ jsonlPath }) => {
+            await writeFile(jsonlPath, 'x'.repeat(5 * 1024 * 1024 + 1));
+            await writeFile(`${jsonlPath}.1`, 'stale');
+            logToolCall(toolCall('ok', { argShape: getArgumentShape({}) }));
+            expect((await stat(`${jsonlPath}.1`)).size).toBeGreaterThan(5 * 1024 * 1024);
+            expect(await readFile(jsonlPath, 'utf8')).toContain('"tool":"ok"');
+        });
     });
 
     it('keeps the documented JSONL field set synchronized with emitted records', async () => {
         const runbook = await readFile('docs/troubleshooting-runbook.md', 'utf8');
-        for (const field of ['ts', 'event', 'tool', 'reqId', 'durationMs', 'outcome', 'errCode', 'errMsg', 'argShape']) expect(runbook).toContain(`\`${field}\``);
+        for (const field of JSONL_FIELDS) expect(runbook).toContain(`\`${field}\``);
         expect(getStructuredLogFilePath()).toBeTruthy();
     });
 
     it('rotates both long-lived plain and JSONL logs during runtime', async () => {
-        const directory = await mkdtemp(join(tmpdir(), 'google-tools-mcp-runtime-rotation-'));
-        const plainPath = join(directory, 'server.log');
-        const jsonlPath = join(directory, 'server.jsonl');
-        process.env.GOOGLE_MCP_LOG_FILE = plainPath;
-        process.env.GOOGLE_MCP_JSONL_FILE = jsonlPath;
-        const payload = 'x'.repeat(1_000);
-        setLogRotationThresholdForTests(4_096);
-        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-        logger.info('seed');
-        for (let i = 0; i < 10; i += 1) {
-            logger.info(payload);
-            logToolCall({ ts: new Date().toISOString(), event: 'tool_call', tool: 'first', reqId: i, durationMs: 0, outcome: 'ok', errCode: null, errMsg: null, argShape: { x: payload } });
-        }
-        logger.info('after-rotation');
-        logToolCall({ ts: new Date().toISOString(), event: 'tool_call', tool: 'after', reqId: 2, durationMs: 0, outcome: 'ok', errCode: null, errMsg: null, argShape: {} });
-        expect((await stat(`${plainPath}.1`)).size).toBeGreaterThan(0);
-        expect((await stat(`${jsonlPath}.1`)).size).toBeGreaterThan(0);
-        expect(await readFile(plainPath, 'utf8')).toContain('after-rotation');
-        expect(await readFile(jsonlPath, 'utf8')).toContain('"tool":"after"');
-        errorSpy.mockRestore();
-        await rm(directory, { recursive: true, force: true });
+        await withLogDir('runtime-rotation', {}, async ({ plainPath, jsonlPath }) => {
+            const payload = 'x'.repeat(1_000);
+            setLogRotationThresholdForTests(4_096);
+            logger.info('seed');
+            for (let i = 0; i < 10; i += 1) {
+                logger.info(payload);
+                logToolCall(toolCall('first', { reqId: i, argShape: { x: payload } }));
+            }
+            logger.info('after-rotation');
+            logToolCall(toolCall('after', { reqId: 2 }));
+            expect((await stat(`${plainPath}.1`)).size).toBeGreaterThan(0);
+            expect((await stat(`${jsonlPath}.1`)).size).toBeGreaterThan(0);
+            expect(await readFile(plainPath, 'utf8')).toContain('after-rotation');
+            expect(await readFile(jsonlPath, 'utf8')).toContain('"tool":"after"');
+        });
     });
 
     it('creates diagnostic directories and files private by default', async () => {
-        const root = await mkdtemp(join(tmpdir(), 'google-tools-mcp-private-'));
-        const directory = join(root, 'diagnostics');
-        const plainPath = join(directory, 'server.log');
-        const jsonlPath = join(directory, 'server.jsonl');
-        process.env.GOOGLE_MCP_LOG_FILE = plainPath;
-        process.env.GOOGLE_MCP_JSONL_FILE = jsonlPath;
-        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-        try {
+        await withLogDir('private', { plain: 'diagnostics/server.log', jsonl: 'diagnostics/server.jsonl' }, async ({ directory, plainPath, jsonlPath }) => {
             logger.info('create private plain log');
-            logToolCall({ ts: new Date().toISOString(), event: 'tool_call', tool: 'private', reqId: 1, durationMs: 0, outcome: 'ok', errCode: null, errMsg: null, argShape: {} });
+            logToolCall(toolCall('private'));
             if (process.platform !== 'win32') {
-                expect((await stat(directory)).mode & 0o777).toBe(0o700);
+                expect((await stat(join(directory, 'diagnostics'))).mode & 0o777).toBe(0o700);
                 expect((await stat(plainPath)).mode & 0o777).toBe(0o600);
                 expect((await stat(jsonlPath)).mode & 0o777).toBe(0o600);
             }
-        } finally { errorSpy.mockRestore(); await rm(root, { recursive: true, force: true }); }
+        });
     });
 
     it('leaves an existing custom log parent directory at its original mode', async () => {
-        const root = await mkdtemp(join(tmpdir(), 'google-tools-mcp-shared-parent-'));
-        // A directory the operator created and deliberately shares/traverses.
-        const shared = join(root, 'shared-logs');
-        await mkdir(shared, { recursive: true, mode: 0o755 });
-        await chmod(shared, 0o755);
-        const before = (await stat(shared)).mode & 0o777;
-        const plainPath = join(shared, 'server.log');
-        const jsonlPath = join(shared, 'records.jsonl');
-        process.env.GOOGLE_MCP_LOG_FILE = plainPath;
-        process.env.GOOGLE_MCP_JSONL_FILE = jsonlPath;
-        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-        try {
+        await withLogDir('shared-parent', { plain: 'shared-logs/server.log', jsonl: 'shared-logs/records.jsonl' }, async ({ directory, plainPath, jsonlPath }) => {
+            // A directory the operator created and deliberately shares/traverses.
+            const shared = join(directory, 'shared-logs');
+            await mkdir(shared, { recursive: true, mode: 0o755 });
+            await chmod(shared, 0o755);
+            const before = (await stat(shared)).mode & 0o777;
             logger.info('write into a shared parent');
-            logToolCall({ ts: new Date().toISOString(), event: 'tool_call', tool: 'shared', reqId: 1, durationMs: 0, outcome: 'ok', errCode: null, errMsg: null, argShape: {} });
+            logToolCall(toolCall('shared'));
             expect(await readFile(plainPath, 'utf8')).toContain('write into a shared parent');
             expect(await readFile(jsonlPath, 'utf8')).toContain('"tool":"shared"');
             expect((await stat(shared)).mode & 0o777).toBe(before);
@@ -174,7 +174,7 @@ describe('structured diagnostics', () => {
                 expect((await stat(plainPath)).mode & 0o777).toBe(0o600);
                 expect((await stat(jsonlPath)).mode & 0o777).toBe(0o600);
             }
-        } finally { errorSpy.mockRestore(); await rm(root, { recursive: true, force: true }); }
+        });
     });
 
     it('only sets a directory mode for a directory it creates or already owns', () => {
@@ -203,7 +203,7 @@ describe('structured diagnostics', () => {
         const stderrSpy = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
         try {
             logger.info('system parent line');
-            expect(stderrSpy.mock.calls.map(([value]) => String(value)).join('')).not.toContain('Unable to write diagnostic log file');
+            expect(stderrText(stderrSpy)).not.toContain('Unable to write diagnostic log file');
             expect(await readFile(plainPath, 'utf8')).toContain('system parent line');
             expect((await stat(shared)).mode & 0o777).toBe(before);
         } finally {
@@ -214,35 +214,26 @@ describe('structured diagnostics', () => {
     });
 
     it('keeps an explicit JSONL path live when the plain log is disabled', async () => {
-        const directory = await mkdtemp(join(tmpdir(), 'google-tools-mcp-jsonl-only-'));
-        const jsonlPath = join(directory, 'server.jsonl');
-        process.env.GOOGLE_MCP_LOG_FILE = '0';
-        process.env.GOOGLE_MCP_JSONL_FILE = jsonlPath;
-        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-        try {
+        await withLogDir('jsonl-only', { plain: '0' }, async ({ directory, jsonlPath }) => {
             expect(getLogFilePath()).toBeNull();
             expect(getStructuredLogFilePath()).toBe(jsonlPath);
             logger.info('this plain line has no file sink');
-            logToolCall({ ts: new Date().toISOString(), event: 'tool_call', tool: 'jsonl-only', reqId: 1, durationMs: 0, outcome: 'ok', errCode: null, errMsg: null, argShape: {} });
+            logToolCall(toolCall('jsonl-only'));
             expect(await readFile(jsonlPath, 'utf8')).toContain('"tool":"jsonl-only"');
             expect(readRecentToolCalls().records.map(({ tool }) => tool)).toEqual(['jsonl-only']);
             // Nothing else was written into the directory: the plain sink is off.
             expect(await readdir(directory)).toEqual(['server.jsonl']);
-        } finally { errorSpy.mockRestore(); await rm(directory, { recursive: true, force: true }); }
+        });
     });
 
     it('still lets GOOGLE_MCP_JSONL_FILE alone disable structured logging', async () => {
-        const directory = await mkdtemp(join(tmpdir(), 'google-tools-mcp-jsonl-off-'));
-        process.env.GOOGLE_MCP_LOG_FILE = join(directory, 'server.log');
-        process.env.GOOGLE_MCP_JSONL_FILE = 'off';
-        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-        try {
+        await withLogDir('jsonl-off', { jsonl: 'off' }, async ({ directory }) => {
             expect(getStructuredLogFilePath()).toBeNull();
-            logToolCall({ ts: new Date().toISOString(), event: 'tool_call', tool: 'never', reqId: 1, durationMs: 0, outcome: 'ok', errCode: null, errMsg: null, argShape: {} });
+            logToolCall(toolCall('never'));
             logger.info('plain still works');
             expect(await readdir(directory)).toEqual(['server.log']);
             expect(readRecentToolCalls()).toEqual({ filePath: null, records: [] });
-        } finally { errorSpy.mockRestore(); await rm(directory, { recursive: true, force: true }); }
+        });
     });
 
     // Finding 15: an existing symlink at a configured log path used to be
@@ -251,36 +242,29 @@ describe('structured diagnostics', () => {
     // content into whatever the symlink targeted instead of a log file this
     // process owns.
     it('refuses to follow a symlinked log path instead of writing through it', async () => {
-        const directory = await mkdtemp(join(tmpdir(), 'google-tools-mcp-symlink-'));
-        const sentinelPlain = join(directory, 'sentinel-plain.txt');
-        const sentinelJsonl = join(directory, 'sentinel-jsonl.txt');
-        await writeFile(sentinelPlain, 'do-not-touch-plain');
-        await writeFile(sentinelJsonl, 'do-not-touch-jsonl');
-        const beforeMode = process.platform !== 'win32' ? (await stat(sentinelPlain)).mode & 0o777 : null;
-        const plainPath = join(directory, 'server.log');
-        const jsonlPath = join(directory, 'server.jsonl');
-        await symlink(sentinelPlain, plainPath);
-        await symlink(sentinelJsonl, jsonlPath);
-        process.env.GOOGLE_MCP_LOG_FILE = plainPath;
-        process.env.GOOGLE_MCP_JSONL_FILE = jsonlPath;
-        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-        const stderrSpy = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
-        try {
-            logger.info('should never reach the symlink target');
-            logToolCall({ ts: new Date().toISOString(), event: 'tool_call', tool: 'symlinked', reqId: 1, durationMs: 0, outcome: 'ok', errCode: null, errMsg: null, argShape: {} });
-            expect(await readFile(sentinelPlain, 'utf8')).toBe('do-not-touch-plain');
-            expect(await readFile(sentinelJsonl, 'utf8')).toBe('do-not-touch-jsonl');
-            if (process.platform !== 'win32') {
-                expect((await stat(sentinelPlain)).mode & 0o777).toBe(beforeMode);
-                expect((await stat(sentinelJsonl)).mode & 0o777).toBe(beforeMode);
-            }
-            const warnings = stderrSpy.mock.calls.map(([value]) => String(value)).join('');
-            expect(warnings).toContain(`Unable to write diagnostic log file ${plainPath}`);
-            expect(warnings).toContain(`Unable to write diagnostic log file ${jsonlPath}`);
-        } finally {
-            stderrSpy.mockRestore(); errorSpy.mockRestore();
-            await rm(directory, { recursive: true, force: true });
-        }
+        await withLogDir('symlink', {}, async ({ directory, plainPath, jsonlPath }) => {
+            const sentinelPlain = join(directory, 'sentinel-plain.txt');
+            const sentinelJsonl = join(directory, 'sentinel-jsonl.txt');
+            await writeFile(sentinelPlain, 'do-not-touch-plain');
+            await writeFile(sentinelJsonl, 'do-not-touch-jsonl');
+            const beforeMode = process.platform !== 'win32' ? (await stat(sentinelPlain)).mode & 0o777 : null;
+            await symlink(sentinelPlain, plainPath);
+            await symlink(sentinelJsonl, jsonlPath);
+            const stderrSpy = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+            try {
+                logger.info('should never reach the symlink target');
+                logToolCall(toolCall('symlinked'));
+                expect(await readFile(sentinelPlain, 'utf8')).toBe('do-not-touch-plain');
+                expect(await readFile(sentinelJsonl, 'utf8')).toBe('do-not-touch-jsonl');
+                if (process.platform !== 'win32') {
+                    expect((await stat(sentinelPlain)).mode & 0o777).toBe(beforeMode);
+                    expect((await stat(sentinelJsonl)).mode & 0o777).toBe(beforeMode);
+                }
+                const warnings = stderrText(stderrSpy);
+                expect(warnings).toContain(`Unable to write diagnostic log file ${plainPath}`);
+                expect(warnings).toContain(`Unable to write diagnostic log file ${jsonlPath}`);
+            } finally { stderrSpy.mockRestore(); }
+        });
     });
 
     // Finding 16: rotateNow() leaves nothing at the JSONL path, so the
@@ -290,21 +274,16 @@ describe('structured diagnostics', () => {
     // mode guarantee silently disappeared after the first in-process
     // rotation.
     it('keeps the structured JSONL file private after in-process rotation', async () => {
-        const directory = await mkdtemp(join(tmpdir(), 'google-tools-mcp-jsonl-rotate-mode-'));
-        const jsonlPath = join(directory, 'server.jsonl');
-        process.env.GOOGLE_MCP_LOG_FILE = '0';
-        process.env.GOOGLE_MCP_JSONL_FILE = jsonlPath;
-        setLogRotationThresholdForTests(10);
-        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-        try {
-            logToolCall({ ts: new Date().toISOString(), event: 'tool_call', tool: 'first', reqId: 1, durationMs: 0, outcome: 'ok', errCode: null, errMsg: null, argShape: { pad: 'x'.repeat(80) } });
-            logToolCall({ ts: new Date().toISOString(), event: 'tool_call', tool: 'second', reqId: 2, durationMs: 0, outcome: 'ok', errCode: null, errMsg: null, argShape: {} });
+        await withLogDir('jsonl-rotate-mode', { plain: '0' }, async ({ jsonlPath }) => {
+            setLogRotationThresholdForTests(10);
+            logToolCall(toolCall('first', { argShape: { pad: 'x'.repeat(80) } }));
+            logToolCall(toolCall('second', { reqId: 2 }));
             expect(await readFile(`${jsonlPath}.1`, 'utf8')).toContain('"tool":"first"');
             expect(await readFile(jsonlPath, 'utf8')).toContain('"tool":"second"');
             if (process.platform !== 'win32') {
                 expect((await stat(jsonlPath)).mode & 0o777).toBe(0o600);
             }
-        } finally { errorSpy.mockRestore(); await rm(directory, { recursive: true, force: true }); }
+        });
     });
 
     // Finding 19: rotation retains the previous primary as `${filePath}.1`,
@@ -312,15 +291,10 @@ describe('structured diagnostics', () => {
     // only the current primary, so a failure moved into `.1` moments earlier
     // dropped out of the recent-activity window it is supposed to cover.
     it('readRecentToolCalls folds in the retained .1 file after rotation', async () => {
-        const directory = await mkdtemp(join(tmpdir(), 'google-tools-mcp-jsonl-recent-'));
-        const jsonlPath = join(directory, 'server.jsonl');
-        process.env.GOOGLE_MCP_LOG_FILE = '0';
-        process.env.GOOGLE_MCP_JSONL_FILE = jsonlPath;
-        setLogRotationThresholdForTests(10);
-        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-        try {
-            logToolCall({ ts: new Date().toISOString(), event: 'tool_call', tool: 'older-failure', reqId: 1, durationMs: 0, outcome: 'error', errCode: 'BOOM', errMsg: 'boom', argShape: {} });
-            logToolCall({ ts: new Date().toISOString(), event: 'tool_call', tool: 'newer-ok', reqId: 2, durationMs: 0, outcome: 'ok', errCode: null, errMsg: null, argShape: {} });
+        await withLogDir('jsonl-recent', { plain: '0' }, async ({ jsonlPath }) => {
+            setLogRotationThresholdForTests(10);
+            logToolCall(toolCall('older-failure', { outcome: 'error', errCode: 'BOOM', errMsg: 'boom' }));
+            logToolCall(toolCall('newer-ok', { reqId: 2 }));
             // Both calls rotated (the threshold is tiny): the failure landed
             // in `.1` and only the ok record remains in the fresh primary.
             expect(await readFile(`${jsonlPath}.1`, 'utf8')).toContain('older-failure');
@@ -328,7 +302,7 @@ describe('structured diagnostics', () => {
             const recent = readRecentToolCalls();
             expect(recent.filePath).toBe(jsonlPath);
             expect(recent.records.map((record) => record.tool)).toEqual(['older-failure', 'newer-ok']);
-        } finally { errorSpy.mockRestore(); await rm(directory, { recursive: true, force: true }); }
+        });
     });
 
     // Finding 24: stdio is one process per client, and every process for a
@@ -345,56 +319,49 @@ describe('structured diagnostics', () => {
     // reproducibility is volume/threshold-sensitive), then one live
     // multi-process run exercises the full integration.
     describe('cross-process rotation lock', () => {
-        it('a rotation attempt against a lock already held by another process does not run and does not touch the file', async () => {
-            const directory = await mkdtemp(join(tmpdir(), 'google-tools-mcp-lock-held-'));
+        async function withLockTarget(prefix, run) {
+            const directory = await mkdtemp(join(tmpdir(), `google-tools-mcp-lock-${prefix}-`));
             const filePath = join(directory, 'server.jsonl');
-            const lockPath = `${filePath}.rotate.lock`;
-            await writeFile(filePath, 'unrotated-content');
-            await writeFile(lockPath, ''); // simulates another process's fresh, live lock
-            setRotationLockTimingForTests({ timeoutMs: 100, staleMs: 60_000 });
             try {
-                const fn = jest.fn();
-                const ran = withRotationLock(filePath, fn);
-                expect(ran).toBe(false);
+                await run({ filePath, lockPath: `${filePath}.rotate.lock`, fn: jest.fn() });
+            } finally { await rm(directory, { recursive: true, force: true }); }
+        }
+
+        it('a rotation attempt against a lock already held by another process does not run and does not touch the file', async () => {
+            await withLockTarget('held', async ({ filePath, lockPath, fn }) => {
+                await writeFile(filePath, 'unrotated-content');
+                await writeFile(lockPath, ''); // simulates another process's fresh, live lock
+                setRotationLockTimingForTests({ timeoutMs: 100, staleMs: 60_000 });
+                expect(withRotationLock(filePath, fn)).toBe(false);
                 expect(fn).not.toHaveBeenCalled();
                 // The lock is left in place -- it belongs to whoever created
                 // it, not to a caller that failed to acquire it.
                 expect(await readFile(lockPath, 'utf8')).toBe('');
                 expect(await readFile(filePath, 'utf8')).toBe('unrotated-content');
-            } finally { await rm(directory, { recursive: true, force: true }); }
+            });
         });
 
         it('breaks a lock abandoned by a crashed process instead of waiting out the full timeout', async () => {
-            const directory = await mkdtemp(join(tmpdir(), 'google-tools-mcp-lock-stale-'));
-            const filePath = join(directory, 'server.jsonl');
-            const lockPath = `${filePath}.rotate.lock`;
-            await writeFile(lockPath, '');
-            // Back-date the lock file well past the (shortened) staleness
-            // window so it reads as abandoned rather than freshly held.
-            const old = new Date(Date.now() - 10_000);
-            await utimes(lockPath, old, old);
-            setRotationLockTimingForTests({ timeoutMs: 5_000, staleMs: 500 });
-            try {
-                const fn = jest.fn();
-                const ran = withRotationLock(filePath, fn);
-                expect(ran).toBe(true);
+            await withLockTarget('stale', async ({ filePath, lockPath, fn }) => {
+                await writeFile(lockPath, '');
+                // Back-date the lock file well past the (shortened) staleness
+                // window so it reads as abandoned rather than freshly held.
+                const old = new Date(Date.now() - 10_000);
+                await utimes(lockPath, old, old);
+                setRotationLockTimingForTests({ timeoutMs: 5_000, staleMs: 500 });
+                expect(withRotationLock(filePath, fn)).toBe(true);
                 expect(fn).toHaveBeenCalledTimes(1);
                 // The lock is released again once fn completes.
                 await expect(readFile(lockPath, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
-            } finally { await rm(directory, { recursive: true, force: true }); }
+            });
         });
 
         it('an uncontended lock is acquired immediately, runs fn once, and cleans itself up', async () => {
-            const directory = await mkdtemp(join(tmpdir(), 'google-tools-mcp-lock-free-'));
-            const filePath = join(directory, 'server.jsonl');
-            const lockPath = `${filePath}.rotate.lock`;
-            try {
-                const fn = jest.fn();
-                const ran = withRotationLock(filePath, fn);
-                expect(ran).toBe(true);
+            await withLockTarget('free', async ({ filePath, lockPath, fn }) => {
+                expect(withRotationLock(filePath, fn)).toBe(true);
                 expect(fn).toHaveBeenCalledTimes(1);
                 await expect(readFile(lockPath, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
-            } finally { await rm(directory, { recursive: true, force: true }); }
+            });
         });
     });
 
@@ -454,7 +421,7 @@ describe('structured diagnostics', () => {
                 ...Array.from({ length: recordsPerWorker }, (_, i) => `procA-${i}`),
                 ...Array.from({ length: recordsPerWorker }, (_, i) => `procB-${i}`),
             ];
-            for (const tool of expectedTools) expect(seenTools.has(tool)).toBe(true);
+            expect([...seenTools]).toEqual(expect.arrayContaining(expectedTools));
         } finally {
             await rm(directory, { recursive: true, force: true });
         }

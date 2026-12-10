@@ -199,57 +199,37 @@ describe('classifyDocumentChange', () => {
 describe('classifyTargetAgainstChange', () => {
     const insertedFirst = classifyDocumentChange(project(BASE), project(['Zero new\n', ...BASE]));
     const appendedLast = classifyDocumentChange(project(BASE), project([...BASE, 'Delta four\n']));
+    const unchanged = classifyDocumentChange(project(BASE), project(BASE), { revisionMoved: false });
+    const rewritten = classifyDocumentChange(project(BASE), project(['Alpha one\n', 'Beta two plus\n', 'Gamma three\n']));
+    const structural = classifyDocumentChange(project(BASE), project(BASE, [tableAt]));
+    const unknown = classifyDocumentChange(project(BASE), project(BASE), { revisionMoved: true });
+    const PERMITTED = { permitted: true, tier: null };
+    const blocked = (tier) => ({ permitted: false, tier });
 
-    it('permits everything when nothing changed', () => {
-        const unchanged = classifyDocumentChange(project(BASE), project(BASE), { revisionMoved: false });
-        expect(classifyTargetAgainstChange(explicit(7, 10), unchanged).permitted).toBe(true);
-    });
-
-    it('blocks an explicit range when the change lands before it', () => {
-        const verdict = classifyTargetAgainstChange(explicit(16, 19), insertedFirst);
-        expect(verdict.permitted).toBe(false);
-        expect(verdict.tier).toBe(REJECTION_TIER.SHIFTED);
-    });
-
-    it('blocks an explicit insertion point when the change lands at it', () => {
-        expect(classifyTargetAgainstChange({ kind: 'explicit', startIndex: 1 }, insertedFirst).permitted).toBe(false);
-    });
-
-    it('permits an explicit range when every change lands strictly after its end', () => {
-        const verdict = classifyTargetAgainstChange(explicit(7, 10), appendedLast);
-        expect(verdict.permitted).toBe(true);
-    });
-
-    it('permits a re-resolved semantic target whose new range no change touches', () => {
+    it.each([
+        ['permits everything when nothing changed', explicit(7, 10), unchanged, PERMITTED],
+        ['blocks an explicit range when the change lands before it',
+            explicit(16, 19), insertedFirst, blocked(REJECTION_TIER.SHIFTED)],
+        ['blocks an explicit insertion point when the change lands at it',
+            { kind: 'explicit', startIndex: 1 }, insertedFirst, blocked(REJECTION_TIER.OVERLAP)],
+        ['permits an explicit range when every change lands strictly after its end',
+            explicit(7, 10), appendedLast, PERMITTED],
         // "two" moved from 16-19 to 25-28 when a paragraph was inserted above.
-        const verdict = classifyTargetAgainstChange(
-            semantic(16, 19, { startIndex: 25, endIndex: 28 }), insertedFirst,
-        );
-        expect(verdict.permitted).toBe(true);
-    });
-
-    it('blocks a re-resolved semantic target whose new range a change overlaps', () => {
-        const rewritten = classifyDocumentChange(project(BASE), project(['Alpha one\n', 'Beta two plus\n', 'Gamma three\n']));
-        const verdict = classifyTargetAgainstChange(
-            semantic(11, 19, { startIndex: 11, endIndex: 19 }), rewritten,
-        );
-        expect(verdict.permitted).toBe(false);
-        expect(verdict.tier).toBe(REJECTION_TIER.OVERLAP);
-    });
-
-    it('gives a semantic target no exemption when it could not be re-resolved', () => {
+        ['permits a re-resolved semantic target whose new range no change touches',
+            semantic(16, 19, { startIndex: 25, endIndex: 28 }), insertedFirst, PERMITTED],
+        ['blocks a re-resolved semantic target whose new range a change overlaps',
+            semantic(11, 19, { startIndex: 11, endIndex: 19 }), rewritten, blocked(REJECTION_TIER.OVERLAP)],
         // No `resolved`: it falls back to the explicit rule, which blocks a
         // change before the range. Nothing is permitted on a guess.
-        expect(classifyTargetAgainstChange(semantic(16, 19, null), insertedFirst).permitted).toBe(false);
-    });
-
-    it('blocks every target on a structural or unclassifiable change', () => {
-        const structural = classifyDocumentChange(project(BASE), project(BASE, [tableAt]));
-        const unknown = classifyDocumentChange(project(BASE), project(BASE), { revisionMoved: true });
-        // Even a target that a text diff would have cleared.
-        expect(classifyTargetAgainstChange(explicit(7, 10), structural).tier).toBe(REJECTION_TIER.STRUCTURAL);
-        expect(classifyTargetAgainstChange(semantic(7, 10, { startIndex: 7, endIndex: 10 }), unknown).tier)
-            .toBe(REJECTION_TIER.UNKNOWN);
+        ['gives a semantic target no exemption when it could not be re-resolved',
+            semantic(16, 19, null), insertedFirst, blocked(REJECTION_TIER.SHIFTED)],
+        // Structural or unclassifiable changes block every target, even one a
+        // text diff would have cleared.
+        ['blocks every target on a structural change', explicit(7, 10), structural, blocked(REJECTION_TIER.STRUCTURAL)],
+        ['blocks every target on an unclassifiable change',
+            semantic(7, 10, { startIndex: 7, endIndex: 10 }), unknown, blocked(REJECTION_TIER.UNKNOWN)],
+    ])('%s', (_name, target, change, verdict) => {
+        expect(classifyTargetAgainstChange(target, change)).toMatchObject(verdict);
     });
 });
 
