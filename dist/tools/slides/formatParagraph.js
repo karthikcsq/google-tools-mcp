@@ -1,6 +1,7 @@
-import { UserError, wrapOperationError } from '../../errors.js';
+import { UserError } from '../../errors.js';
 import { z } from 'zod';
 import { getSlidesClient } from '../../clients.js';
+import { slidesFailure } from './builders.js';
 
 export function register(server) {
     server.addTool({
@@ -63,8 +64,7 @@ export function register(server) {
                 });
                 return JSON.stringify({ success: true, message: `Applied paragraph formatting to ${args.objectId}` });
             } catch (error) {
-                log.error("Error formatting paragraph:", error.message || error);
-                throw wrapOperationError('format paragraph', error, { status: error?.code });
+                throw slidesFailure(error, log, "Error formatting paragraph:", 'format paragraph');
             }
         },
     });

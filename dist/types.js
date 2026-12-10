@@ -38,25 +38,6 @@ export const RangeParameters = z
     message: 'endIndex must be greater than startIndex',
     path: ['endIndex'],
 });
-export const OptionalRangeParameters = z
-    .object({
-    startIndex: z
-        .number()
-        .int()
-        .min(1)
-        .optional()
-        .describe('Inclusive, 1-based.'),
-    endIndex: z
-        .number()
-        .int()
-        .min(1)
-        .optional()
-        .describe('Exclusive.'),
-})
-    .refine((data) => !data.startIndex || !data.endIndex || data.endIndex > data.startIndex, {
-    message: 'If both startIndex and endIndex are provided, endIndex must be greater than startIndex',
-    path: ['endIndex'],
-});
 export const TextFindParameter = z.object({
     textToFind: z.string().min(1).describe('Exact text to find.'),
     matchInstance: z
@@ -124,15 +105,6 @@ export const ParagraphStyleParameters = z
     // clearDirectFormatting: z.boolean().optional().describe('If true, attempts to clear all direct paragraph formatting within the range before applying new styles.') // Harder to implement perfectly
 });
 // --- Combination Schemas for Tools ---
-export const ApplyTextStyleToolParameters = DocumentIdParameter.extend({
-    // Target EITHER by range OR by finding text
-    target: z
-        .union([RangeParameters, TextFindParameter]),
-    style: TextStyleParameters.refine((styleArgs) => Object.values(styleArgs).some((v) => v !== undefined), { message: 'At least one text style option must be provided.' }),
-    tabId: z
-        .string()
-        .optional(),
-});
 export const ApplyParagraphStyleToolParameters = DocumentIdParameter.extend({
     // Target EITHER by range OR by finding text (tool logic needs to find paragraph boundaries)
     target: z

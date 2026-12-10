@@ -1,6 +1,6 @@
-import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getSlidesClient } from '../../clients.js';
+import { slidesFailure } from './builders.js';
 
 export function register(server) {
     server.addTool({
@@ -38,8 +38,7 @@ export function register(server) {
                     message: `Replaced ${count} occurrence(s) of "${args.containsText}"`,
                 });
             } catch (error) {
-                log.error("Error replacing text:", error.message || error);
-                throw wrapOperationError('replace text', error, { status: error?.code });
+                throw slidesFailure(error, log, "Error replacing text:", 'replace text');
             }
         },
     });

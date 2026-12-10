@@ -1,6 +1,6 @@
-import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getSlidesClient } from '../../clients.js';
+import { slidesFailure, createShapeRequest } from './builders.js';
 
 export function register(server) {
     server.addTool({
@@ -24,26 +24,7 @@ export function register(server) {
             const elementId = `textBox_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 
             const requests = [
-                {
-                    createShape: {
-                        objectId: elementId,
-                        shapeType: 'TEXT_BOX',
-                        elementProperties: {
-                            pageObjectId: args.pageObjectId,
-                            size: {
-                                width: { magnitude: args.width, unit: 'EMU' },
-                                height: { magnitude: args.height, unit: 'EMU' },
-                            },
-                            transform: {
-                                scaleX: 1,
-                                scaleY: 1,
-                                translateX: args.x,
-                                translateY: args.y,
-                                unit: 'EMU',
-                            },
-                        },
-                    },
-                },
+                createShapeRequest(elementId, 'TEXT_BOX', args),
                 {
                     insertText: { objectId: elementId, text: args.text, insertionIndex: 0 },
                 },
@@ -74,8 +55,7 @@ export function register(server) {
                 });
                 return JSON.stringify({ success: true, objectId: elementId, message: `Created text box: ${elementId}` });
             } catch (error) {
-                log.error("Error creating text box:", error.message || error);
-                throw wrapOperationError('create text box', error, { status: error?.code });
+                throw slidesFailure(error, log, "Error creating text box:", 'create text box');
             }
         },
     });

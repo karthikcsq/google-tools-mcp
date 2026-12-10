@@ -1,7 +1,7 @@
-import { UserError, wrapOperationError } from '../../errors.js';
+import { UserError } from '../../errors.js';
 import { z } from 'zod';
 import { getSlidesClient } from '../../clients.js';
-import { rgbColor } from './colors.js';
+import { rgbColor, slidesFailure, RgbParameter } from './builders.js';
 
 export function register(server) {
     server.addTool({
@@ -19,12 +19,7 @@ export function register(server) {
             strikethrough: z.boolean().optional(),
             fontSize: z.number().optional().describe('Points.'),
             fontFamily: z.string().optional(),
-            foregroundColor: z
-                .object({
-                    red: z.number().min(0).max(1).optional(),
-                    green: z.number().min(0).max(1).optional(),
-                    blue: z.number().min(0).max(1).optional(),
-                })
+            foregroundColor: RgbParameter
                 .optional()
                 .describe('RGB 0-1.'),
         }),
@@ -71,8 +66,7 @@ export function register(server) {
                 });
                 return JSON.stringify({ success: true, message: `Applied text formatting to ${args.objectId}` });
             } catch (error) {
-                log.error("Error formatting text:", error.message || error);
-                throw wrapOperationError('format text', error, { status: error?.code });
+                throw slidesFailure(error, log, "Error formatting text:", 'format text');
             }
         },
     });

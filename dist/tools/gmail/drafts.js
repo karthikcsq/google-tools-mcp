@@ -2,8 +2,7 @@
 import { z } from 'zod';
 import { UserError } from '../../errors.js';
 import { getGmailClient } from '../../clients.js';
-import { composeFields, buildRawMessage } from './compose.js';
-import { processMessagePart } from '../../helpers.js';
+import { composeFields, buildMessageBody, readablePayload } from './compose.js';
 
 export function register(server) {
     server.addTool({
@@ -11,17 +10,10 @@ export function register(server) {
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         description: 'Create a Gmail draft.',
         parameters: z.object(composeFields),
-        execute: async (params, { log }) => {
+        execute: async (params) => {
             const gmail = await getGmailClient();
-            const raw = await buildRawMessage(gmail, params);
-            const createParams = { userId: 'me', requestBody: { message: { raw } } };
-            if (params.threadId && createParams.requestBody?.message) {
-                createParams.requestBody.message.threadId = params.threadId;
-            }
-            const { data } = await gmail.users.drafts.create(createParams);
-            if (data.message?.payload) {
-                data.message.payload = processMessagePart(data.message.payload, params.includeBodyHtml);
-            }
+            const { data } = await gmail.users.drafts.create({ userId: 'me', requestBody: { message: await buildMessageBody(gmail, params) } });
+            readablePayload(data.message, params.includeBodyHtml);
             return JSON.stringify(data);
         },
     });
@@ -36,15 +28,8 @@ export function register(server) {
         }),
         execute: async (params) => {
             const gmail = await getGmailClient();
-            const raw = await buildRawMessage(gmail, params);
-            const updateParams = { userId: 'me', id: params.id, requestBody: { message: { raw } } };
-            if (params.threadId && updateParams.requestBody?.message) {
-                updateParams.requestBody.message.threadId = params.threadId;
-            }
-            const { data } = await gmail.users.drafts.update(updateParams);
-            if (data.message?.payload) {
-                data.message.payload = processMessagePart(data.message.payload, params.includeBodyHtml);
-            }
+            const { data } = await gmail.users.drafts.update({ userId: 'me', id: params.id, requestBody: { message: await buildMessageBody(gmail, params) } });
+            readablePayload(data.message, params.includeBodyHtml);
             return JSON.stringify(data);
         },
     });
@@ -74,9 +59,7 @@ export function register(server) {
         execute: async (params) => {
             const gmail = await getGmailClient();
             const { data } = await gmail.users.drafts.get({ userId: 'me', id: params.id, format: 'full' });
-            if (data.message?.payload) {
-                data.message.payload = processMessagePart(data.message.payload, params.includeBodyHtml);
-            }
+            readablePayload(data.message, params.includeBodyHtml);
             return JSON.stringify(data);
         },
     });
@@ -93,21 +76,14 @@ export function register(server) {
         }),
         execute: async (params) => {
             const gmail = await getGmailClient();
-            let drafts = [];
-            const { data } = await gmail.users.drafts.list({ userId: 'me', ...params });
-            drafts.push(...(data.drafts || []));
-            let pageToken = data.nextPageToken;
-            while (pageToken) {
-                const { data: nextData } = await gmail.users.drafts.list({ userId: 'me', ...params, pageToken });
-                drafts.push(...(nextData.drafts || []));
-                pageToken = nextData.nextPageToken;
-            }
-            drafts = drafts.map(draft => {
-                if (draft.message?.payload) {
-                    draft.message.payload = processMessagePart(draft.message.payload, params.includeBodyHtml);
-                }
-                return draft;
-            });
+            const drafts = [];
+            let pageToken;
+            do {
+                const { data } = await gmail.users.drafts.list({ userId: 'me', ...params, ...(pageToken && { pageToken }) });
+                drafts.push(...(data.drafts || []));
+                pageToken = data.nextPageToken;
+            } while (pageToken);
+            for (const draft of drafts) readablePayload(draft.message, params.includeBodyHtml);
             return JSON.stringify(drafts);
         },
     });

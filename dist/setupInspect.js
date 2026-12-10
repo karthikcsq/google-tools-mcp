@@ -149,27 +149,7 @@ export async function describeEntryDifference(clientName, current, recommended, 
         : 'launches google-tools-mcp, but not through the entry setup would write; run setup to converge if you want that' };
 }
 
-export async function checkClientEntry(adapter, desired) {
-    const current = await adapter.get();
-    if (current.status === 'missing') return { adapter: adapter.name, status: desired ? 'problem' : 'missing', problem: desired ? 'missing client entry' : undefined, recommended: desired };
-    if (current.status === 'unknown') return { adapter: adapter.name, status: desired ? 'problem' : 'unknown', problem: desired ? 'unrecognized client entry' : undefined, raw: current.raw, recommended: desired };
-    const target = await checkLaunchTarget(current.entry);
-    return { adapter: adapter.name, status: entriesEqual(current.entry, desired) && target.healthy ? 'healthy' : 'different', current, target };
-}
-
 export function configLocations() { return { configDir: getConfigDir(), files: getConfigFiles() }; }
-
-export async function checkGlobalInstall({ run, access = fs.access } = {}) {
-    if (!run) return { status: 'unknown' };
-    try {
-        const root = String(await run('npm root -g')).trim();
-        const indexPath = path.join(root, 'google-tools-mcp', 'dist', 'index.js');
-        await access(indexPath);
-        return { status: 'current', indexPath };
-    } catch {
-        return { status: 'missing' };
-    }
-}
 
 function normalizedClientName(name) {
     const compact = typeof name === 'string' ? name.toLowerCase().replace(/[^a-z0-9]/g, '') : '';

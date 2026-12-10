@@ -1,6 +1,6 @@
 {
   "name": "google-tools-mcp",
-  "version": "4.1.1",
+  "version": "4.1.2",
   "description": "The easiest MCP server for Google Workspace — Drive, Docs, Sheets, Gmail, Calendar, Contacts, Forms, Slides, and Tasks. 164 tools with one-click browser auth. Read Word docs, PDFs, and spreadsheets straight from Drive.",
   "type": "module",
   "bin": {
@@ -61,7 +61,8 @@
     "live-coverage": "node scripts/live-coverage.mjs",
     "agent-test": "node scripts/agent-test.mjs",
     "package:check": "npm pack --dry-run --json --ignore-scripts",
-    "package:consumer-check": "node scripts/verify-consumer-install.mjs"
+    "package:consumer-check": "node scripts/verify-consumer-install.mjs",
+    "code-stats": "node scripts/code-stats.mjs"
   },
   "repository": {
     "type": "git",

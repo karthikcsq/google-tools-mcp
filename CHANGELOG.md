@@ -18,6 +18,15 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
+## [4.1.2] - 2026-12-10
+
+PR [#236](https://github.com/karthikcsq/google-tools-mcp/pull/236) by [@ElliotDrel](https://github.com/ElliotDrel), with Claude Code implementation. Part of [#225](https://github.com/karthikcsq/google-tools-mcp/issues/225).
+
+### Changed
+
+- Less runtime code with the same behavior: tool names, descriptions, schemas, responses, error text and guard order are unchanged for MCP callers. The method-scope table and legacy aliases are now data tables, the Gmail tools share their per-id fetch and read parameters, and exports that nothing references are gone.
+- `npm run code-stats` (`scripts/code-stats.mjs`) measures the runtime source: tokens, code characters, code lines, and duplication. It can compare against a git ref and price each feature area.
+
 ## [4.1.1] - 2026-12-09
 
 PR [#233](https://github.com/karthikcsq/google-tools-mcp/pull/233) by [@ElliotDrel](https://github.com/ElliotDrel), with Claude Code implementation. Part of [#225](https://github.com/karthikcsq/google-tools-mcp/issues/225).

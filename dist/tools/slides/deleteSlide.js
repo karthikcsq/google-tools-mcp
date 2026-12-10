@@ -1,6 +1,6 @@
-import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getSlidesClient } from '../../clients.js';
+import { slidesFailure } from './builders.js';
 
 export function register(server) {
     server.addTool({
@@ -23,8 +23,7 @@ export function register(server) {
                 });
                 return JSON.stringify({ success: true, message: `Deleted slide ${args.slideObjectId}` });
             } catch (error) {
-                log.error("Error deleting slide:", error.message || error);
-                throw wrapOperationError('delete slide', error, { status: error?.code });
+                throw slidesFailure(error, log, "Error deleting slide:", 'delete slide');
             }
         },
     });

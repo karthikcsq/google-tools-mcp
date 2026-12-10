@@ -1,10 +1,8 @@
-import { getMissingScope } from '../../authScopes.js';
 // Gmail Thread tools
-import { describeGoogleFailure } from '../../errors.js';
 import { z } from 'zod';
 import { UserError } from '../../errors.js';
 import { getGmailClient } from '../../clients.js';
-import { TrashParameters, trashEach } from './trash.js';
+import { TrashParameters, trashEach, perId, FormatParameter, CleanFormatParameter, bodyParameters } from './batch.js';
 import { formatMessageForOutput, capToResponseBudget, makeOmissionStub, DEFAULT_MAX_RESPONSE_CHARS } from '../../helpers.js';
 
 // A single message can exceed maxResponseChars on its own (maxBodyChars only
@@ -91,6 +89,14 @@ const applyThreadMessageFormatting = (thread, params) => {
     return capThreadMessages(thread, params.maxResponseChars);
 };
 
+const threadBodyParameters = { ...bodyParameters, includeQuoted: bodyParameters.includeQuoted.describe('Clean format: keep quoted history instead of detecting it.') };
+const perThreadLimits = {
+    maxMessages: z.number().optional().describe('Latest N messages per thread; omit or 0 for all.'),
+    maxResponseChars: z.number().optional().default(DEFAULT_MAX_RESPONSE_CHARS).describe('Whole-response budget; 0 = unlimited.'),
+};
+const getEach = (gmail, ids, params) => perId(ids, async (id) =>
+    applyThreadMessageFormatting((await gmail.users.threads.get({ userId: 'me', id, format: 'full' })).data, params), 'Failed to retrieve thread');
+
 export function register(server) {
     server.addTool({
         name: 'getThread',
@@ -98,10 +104,8 @@ export function register(server) {
         description: 'Fetch one Gmail conversation. Use getMessage for one message, batchGetThreads for several conversations. Ambiguous quoted history is kept and flagged (quotedHistoryAmbiguous). Narrow with maxMessages or messageIds; maxResponseChars (default 100000) drops the oldest messages when exceeded.',
         parameters: z.object({
             id: z.string(),
-            format: z.enum(['full', 'clean', 'metadata']).optional().default('clean').describe('clean strips quoted history; metadata is headers only; full is the MIME tree.'),
-            maxBodyChars: z.number().optional().default(3000).describe('Per text body, not per response; 0 = unlimited.'),
-            includeQuoted: z.boolean().optional().default(false).describe('Clean format: keep quoted history instead of detecting it.'),
-            includeBodyHtml: z.boolean().optional().describe('full format only.'),
+            format: CleanFormatParameter,
+            ...threadBodyParameters,
             messageIds: z.array(z.string()).optional().describe('Only these message IDs; [] = all.'),
             maxMessages: z.number().optional().describe('Latest N after messageIds; omit or 0 for all.'),
             maxResponseChars: z.number().optional().default(DEFAULT_MAX_RESPONSE_CHARS).describe('Whole-response budget; oldest messages drop first. 0 = unlimited.'),
@@ -127,12 +131,9 @@ export function register(server) {
             q: z.string().optional(),
             labelIds: z.array(z.string()).optional().describe('Must have all of these.'),
             includeSpamTrash: z.boolean().optional(),
-            format: z.enum(['full', 'clean', 'metadata']).optional().describe('Also fetch each thread: metadata, clean (with bodies) or full.'),
-            maxBodyChars: z.number().optional().default(3000).describe('Per text body, not per response; 0 = unlimited.'),
-            includeQuoted: z.boolean().optional().default(false).describe('Clean format: keep quoted history instead of detecting it.'),
-            includeBodyHtml: z.boolean().optional().describe('full format only.'),
-            maxMessages: z.number().optional().describe('Latest N messages per thread; omit or 0 for all.'),
-            maxResponseChars: z.number().optional().default(DEFAULT_MAX_RESPONSE_CHARS).describe('Whole-response budget; 0 = unlimited.'),
+            format: FormatParameter.describe('Also fetch each thread: metadata, clean (with bodies) or full.'),
+            ...threadBodyParameters,
+            ...perThreadLimits,
         }),
         execute: async (params) => {
             const gmail = await getGmailClient();
@@ -145,19 +146,8 @@ export function register(server) {
                 includeSpamTrash: params.includeSpamTrash,
             });
             if (params.format && data.threads?.length) {
-                data.threads = await Promise.all(
-                    data.threads.map(async ({ id }) => {
-                        try {
-                            const { data: thread } = await gmail.users.threads.get({ userId: 'me', id, format: 'full' });
-                            applyThreadMessageFormatting(thread, params);
-                            return thread;
-                        } catch (e) {
-                            return { id, error: getMissingScope(e) || describeGoogleFailure(e, 'Failed to retrieve thread') };
-                        }
-                    })
-                );
-                const threads = data.threads;
-                const threadsResult = capToResponseBudget(threads, params.maxResponseChars, 'end', threadOmissionStub(params.maxResponseChars), (capped, truncated, totalCount, includedCount, maxChars) => {
+                data.threads = await getEach(gmail, data.threads.map(({ id }) => id), params);
+                const threadsResult = capToResponseBudget(data.threads, params.maxResponseChars, 'end', threadOmissionStub(params.maxResponseChars), (capped, truncated, totalCount, includedCount, maxChars) => {
                     data.threads = capped;
                     if (truncated) {
                         data.responseTruncated = true;
@@ -184,26 +174,12 @@ export function register(server) {
         description: 'Fetch several Gmail conversations by ID. Use listThreads to find IDs, batchGetMessages for individual messages. maxResponseChars (default 100000) caps the whole response, dropping threads from the end of ids first.',
         parameters: z.object({
             ids: z.array(z.string()),
-            format: z.enum(['full', 'clean', 'metadata']).optional().default('clean').describe('clean strips quoted history; metadata is headers only; full is the MIME tree.'),
-            maxBodyChars: z.number().optional().default(3000).describe('Per text body, not per response; 0 = unlimited.'),
-            includeQuoted: z.boolean().optional().default(false).describe('Clean format: keep quoted history instead of detecting it.'),
-            includeBodyHtml: z.boolean().optional().describe('full format only.'),
-            maxMessages: z.number().optional().describe('Latest N messages per thread; omit or 0 for all.'),
-            maxResponseChars: z.number().optional().default(DEFAULT_MAX_RESPONSE_CHARS).describe('Whole-response budget; 0 = unlimited.'),
+            format: CleanFormatParameter,
+            ...threadBodyParameters,
+            ...perThreadLimits,
         }),
         execute: async (params) => {
-            const gmail = await getGmailClient();
-            const results = await Promise.all(
-                params.ids.map(async (id) => {
-                    try {
-                        const { data } = await gmail.users.threads.get({ userId: 'me', id, format: 'full' });
-                        applyThreadMessageFormatting(data, params);
-                        return data;
-                    } catch (error) {
-                        return { id, error: getMissingScope(error) || describeGoogleFailure(error, 'Failed to retrieve thread') };
-                    }
-                })
-            );
+            const results = await getEach(await getGmailClient(), params.ids, params);
             const batchResult = capToResponseBudget(results, params.maxResponseChars, 'end', threadOmissionStub(params.maxResponseChars), (capped, truncated, totalCount, includedCount, maxChars) => {
                 if (!truncated) return capped;
                 const withMetadata = capped.slice();

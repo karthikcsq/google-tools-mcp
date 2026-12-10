@@ -1,7 +1,6 @@
-import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getSlidesClient } from '../../clients.js';
-import { solidFill } from './colors.js';
+import { solidFill, slidesFailure, RgbaParameter, createShapeRequest } from './builders.js';
 
 export function register(server) {
     server.addTool({
@@ -17,13 +16,7 @@ export function register(server) {
             y: z.number(),
             width: z.number(),
             height: z.number(),
-            backgroundColor: z
-                .object({
-                    red: z.number().min(0).max(1).optional(),
-                    green: z.number().min(0).max(1).optional(),
-                    blue: z.number().min(0).max(1).optional(),
-                    alpha: z.number().min(0).max(1).optional(),
-                })
+            backgroundColor: RgbaParameter
                 .optional()
                 .describe('RGBA 0-1.'),
         }),
@@ -32,26 +25,7 @@ export function register(server) {
             const elementId = `shape_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 
             const requests = [
-                {
-                    createShape: {
-                        objectId: elementId,
-                        shapeType: args.shapeType,
-                        elementProperties: {
-                            pageObjectId: args.pageObjectId,
-                            size: {
-                                width: { magnitude: args.width, unit: 'EMU' },
-                                height: { magnitude: args.height, unit: 'EMU' },
-                            },
-                            transform: {
-                                scaleX: 1,
-                                scaleY: 1,
-                                translateX: args.x,
-                                translateY: args.y,
-                                unit: 'EMU',
-                            },
-                        },
-                    },
-                },
+                createShapeRequest(elementId, args.shapeType, args),
             ];
 
             if (args.backgroundColor) {
@@ -75,8 +49,7 @@ export function register(server) {
                 });
                 return JSON.stringify({ success: true, objectId: elementId, message: `Created ${args.shapeType} shape: ${elementId}` });
             } catch (error) {
-                log.error("Error creating shape:", error.message || error);
-                throw wrapOperationError('create shape', error, { status: error?.code });
+                throw slidesFailure(error, log, "Error creating shape:", 'create shape');
             }
         },
     });
