@@ -1,6 +1,19 @@
-import { UserError, wrapOperationError } from '../../errors.js';
+import { UserError } from '../../errors.js';
 import { z } from 'zod';
 import { getSlidesClient } from '../../clients.js';
+import { slidesFailure } from './builders.js';
+
+// The slide's speaker-notes shape id and element; throws when slideIndex is past the last slide.
+async function speakerNotesShape(slidesApi, args) {
+    const presentation = await slidesApi.presentations.get({ presentationId: args.presentationId });
+    const allSlides = presentation.data.slides || [];
+    if (args.slideIndex >= allSlides.length) {
+        throw new UserError(`Slide index ${args.slideIndex} out of range (presentation has ${allSlides.length} slides)`);
+    }
+    const notesPage = allSlides[args.slideIndex].slideProperties?.notesPage;
+    const notesObjectId = notesPage?.notesProperties?.speakerNotesObjectId;
+    return { notesObjectId, notesElement: notesPage?.pageElements?.find((el) => el.objectId === notesObjectId) };
+}
 
 export function register(server) {
     // --- Get speaker notes ---
@@ -16,22 +29,11 @@ export function register(server) {
             const slidesApi = await getSlidesClient();
 
             try {
-                const presentation = await slidesApi.presentations.get({ presentationId: args.presentationId });
-                const allSlides = presentation.data.slides || [];
-
-                if (args.slideIndex >= allSlides.length) {
-                    throw new UserError(`Slide index ${args.slideIndex} out of range (presentation has ${allSlides.length} slides)`);
-                }
-
-                const slide = allSlides[args.slideIndex];
-                const notesObjectId = slide.slideProperties?.notesPage?.notesProperties?.speakerNotesObjectId;
+                const { notesObjectId, notesElement } = await speakerNotesShape(slidesApi, args);
 
                 if (!notesObjectId) {
                     return JSON.stringify({ slideIndex: args.slideIndex, notes: '' });
                 }
-
-                const notesPage = slide.slideProperties?.notesPage;
-                const notesElement = notesPage?.pageElements?.find((el) => el.objectId === notesObjectId);
 
                 let notesText = '';
                 if (notesElement?.shape?.text?.textElements) {
@@ -43,8 +45,7 @@ export function register(server) {
                 return JSON.stringify({ slideIndex: args.slideIndex, notes: notesText.trim() });
             } catch (error) {
                 if (error instanceof UserError) throw error;
-                log.error("Error getting speaker notes:", error.message || error);
-                throw wrapOperationError('get speaker notes', error, { status: error?.code });
+                throw slidesFailure(error, log, "Error getting speaker notes:", 'get speaker notes');
             }
         },
     });
@@ -63,22 +64,12 @@ export function register(server) {
             const slidesApi = await getSlidesClient();
 
             try {
-                const presentation = await slidesApi.presentations.get({ presentationId: args.presentationId });
-                const allSlides = presentation.data.slides || [];
-
-                if (args.slideIndex >= allSlides.length) {
-                    throw new UserError(`Slide index ${args.slideIndex} out of range (presentation has ${allSlides.length} slides)`);
-                }
-
-                const slide = allSlides[args.slideIndex];
-                const notesObjectId = slide.slideProperties?.notesPage?.notesProperties?.speakerNotesObjectId;
+                const { notesObjectId, notesElement } = await speakerNotesShape(slidesApi, args);
 
                 if (!notesObjectId) {
                     throw new UserError('This slide does not have a speaker notes object.');
                 }
 
-                const notesPage = slide.slideProperties?.notesPage;
-                const notesElement = notesPage?.pageElements?.find((el) => el.objectId === notesObjectId);
                 const hasExistingText = notesElement?.shape?.text?.textElements?.some((el) => el.textRun?.content);
 
                 const requests = [];
@@ -95,8 +86,7 @@ export function register(server) {
                 return JSON.stringify({ success: true, message: `Updated speaker notes for slide ${args.slideIndex}` });
             } catch (error) {
                 if (error instanceof UserError) throw error;
-                log.error("Error updating speaker notes:", error.message || error);
-                throw wrapOperationError('update speaker notes', error, { status: error?.code });
+                throw slidesFailure(error, log, "Error updating speaker notes:", 'update speaker notes');
             }
         },
     });

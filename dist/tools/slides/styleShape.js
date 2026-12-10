@@ -1,7 +1,7 @@
-import { UserError, wrapOperationError } from '../../errors.js';
+import { UserError } from '../../errors.js';
 import { z } from 'zod';
 import { getSlidesClient } from '../../clients.js';
-import { rgbColor, solidFill } from './colors.js';
+import { rgbColor, solidFill, slidesFailure, RgbParameter, RgbaParameter } from './builders.js';
 
 export function register(server) {
     server.addTool({
@@ -11,21 +11,10 @@ export function register(server) {
         parameters: z.object({
             presentationId: z.string(),
             objectId: z.string(),
-            backgroundColor: z
-                .object({
-                    red: z.number().min(0).max(1).optional(),
-                    green: z.number().min(0).max(1).optional(),
-                    blue: z.number().min(0).max(1).optional(),
-                    alpha: z.number().min(0).max(1).optional(),
-                })
+            backgroundColor: RgbaParameter
                 .optional()
                 .describe('RGBA 0-1.'),
-            outlineColor: z
-                .object({
-                    red: z.number().min(0).max(1).optional(),
-                    green: z.number().min(0).max(1).optional(),
-                    blue: z.number().min(0).max(1).optional(),
-                })
+            outlineColor: RgbParameter
                 .optional()
                 .describe('RGB 0-1.'),
             outlineWeight: z.number().optional().describe('Points.'),
@@ -88,8 +77,7 @@ export function register(server) {
                 });
                 return JSON.stringify({ success: true, message: `Applied styling to shape ${args.objectId}` });
             } catch (error) {
-                log.error("Error styling shape:", error.message || error);
-                throw wrapOperationError('style shape', error, { status: error?.code });
+                throw slidesFailure(error, log, "Error styling shape:", 'style shape');
             }
         },
     });

@@ -1,6 +1,6 @@
-import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getSlidesClient } from '../../clients.js';
+import { slidesFailure } from './builders.js';
 
 export function register(server) {
     server.addTool({
@@ -30,8 +30,7 @@ export function register(server) {
                     message: `Duplicated slide ${args.slideObjectId}${newId ? ` -> ${newId}` : ''}`,
                 });
             } catch (error) {
-                log.error("Error duplicating slide:", error.message || error);
-                throw wrapOperationError('duplicate slide', error, { status: error?.code });
+                throw slidesFailure(error, log, "Error duplicating slide:", 'duplicate slide');
             }
         },
     });

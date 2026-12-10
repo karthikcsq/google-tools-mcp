@@ -1,6 +1,6 @@
-import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getSlidesClient } from '../../clients.js';
+import { slidesFailure } from './builders.js';
 
 export function register(server) {
     server.addTool({
@@ -34,8 +34,7 @@ export function register(server) {
                     message: `Reordered ${args.slideObjectIds.length} slide(s) to index ${args.insertionIndex}`,
                 });
             } catch (error) {
-                log.error("Error reordering slides:", error.message || error);
-                throw wrapOperationError('reorder slides', error, { status: error?.code });
+                throw slidesFailure(error, log, "Error reordering slides:", 'reorder slides');
             }
         },
     });

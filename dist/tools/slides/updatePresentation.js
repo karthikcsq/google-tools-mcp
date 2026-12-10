@@ -1,6 +1,7 @@
-import { UserError, wrapOperationError } from '../../errors.js';
+import { UserError } from '../../errors.js';
 import { z } from 'zod';
 import { getSlidesClient } from '../../clients.js';
+import { slidesFailure } from './builders.js';
 
 export function register(server) {
     server.addTool({
@@ -114,8 +115,7 @@ export function register(server) {
                 );
             } catch (error) {
                 if (error instanceof UserError) throw error;
-                log.error("Error updating presentation:", error.message || error);
-                throw wrapOperationError('update presentation', error, { status: error?.code });
+                throw slidesFailure(error, log, "Error updating presentation:", 'update presentation');
             }
         },
     });

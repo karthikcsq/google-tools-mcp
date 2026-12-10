@@ -1,7 +1,6 @@
-import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getSlidesClient } from '../../clients.js';
-import { solidFill } from './colors.js';
+import { solidFill, slidesFailure, RgbaParameter } from './builders.js';
 
 export function register(server) {
     server.addTool({
@@ -11,13 +10,7 @@ export function register(server) {
         parameters: z.object({
             presentationId: z.string(),
             pageObjectIds: z.array(z.string()).min(1),
-            backgroundColor: z
-                .object({
-                    red: z.number().min(0).max(1).optional(),
-                    green: z.number().min(0).max(1).optional(),
-                    blue: z.number().min(0).max(1).optional(),
-                    alpha: z.number().min(0).max(1).optional(),
-                })
+            backgroundColor: RgbaParameter
                 .describe('RGBA 0-1.'),
         }),
         execute: async (args, { log }) => {
@@ -42,8 +35,7 @@ export function register(server) {
                 });
                 return JSON.stringify({ success: true, message: `Set background for ${args.pageObjectIds.length} slide(s)` });
             } catch (error) {
-                log.error("Error setting background:", error.message || error);
-                throw wrapOperationError('set background', error, { status: error?.code });
+                throw slidesFailure(error, log, "Error setting background:", 'set background');
             }
         },
     });
