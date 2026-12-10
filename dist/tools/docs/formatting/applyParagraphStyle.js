@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { publicError, isPublicError, wrapOperationError } from '../../../errors.js';
 import { getDocsClient } from '../../../clients.js';
-import { ApplyParagraphStyleToolParameters, ParagraphStyleParameters, NotImplementedError, } from '../../../types.js';
+import { ApplyParagraphStyleToolParameters, ParagraphStyleParameters, } from '../../../types.js';
 import * as GDocsHelpers from '../../../googleDocsApiHelpers.js';
 import { ReadHandleParameter, beginDocsMutation } from '../../../docsHandles.js';
 
@@ -313,8 +313,6 @@ export function register(server) {
                 log.error("Error applying paragraph style in doc", `${args.documentId}:`);
                 log.error("Paragraph style operation failed:", error.stack || error.message || error);
                 if (isPublicError(error))
-                    throw error;
-                if (error instanceof NotImplementedError)
                     throw error;
                 // Provide a more helpful error message
 throw wrapOperationError('apply document paragraph style', error, { status: error?.code });

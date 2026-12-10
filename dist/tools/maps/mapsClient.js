@@ -1,4 +1,4 @@
-import { UserError, recoveryError, redactDiagnostic, registerSecret, wrapOperationError } from '../../errors.js';
+import { UserError, recoveryError, registerSecret, wrapOperationError } from '../../errors.js';
 
 let registeredMapsKey = null;
 let unregisterMapsKey = null;
@@ -15,24 +15,6 @@ export function getMapsApiKey() {
     if (!apiKey) throw new UserError('Set GOOGLE_MAPS_API_KEY to use Maps tools. This must be a Google Maps Platform API key, separate from Google OAuth.');
     registerMapsApiKey(apiKey);
     return apiKey;
-}
-
-// Generic query-string secret patterns (key=, api_key=, apikey=, access_token=, token=),
-// so future call sites that embed a credential in a URL are covered even if the exact
-// param name changes.
-const SECRET_QUERY_PARAM_PATTERN = /([?&](?:key|api[_-]?key|access_token|token)=)[^&\s'"]+/gi;
-
-// Scrubs the live GOOGLE_MAPS_API_KEY value (if set) plus any key-shaped query-string
-// parameter out of a string before it can reach a caller-visible UserError. This is the
-// single boundary every mapsFetch error path routes through, so no code path (geocoding's
-// URL-embedded key, a future endpoint, a raw network error whose message happens to quote
-// the failed URL) can leak the credential to the MCP caller or its logs.
-export function redactSecrets(text) {
-    if (typeof text !== 'string') return text;
-    const apiKey = process.env.GOOGLE_MAPS_API_KEY;
-    if (apiKey) registerMapsApiKey(apiKey);
-    const redacted = redactDiagnostic(text);
-    return String(redacted).replace(SECRET_QUERY_PARAM_PATTERN, '$1[REDACTED]');
 }
 
 export function mapsApiNameForUrl(url) {
