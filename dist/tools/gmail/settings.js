@@ -11,53 +11,44 @@ import { getGmailClient } from '../../clients.js';
 // Each handler reproduces the exact underlying gmail.users.settings.* call the
 // former granular tool made, so this is a surface reshape, not a behavior change.
 // ---------------------------------------------------------------------------
+const simpleSetting = (name) => ({
+    get: (gmail) => gmail.users.settings[`get${name}`]({ userId: 'me' }),
+    update: (gmail, payload) => gmail.users.settings[`update${name}`]({ userId: 'me', requestBody: payload }),
+});
+// gmail.users.settings.<collection>.<method>, addressed by the payload's email field or given the payload as its body.
+const byEmail = (collection, method, field) => (gmail, payload) => gmail.users.settings[collection][method]({ userId: 'me', [field]: payload[field] });
+const withBody = (collection, method) => (gmail, payload) => gmail.users.settings[collection][method]({ userId: 'me', requestBody: payload });
+const listAll = (collection) => (gmail) => gmail.users.settings[collection].list({ userId: 'me' });
+const sendAsWrite = (method) => (gmail, payload) => {
+    const { sendAsEmail, ...body } = payload;
+    return gmail.users.settings.sendAs[method]({ userId: 'me', sendAsEmail, requestBody: body });
+};
 const SETTINGS_OPS = {
-    imap: {
-        get: (gmail) => gmail.users.settings.getImap({ userId: 'me' }),
-        update: (gmail, payload) => gmail.users.settings.updateImap({ userId: 'me', requestBody: payload }),
-    },
-    pop: {
-        get: (gmail) => gmail.users.settings.getPop({ userId: 'me' }),
-        update: (gmail, payload) => gmail.users.settings.updatePop({ userId: 'me', requestBody: payload }),
-    },
-    vacation: {
-        get: (gmail) => gmail.users.settings.getVacation({ userId: 'me' }),
-        update: (gmail, payload) => gmail.users.settings.updateVacation({ userId: 'me', requestBody: payload }),
-    },
-    language: {
-        get: (gmail) => gmail.users.settings.getLanguage({ userId: 'me' }),
-        update: (gmail, payload) => gmail.users.settings.updateLanguage({ userId: 'me', requestBody: payload }),
-    },
-    autoForwarding: {
-        get: (gmail) => gmail.users.settings.getAutoForwarding({ userId: 'me' }),
-        update: (gmail, payload) => gmail.users.settings.updateAutoForwarding({ userId: 'me', requestBody: payload }),
-    },
+    imap: simpleSetting('Imap'),
+    pop: simpleSetting('Pop'),
+    vacation: simpleSetting('Vacation'),
+    language: simpleSetting('Language'),
+    autoForwarding: simpleSetting('AutoForwarding'),
     forwardingAddress: {
-        get: (gmail, payload) => gmail.users.settings.forwardingAddresses.get({ userId: 'me', forwardingEmail: payload.forwardingEmail }),
-        list: (gmail) => gmail.users.settings.forwardingAddresses.list({ userId: 'me' }),
-        create: (gmail, payload) => gmail.users.settings.forwardingAddresses.create({ userId: 'me', requestBody: payload }),
-        delete: (gmail, payload) => gmail.users.settings.forwardingAddresses.delete({ userId: 'me', forwardingEmail: payload.forwardingEmail }),
+        get: byEmail('forwardingAddresses', 'get', 'forwardingEmail'),
+        list: listAll('forwardingAddresses'),
+        create: withBody('forwardingAddresses', 'create'),
+        delete: byEmail('forwardingAddresses', 'delete', 'forwardingEmail'),
     },
     delegate: {
-        get: (gmail, payload) => gmail.users.settings.delegates.get({ userId: 'me', delegateEmail: payload.delegateEmail }),
-        list: (gmail) => gmail.users.settings.delegates.list({ userId: 'me' }),
+        get: byEmail('delegates', 'get', 'delegateEmail'),
+        list: listAll('delegates'),
         create: (gmail, payload) => gmail.users.settings.delegates.create({ userId: 'me', requestBody: { delegateEmail: payload.delegateEmail } }),
-        delete: (gmail, payload) => gmail.users.settings.delegates.delete({ userId: 'me', delegateEmail: payload.delegateEmail }),
+        delete: byEmail('delegates', 'delete', 'delegateEmail'),
     },
     sendAs: {
-        get: (gmail, payload) => gmail.users.settings.sendAs.get({ userId: 'me', sendAsEmail: payload.sendAsEmail }),
-        list: (gmail) => gmail.users.settings.sendAs.list({ userId: 'me' }),
-        create: (gmail, payload) => gmail.users.settings.sendAs.create({ userId: 'me', requestBody: payload }),
-        patch: (gmail, payload) => {
-            const { sendAsEmail, ...body } = payload;
-            return gmail.users.settings.sendAs.patch({ userId: 'me', sendAsEmail, requestBody: body });
-        },
-        update: (gmail, payload) => {
-            const { sendAsEmail, ...body } = payload;
-            return gmail.users.settings.sendAs.update({ userId: 'me', sendAsEmail, requestBody: body });
-        },
-        delete: (gmail, payload) => gmail.users.settings.sendAs.delete({ userId: 'me', sendAsEmail: payload.sendAsEmail }),
-        verify: (gmail, payload) => gmail.users.settings.sendAs.verify({ userId: 'me', sendAsEmail: payload.sendAsEmail }),
+        get: byEmail('sendAs', 'get', 'sendAsEmail'),
+        list: listAll('sendAs'),
+        create: withBody('sendAs', 'create'),
+        patch: sendAsWrite('patch'),
+        update: sendAsWrite('update'),
+        delete: byEmail('sendAs', 'delete', 'sendAsEmail'),
+        verify: byEmail('sendAs', 'verify', 'sendAsEmail'),
     },
 };
 
@@ -80,6 +71,10 @@ const sendAsProfileFields = {
     isPrimary: z.boolean().optional().describe('Whether this is the primary address'),
     treatAsAlias: z.boolean().optional().describe('Whether Gmail treats this as an alias'),
 };
+const forwardingEmail = z.object({ forwardingEmail: z.string() });
+const delegateEmail = z.object({ delegateEmail: z.string() });
+const sendAsEmail = z.object({ sendAsEmail: z.string() });
+const sendAsProfile = sendAsEmail.extend(sendAsProfileFields);
 const PAYLOAD_SCHEMAS = {
     imap: {
         update: z.object({
@@ -115,24 +110,9 @@ const PAYLOAD_SCHEMAS = {
             disposition: z.enum(['leaveInInbox', 'archive', 'trash', 'markRead']),
         }),
     },
-    forwardingAddress: {
-        get: z.object({ forwardingEmail: z.string() }),
-        create: z.object({ forwardingEmail: z.string() }),
-        delete: z.object({ forwardingEmail: z.string() }),
-    },
-    delegate: {
-        get: z.object({ delegateEmail: z.string() }),
-        create: z.object({ delegateEmail: z.string() }),
-        delete: z.object({ delegateEmail: z.string() }),
-    },
-    sendAs: {
-        get: z.object({ sendAsEmail: z.string() }),
-        delete: z.object({ sendAsEmail: z.string() }),
-        verify: z.object({ sendAsEmail: z.string() }),
-        create: z.object({ sendAsEmail: z.string(), ...sendAsProfileFields }),
-        patch: z.object({ sendAsEmail: z.string(), ...sendAsProfileFields }),
-        update: z.object({ sendAsEmail: z.string(), ...sendAsProfileFields }),
-    },
+    forwardingAddress: { get: forwardingEmail, create: forwardingEmail, delete: forwardingEmail },
+    delegate: { get: delegateEmail, create: delegateEmail, delete: delegateEmail },
+    sendAs: { get: sendAsEmail, delete: sendAsEmail, verify: sendAsEmail, create: sendAsProfile, patch: sendAsProfile, update: sendAsProfile },
 };
 
 function formatZodIssues(issues) {
