@@ -41,7 +41,7 @@ describe('listFolderContents recursive traversal', () => {
             folders: [{ id: 'child', name: 'Child', modifiedTime: '2026-01-01' }],
             files: [{ id: 'note', name: 'note.txt', mimeType: 'text/plain', modifiedTime: '2026-01-02' }],
             truncated: false,
-        }, null, 2));
+        }));
         expect(list).toHaveBeenCalledWith(expect.objectContaining({ q: "'ro\\'ot' in parents and trashed=false", pageSize: 50 }));
         expect(get).toHaveBeenCalledTimes(1);
     });

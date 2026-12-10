@@ -1,32 +1,30 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { publicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDocsClient } from '../../clients.js';
 import { DocumentIdParameter } from '../../types.js';
 import * as GDocsHelpers from '../../googleDocsApiHelpers.js';
-import { docsJsonToMarkdown } from '../../markdown-transformer/index.js';
-import { guardMutation } from '../../readTracker.js';
 import { ReadHandleParameter, beginDocsMutation, docsSnapshotFetchers } from '../../docsHandles.js';
+import { docsContentGuard } from './contentGuard.js';
 export function register(server) {
     server.addTool({
         name: 'deleteRange',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description: "Deletes content within a character range [startIndex, endIndex) from a document. Use readDocument with format='index' to determine index positions — it returns a compact structural map with the exact start/end of every element. " +
-            'If the document changed after you read it, this call is refused unless the change landed strictly after the end of the range: explicit indices carry no anchor to re-resolve, so an edit before them silently moves the content they addressed. The refusal names what changed and where.',
+        description: "Delete the range [startIndex, endIndex) from a Google Doc. Find indices with readDocument format='index'. If the document changed since your read, the call is refused unless the change was after the range.",
         parameters: DocumentIdParameter.extend({
             startIndex: z
                 .number()
                 .int()
                 .min(1)
-                .describe('1-based character index within the document body. The start of the range to delete (inclusive).'),
+                .describe('Inclusive, 1-based.'),
             endIndex: z
                 .number()
                 .int()
                 .min(1)
-                .describe('1-based character index within the document body. The end of the range to delete (exclusive).'),
+                .describe('Exclusive.'),
             tabId: z
                 .string()
-                .optional()
-                .describe('The ID of the specific tab to delete from. If not specified, deletes from the first tab (or legacy document.body for documents without tabs).'),
+                .optional(),
             readHandle: ReadHandleParameter,
         }).refine((data) => data.endIndex > data.startIndex, {
             message: 'endIndex must be greater than startIndex',
@@ -53,37 +51,14 @@ export function register(server) {
                 },
                 fetchRevisionId,
                 fetchSnapshot,
-                legacyGuard: () => guardMutation(args.documentId, {
-                    contentFetcher: async () => {
-                        const current = await docs.documents.get({ documentId: args.documentId });
-                        // Return the revision this content came from alongside the
-                        // content itself so guardMutation can refresh both together
-                        // instead of leaving revisionId stale after a diff (see
-                        // readTracker.js guardMutation for why that matters).
-                        return { content: docsJsonToMarkdown(current.data), revisionId: current.data.revisionId };
-                    },
-                }),
+                legacyGuard: docsContentGuard(docs, args.documentId),
             });
             log.info("Deleting range", `${args.startIndex}-${args.endIndex} in doc ${args.documentId}${args.tabId ? ` (tab: ${args.tabId})` : ''}`);
             if (args.endIndex <= args.startIndex) {
                 throw publicError('End index must be greater than start index for deletion.');
             }
             try {
-                // If tabId is specified, verify the tab exists
-                if (args.tabId) {
-                    const docInfo = await docs.documents.get({
-                        documentId: args.documentId,
-                        includeTabsContent: true,
-                        fields: 'tabs(tabProperties,documentTab)',
-                    });
-                    const targetTab = GDocsHelpers.findTabById(docInfo.data, args.tabId);
-                    if (!targetTab) {
-                        throw publicError(`Tab with ID "${args.tabId}" not found in document.`);
-                    }
-                    if (!targetTab.documentTab) {
-                        throw publicError(`Tab "${args.tabId}" does not have content (may not be a document tab).`);
-                    }
-                }
+                if (args.tabId) await GDocsHelpers.assertDocumentTab(docs, args.documentId, args.tabId);
                 const range = {
                     startIndex: args.startIndex,
                     endIndex: args.endIndex,
@@ -103,9 +78,7 @@ export function register(server) {
             }
             catch (error) {
                 log.error("Error deleting range in doc", `${args.documentId}: ${error.message || error}`);
-                if (isPublicError(error))
-                    throw error;
-throw wrapOperationError('delete document range', error, { status: error?.code });
+                throw toolError(error, 'delete document range');
             }
         },
     });

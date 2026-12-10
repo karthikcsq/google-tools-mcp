@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getCalendarClient } from '../../clients.js';
 
@@ -6,23 +7,19 @@ export function register(server) {
     server.addTool({
         name: 'moveEvent',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description:
-            'Moves an event from one calendar to another. The event is removed from the source calendar and added to the destination.',
+        description: 'Move an event to another calendar.',
         parameters: z.object({
-            event_id: z.string().describe('The event ID to move.'),
+            event_id: z.string(),
             source_calendar_id: z
                 .string()
                 .optional()
-                .default('primary')
-                .describe('Calendar ID the event is currently in. Defaults to "primary".'),
+                .default('primary'),
             destination_calendar_id: z
-                .string()
-                .describe('Calendar ID to move the event to.'),
+                .string(),
             send_updates: z
                 .enum(['all', 'externalOnly', 'none'])
                 .optional()
-                .default('all')
-                .describe('Who to send email notifications to: "all" = all attendees (default), "externalOnly" = non-Google Calendar attendees only, "none" = no emails.'),
+                .default('all'),
         }),
         execute: async (args, { log }) => {
             const calendar = await getCalendarClient();
@@ -39,29 +36,20 @@ export function register(server) {
                 });
 
                 const event = response.data;
-                return JSON.stringify(
-                    {
-                        success: true,
-                        id: event.id,
-                        summary: event.summary,
-                        movedTo: args.destination_calendar_id,
-                        htmlLink: event.htmlLink,
-                    },
-                    null,
-                    2
-                );
+                return JSON.stringify({
+                    success: true,
+                    id: event.id,
+                    summary: event.summary,
+                    movedTo: args.destination_calendar_id,
+                    htmlLink: event.htmlLink,
+                });
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error moving event:", error.message || error);
-                if (error.code === 404)
-                    throw publicError(
-                        'Event or calendar not found. Check the event_id and calendar IDs.', error
-                    );
-                if (error.code === 403)
-                    throw publicError(
-                        'Permission denied. You need edit access to both source and destination calendars.', error
-                    );
-throw wrapOperationError('move calendar event', error, { status: error?.code });
+                throw toolError(error, 'move calendar event', {
+                    404: 'Event or calendar not found. Check the event_id and calendar IDs.',
+                    403: 'Permission denied. You need edit access to both source and destination calendars.',
+                });
             }
         },
     });

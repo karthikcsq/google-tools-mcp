@@ -45,8 +45,6 @@ export function formatInsertResult(result) {
 /**
  * Fetches a Google Document and returns its content as a markdown string.
  *
- * @param docs - An authenticated Google Docs API client
- * @param documentId - The document ID (from the URL)
  * @param options - Optional: tabId to target a specific tab
  * @returns The document content as markdown
  */
@@ -82,9 +80,6 @@ export async function extractMarkdown(docs, documentId, options) {
  * Handles the full pipeline: markdown parsing, request generation, and batch
  * execution against the Docs API. Callers never see raw API requests.
  *
- * @param docs - An authenticated Google Docs API client
- * @param documentId - The document ID
- * @param markdown - The markdown content to insert
  * @param options - Optional: startIndex (default 1), tabId
  * @returns Debug metadata about the operation (request counts, timing, API calls)
  */
@@ -112,7 +107,6 @@ export async function insertMarkdown(docs, documentId, markdown, options) {
     };
     const { requests, warnings } = convertMarkdownToRequests(markdown, startIndex, tabId, conversionOptions);
     const parseElapsedMs = Math.round(performance.now() - parseStart);
-    // Count requests by type
     const requestsByType = {};
     for (const r of requests) {
         const type = Object.keys(r)[0];

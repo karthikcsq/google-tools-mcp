@@ -354,58 +354,44 @@ export async function withAuthRetry(fn) {
 }
 
 // --- Individual client getters ---
+function requireClient(client, label) {
+    if (!client) throw publicError(`${label} is not initialized.`);
+    return client;
+}
 export async function getDocsClient() {
-    const { googleDocs: docs } = await initializeGoogleClient();
-    if (!docs) throw publicError('Google Docs client is not initialized.');
-    return docs;
+    return requireClient((await initializeGoogleClient()).googleDocs, 'Google Docs client');
 }
 
 export async function getDriveClient() {
-    const { googleDrive: drive } = await initializeGoogleClient();
-    if (!drive) throw publicError('Google Drive client is not initialized.');
-    return drive;
+    return requireClient((await initializeGoogleClient()).googleDrive, 'Google Drive client');
 }
 
 export async function getSheetsClient() {
-    const { googleSheets: sheets } = await initializeGoogleClient();
-    if (!sheets) throw publicError('Google Sheets client is not initialized.');
-    return sheets;
+    return requireClient((await initializeGoogleClient()).googleSheets, 'Google Sheets client');
 }
 
 export async function getAuthClient() {
-    const { authClient: client } = await initializeGoogleClient();
-    if (!client) throw publicError('Auth client is not initialized.');
-    return client;
+    return requireClient((await initializeGoogleClient()).authClient, 'Auth client');
 }
 
 export async function getScriptClient() {
-    const { googleScript: script } = await initializeGoogleClient();
-    if (!script) throw publicError('Google Script client is not initialized.');
-    return script;
+    return requireClient((await initializeGoogleClient()).googleScript, 'Google Script client');
 }
 
 export async function getGmailClient() {
-    const { gmailClient: gmail } = await initializeGmailClient();
-    if (!gmail) throw publicError('Gmail client is not initialized.');
-    return gmail;
+    return requireClient((await initializeGmailClient()).gmailClient, 'Gmail client');
 }
 
 export async function getCalendarClient() {
-    const { calendarClient: calendar } = await initializeCalendarClient();
-    if (!calendar) throw publicError('Google Calendar client is not initialized.');
-    return calendar;
+    return requireClient((await initializeCalendarClient()).calendarClient, 'Google Calendar client');
 }
 
 export async function getFormsClient() {
-    const { formsClient: forms } = await initializeFormsClient();
-    if (!forms) throw publicError('Google Forms client is not initialized.');
-    return forms;
+    return requireClient((await initializeFormsClient()).formsClient, 'Google Forms client');
 }
 
 export async function getSlidesClient() {
-    const { slidesClient: slides } = await initializeSlidesClient();
-    if (!slides) throw publicError('Google Slides client is not initialized.');
-    return slides;
+    return requireClient((await initializeSlidesClient()).slidesClient, 'Google Slides client');
 }
 
 // --- Tasks client ---
@@ -417,7 +403,5 @@ export async function initializeTasksClient() {
 }
 
 export async function getTasksClient() {
-    const { tasksClient: tasks } = await initializeTasksClient();
-    if (!tasks) throw publicError('Google Tasks client is not initialized.');
-    return tasks;
+    return requireClient((await initializeTasksClient()).tasksClient, 'Google Tasks client');
 }

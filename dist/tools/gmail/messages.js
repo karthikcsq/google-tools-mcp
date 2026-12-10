@@ -3,40 +3,20 @@ import { getMissingScope } from '../../authScopes.js';
 import { describeGoogleFailure } from '../../errors.js';
 import { z } from 'zod';
 import { getGmailClient } from '../../clients.js';
-import { processMessagePart, constructRawMessage, constructRawMessageWithAttachments, findHeader, formatEmailList, getNestedHistory, getPlainTextBody, isHtmlBody, formatMessageForOutput } from '../../helpers.js';
+import { TrashParameters, trashEach } from './trash.js';
+import { composeFields, buildRawMessage, AttachmentsParameter } from './compose.js';
+import { processMessagePart, findHeader, formatEmailList, getNestedHistory, getPlainTextBody, isHtmlBody, formatMessageForOutput } from '../../helpers.js';
 import { assembleMultipart, assembleSinglePart, encodeAddressList, encodeHeaderValue, foldHeader, toBase64Url } from '../../mime.js';
 
 export function register(server) {
     server.addTool({
         name: 'sendMessage',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description: 'Send an email message to specified recipients. Use sendDraft to deliver a saved draft or replyMessage to answer an existing message. Set quoteThread to append the prior message when composing a threaded reply (default false).',
-        parameters: z.object({
-            raw: z.string().optional().describe("The entire email message in base64url encoded RFC 2822 format, ignores to, cc, bcc, subject, body if provided"),
-            threadId: z.string().optional().describe("The thread ID to associate this message with"),
-            quoteThread: z.boolean().optional().describe("Append a quote when composing with threadId. Defaults to false. Ignored with raw."),
-            to: z.array(z.string()).optional().describe("List of recipient email addresses. Each entry must be either 'addr@example.com' or 'Display Name <addr@example.com>'; non-ASCII display names are RFC 2047 encoded automatically. Other RFC 5322 forms (groups, comments, a quoted display name containing a '<') are sent through unencoded."),
-            cc: z.array(z.string()).optional().describe("List of CC recipient email addresses"),
-            bcc: z.array(z.string()).optional().describe("List of BCC recipient email addresses"),
-            subject: z.string().optional().describe("The subject of the email"),
-            body: z.string().optional().describe("The body of the email. Supports plain text or HTML (auto-detected). Use HTML tags like <p>, <br>, <b> for formatted emails."),
-            attachments: z.array(z.object({
-                filename: z.string().describe("Attachment file name"),
-                mimeType: z.string().describe("MIME type of the attachment. Must be an RFC 2045 media type of the form 'type/subtype' (e.g. 'application/pdf'); anything else is rejected."),
-                base64Data: z.string().describe("Base64 encoded attachment data"),
-            })).optional().describe("File attachments to include"),
-            includeBodyHtml: z.boolean().optional().describe("Whether to include the parsed HTML in the return for each body"),
-        }),
+        description: 'Send a new email. Use sendDraft for a saved draft, replyMessage to answer a message.',
+        parameters: z.object(composeFields),
         execute: async (params) => {
             const gmail = await getGmailClient();
-            let raw = params.raw;
-            if (!raw) {
-                if (params.attachments?.length) {
-                    raw = await constructRawMessageWithAttachments(gmail, params);
-                } else {
-                    raw = await constructRawMessage(gmail, params);
-                }
-            }
+            const raw = await buildRawMessage(gmail, params);
             const sendParams = { userId: 'me', requestBody: { raw } };
             if (params.threadId && sendParams.requestBody) {
                 sendParams.requestBody.threadId = params.threadId;
@@ -52,39 +32,31 @@ export function register(server) {
     server.addTool({
         name: 'replyMessage',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description: 'Reply to a message. Use forwardMessage to share the original with new recipients. Automatically handles To/Cc recipients, subject prefix, threading headers, and quoted content. Use replyAll to include all original recipients.',
+        description: 'Reply to a message, handling recipients, subject, threading and quoting. replyAll includes all original recipients. Use forwardMessage for new recipients.',
         parameters: z.object({
-            messageId: z.string().describe("The ID of the message to reply to"),
-            body: z.string().describe("The reply body text. Supports plain text or HTML (auto-detected). Use HTML tags like <p>, <br>, <b> for formatted replies."),
-            replyAll: z.boolean().optional().describe("If true, reply to all original recipients (To + Cc minus yourself). Default: false"),
-            to: z.array(z.string()).optional().describe("Override recipient list (if omitted, replies to sender or Reply-To). Each entry must be either 'addr@example.com' or 'Display Name <addr@example.com>'; non-ASCII display names are RFC 2047 encoded automatically. Other RFC 5322 forms (groups, comments, a quoted display name containing a '<') are sent through unencoded."),
-            cc: z.array(z.string()).optional().describe("Override CC list (if omitted and replyAll, uses original To + Cc minus yourself)"),
-            bcc: z.array(z.string()).optional().describe("Optional BCC recipients"),
-            attachments: z.array(z.object({
-                filename: z.string().describe("Attachment file name"),
-                mimeType: z.string().describe("MIME type of the attachment. Must be an RFC 2045 media type of the form 'type/subtype' (e.g. 'application/pdf'); anything else is rejected."),
-                base64Data: z.string().describe("Base64 encoded attachment data"),
-            })).optional().describe("Optional attachments to include in the reply"),
-            includeBodyHtml: z.boolean().optional().describe("Whether to include the parsed HTML in the return"),
+            messageId: z.string(),
+            body: z.string().describe('Plain text or HTML (auto-detected).'),
+            replyAll: z.boolean().optional(),
+            to: z.array(z.string()).optional().describe("Default the sender or Reply-To. 'addr@example.com' or 'Name <addr@example.com>'."),
+            cc: z.array(z.string()).optional(),
+            bcc: z.array(z.string()).optional(),
+            attachments: AttachmentsParameter,
+            includeBodyHtml: z.boolean().optional(),
         }),
         execute: async (params) => {
             const gmail = await getGmailClient();
-            // Fetch original message
             const { data: original } = await gmail.users.messages.get({ userId: 'me', id: params.messageId, format: 'full' });
             const headers = original.payload?.headers || [];
             const threadId = original.threadId;
-            // Get sender info for quoted content
             const fromHeader = findHeader(headers, 'reply-to') || findHeader(headers, 'from');
             const dateHeader = findHeader(headers, 'date');
             const originalSubject = findHeader(headers, 'subject') || '';
             const messageIdHeader = findHeader(headers, 'message-id');
             const referencesHeader = findHeader(headers, 'references');
-            // Build subject
             let subject = originalSubject;
             if (!subject.toLowerCase().startsWith('re:')) {
                 subject = `Re: ${subject}`;
             }
-            // Build recipients
             let to = params.to;
             let cc = params.cc;
             if (!to) {
@@ -102,11 +74,9 @@ export function register(server) {
                 // Remove the sender from CC since they're in To
                 cc = allRecipients.filter(email => !to.some(t => email.toLowerCase().includes(t.toLowerCase())));
             }
-            // Build threading headers
             const references = [];
             if (referencesHeader) references.push(...referencesHeader.split(' '));
             if (messageIdHeader) references.push(messageIdHeader);
-            // Build quoted content from the original message
             let quotedContent = '';
             if (original.payload) {
                 const originalBody = getNestedHistory(original.payload);
@@ -145,31 +115,28 @@ export function register(server) {
     server.addTool({
         name: 'forwardMessage',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description: 'Forward a message to new recipients. Use replyMessage to respond in the original conversation. Includes the original message body as quoted content and re-attaches any original attachments.',
+        description: 'Forward a message with its body quoted and attachments re-attached. Use replyMessage to answer in the conversation.',
         parameters: z.object({
-            messageId: z.string().describe("The ID of the message to forward"),
-            to: z.array(z.string()).describe("Recipient email addresses to forward to. Each entry must be either 'addr@example.com' or 'Display Name <addr@example.com>'; non-ASCII display names are RFC 2047 encoded automatically. Other RFC 5322 forms (groups, comments, a quoted display name containing a '<') are sent through unencoded."),
-            cc: z.array(z.string()).optional().describe("CC recipient email addresses"),
-            bcc: z.array(z.string()).optional().describe("BCC recipient email addresses"),
-            body: z.string().optional().describe("Optional commentary to prepend above the forwarded content. Supports plain text or HTML (auto-detected)."),
-            includeAttachments: z.boolean().optional().describe("Whether to include original attachments. Default: true"),
-            includeBodyHtml: z.boolean().optional().describe("Whether to include the parsed HTML in the return"),
+            messageId: z.string(),
+            to: z.array(z.string()).describe("'addr@example.com' or 'Name <addr@example.com>'."),
+            cc: z.array(z.string()).optional(),
+            bcc: z.array(z.string()).optional(),
+            body: z.string().optional().describe('Text above the forwarded message.'),
+            includeAttachments: z.boolean().optional(),
+            includeBodyHtml: z.boolean().optional(),
         }),
         execute: async (params) => {
             const gmail = await getGmailClient();
-            // Fetch original message
             const { data: original } = await gmail.users.messages.get({ userId: 'me', id: params.messageId, format: 'full' });
             const headers = original.payload?.headers || [];
             const originalSubject = findHeader(headers, 'subject') || '';
             const fromHeader = findHeader(headers, 'from') || '';
             const dateHeader = findHeader(headers, 'date') || '';
             const toHeader = findHeader(headers, 'to') || '';
-            // Build subject
             let subject = originalSubject;
             if (!subject.toLowerCase().startsWith('fwd:')) {
                 subject = `Fwd: ${subject}`;
             }
-            // Build forwarded content
             const originalBody = original.payload ? getPlainTextBody(original.payload) : '';
             let forwardedContent = [
                 '---------- Forwarded message ---------',
@@ -181,7 +148,6 @@ export function register(server) {
                 originalBody,
             ].join('\n');
             const fullBody = (params.body ? params.body + '\n\n' : '') + forwardedContent;
-            // Collect original attachments
             const attachments = [];
             const includeAttachments = params.includeAttachments !== false;
             if (includeAttachments && original.payload) {
@@ -197,7 +163,6 @@ export function register(server) {
                 };
                 collectAttachments(original.payload);
             }
-            // Fetch attachment data
             const attachmentParts = [];
             for (const att of attachments) {
                 const { data: attData } = await gmail.users.messages.attachments.get({
@@ -211,7 +176,6 @@ export function register(server) {
                     base64Data: attData.data,
                 });
             }
-            // Build raw message
             const msgHeaders = [];
             msgHeaders.push(foldHeader('To', encodeAddressList(params.to)));
             if (params.cc?.length) msgHeaders.push(foldHeader('Cc', encodeAddressList(params.cc)));
@@ -236,16 +200,13 @@ export function register(server) {
     server.addTool({
         name: 'getMessage',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: "Fetch one Gmail message by ID. " +
-            "Use getThread for its conversation or batchGetMessages for several IDs. " +
-            "Clean mode removes quoted reply history by default. " +
-            "Full mode returns the raw MIME tree with decoded text bodies limited by maxBodyChars.",
+        description: 'Fetch one Gmail message. Use getThread for its conversation, batchGetMessages for several IDs.',
         parameters: z.object({
-            id: z.string().describe("The ID of the message to retrieve"),
-            format: z.enum(['full', 'clean', 'metadata']).optional().default('clean').describe("Response format: clean (default), metadata (headers only), or full (raw MIME tree)"),
-            maxBodyChars: z.number().optional().default(3000).describe("Max decoded chars per text body — the message body in clean mode, each MIME text part in full mode; not a whole-response cap. Truncated text carries bodyTruncated + totalChars; oversized undecoded parts (e.g. HTML) are omitted with a totalChars note. 0 = unlimited."),
-            includeQuoted: z.boolean().optional().default(false).describe("In clean mode: include quoted reply history. Default false."),
-            includeBodyHtml: z.boolean().optional().describe("In full mode only: whether to include parsed HTML body parts"),
+            id: z.string(),
+            format: z.enum(['full', 'clean', 'metadata']).optional().default('clean').describe('clean strips quoted history; metadata is headers only; full is the MIME tree.'),
+            maxBodyChars: z.number().optional().default(3000).describe('Per text body, not per response; 0 = unlimited.'),
+            includeQuoted: z.boolean().optional().default(false),
+            includeBodyHtml: z.boolean().optional().describe('full format only.'),
         }),
         execute: async (params) => {
             const gmail = await getGmailClient();
@@ -257,26 +218,18 @@ export function register(server) {
     server.addTool({
         name: 'listMessages',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: "Search or page through individual Gmail messages. " +
-            "Use listThreads for conversations or batchGetMessages for known IDs. " +
-            "Clean mode removes quoted reply history by default. " +
-            "Full mode limits decoded text bodies with maxBodyChars. " +
-            "Omit format to get bare IDs only. resultSizeEstimate is approximate. countOnly ignores maxResults and format. " +
-            "It enumerates unique matching IDs from pageToken (or the beginning), up to 20 pages or 10 seconds, returning total on completion or lowerBound on interruption. " +
-            "Resumed scans return counted and resumed: true. complete indicates whether the last page was reached. " +
-            "For incomplete scans, continue with nextPageToken. " +
-            "If absent, zero IDs were counted and you can retry from the beginning.",
+        description: 'Search Gmail messages (Gmail search syntax in q). Use listThreads for conversations, batchGetMessages for known IDs. Without format returns IDs only. countOnly counts matches (up to 20 pages or 10 s; resume with nextPageToken when complete is false). On resume, counted covers only that scan, even with complete:true.',
         parameters: z.object({
-            countOnly: z.boolean().optional().describe("Count matching IDs without retrieving message details."),
-            maxResults: z.number().optional().describe("Maximum number of messages to return (1-500)"),
-            pageToken: z.string().optional().describe("Page token to retrieve a specific page of results"),
-            q: z.string().optional().describe("Only return messages matching the specified query (same format as Gmail search box)"),
-            labelIds: z.array(z.string()).optional().describe("Only return messages with labels that match all specified label IDs"),
-            includeSpamTrash: z.boolean().optional().describe("Include messages from SPAM and TRASH"),
-            format: z.enum(['full', 'clean', 'metadata']).optional().describe("When set, auto-fetches full message details. metadata=headers only (default when set), clean=with body, full=raw MIME tree."),
-            maxBodyChars: z.number().optional().default(3000).describe("Max decoded chars per text body — per message in clean mode, per MIME text part in full mode; not a whole-response cap. Oversized undecoded parts (e.g. HTML) are omitted with a totalChars note. 0 = unlimited."),
-            includeQuoted: z.boolean().optional().default(false).describe("In clean mode: include quoted reply history. Default false."),
-            includeBodyHtml: z.boolean().optional().describe("In full mode only: whether to include parsed HTML body parts"),
+            countOnly: z.boolean().optional(),
+            maxResults: z.number().optional(),
+            pageToken: z.string().optional(),
+            q: z.string().optional(),
+            labelIds: z.array(z.string()).optional().describe('Must have all of these.'),
+            includeSpamTrash: z.boolean().optional(),
+            format: z.enum(['full', 'clean', 'metadata']).optional().describe('Also fetch each message: metadata, clean (with body) or full.'),
+            maxBodyChars: z.number().optional().default(3000).describe('Per text body, not per response; 0 = unlimited.'),
+            includeQuoted: z.boolean().optional().default(false),
+            includeBodyHtml: z.boolean().optional().describe('full format only.'),
         }),
         execute: async (params) => {
             const gmail = await getGmailClient();
@@ -324,13 +277,11 @@ export function register(server) {
     server.addTool({
         name: 'modifyMessage',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
-        description: "Change labels on selected Gmail messages. " +
-            "Use modifyThread to label a conversation. " +
-            "Pass a single id or an array of ids.",
+        description: 'Add or remove labels on messages. Use modifyThread for a conversation.',
         parameters: z.object({
-            ids: z.union([z.string(), z.array(z.string())]).describe("Message ID or array of message IDs to modify"),
-            addLabelIds: z.array(z.string()).optional().describe("Label IDs to add"),
-            removeLabelIds: z.array(z.string()).optional().describe("Label IDs to remove"),
+            ids: z.union([z.string(), z.array(z.string())]),
+            addLabelIds: z.array(z.string()).optional(),
+            removeLabelIds: z.array(z.string()).optional(),
         }),
         execute: async (params) => {
             const gmail = await getGmailClient();
@@ -346,11 +297,9 @@ export function register(server) {
     server.addTool({
         name: 'deleteMessage',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description: "Permanently delete selected Gmail messages. " +
-            "Use trashMessage for recoverable removal. " +
-            "Pass a single id or an array of ids.",
+        description: 'Permanently delete messages (irreversible). Use trashMessage to make it recoverable.',
         parameters: z.object({
-            ids: z.union([z.string(), z.array(z.string())]).describe("Message ID or array of message IDs to delete"),
+            ids: z.union([z.string(), z.array(z.string())]),
         }),
         execute: async (params) => {
             const gmail = await getGmailClient();
@@ -363,44 +312,22 @@ export function register(server) {
     server.addTool({
         name: 'trashMessage',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
-        description: "Trash or restore selected Gmail messages. " +
-            "Use trashThread for entire conversations. " +
-            "Pass a single id or an array of ids.",
-        parameters: z.object({
-            ids: z.union([z.string(), z.array(z.string())]).describe("Message ID or array of message IDs"),
-            action: z.enum(['trash', 'untrash']).describe("'trash' to move to trash, 'untrash' to restore"),
-        }),
-        execute: async (params) => {
-            const gmail = await getGmailClient();
-            const ids = Array.isArray(params.ids) ? params.ids : [params.ids];
-            const fn = params.action === 'untrash' ? 'untrash' : 'trash';
-            const results = await Promise.all(
-                ids.map(async (id) => {
-                    try {
-                        const { data } = await gmail.users.messages[fn]({ userId: 'me', id });
-                        return data;
-                    } catch (e) {
-                        return { id, error: getMissingScope(e) || describeGoogleFailure(e, `Failed to ${fn} message`) };
-                    }
-                })
-            );
-            return JSON.stringify(ids.length === 1 ? results[0] : results);
-        },
+        description: 'Trash or untrash messages. Use trashThread for conversations.',
+        parameters: TrashParameters,
+        execute: async (params) => trashEach(await getGmailClient(), 'messages', 'message', params),
     });
 
 
     server.addTool({
         name: 'batchGetMessages',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: "Fetch multiple Gmail messages by known message IDs. " +
-            "Use listMessages to discover IDs or batchGetThreads for conversations. " +
-            "Clean mode removes quoted reply history; full mode limits decoded text bodies with maxBodyChars.",
+        description: 'Fetch several Gmail messages by ID. Use listMessages to find IDs, batchGetThreads for conversations.',
         parameters: z.object({
-            ids: z.array(z.string()).describe("The IDs of the messages to retrieve"),
-            format: z.enum(['full', 'clean', 'metadata']).optional().default('clean').describe("Response format: clean (default), metadata (headers only), or full (raw MIME tree)"),
-            maxBodyChars: z.number().optional().default(3000).describe("Max decoded chars per text body — per message in clean mode, per MIME text part in full mode; not a whole-response cap. Oversized undecoded parts (e.g. HTML) are omitted with a totalChars note. 0 = unlimited."),
-            includeQuoted: z.boolean().optional().default(false).describe("In clean mode: include quoted reply history. Default false."),
-            includeBodyHtml: z.boolean().optional().describe("In full mode only: whether to include parsed HTML body parts"),
+            ids: z.array(z.string()),
+            format: z.enum(['full', 'clean', 'metadata']).optional().default('clean').describe('clean strips quoted history; metadata is headers only; full is the MIME tree.'),
+            maxBodyChars: z.number().optional().default(3000).describe('Per text body, not per response; 0 = unlimited.'),
+            includeQuoted: z.boolean().optional().default(false),
+            includeBodyHtml: z.boolean().optional().describe('full format only.'),
         }),
         execute: async (params) => {
             const gmail = await getGmailClient();
@@ -421,10 +348,10 @@ export function register(server) {
     server.addTool({
         name: 'getAttachment',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: 'Get a message attachment',
+        description: 'Get a message attachment.',
         parameters: z.object({
-            messageId: z.string().describe("ID of the message containing the attachment"),
-            id: z.string().describe("The ID of the attachment"),
+            messageId: z.string(),
+            id: z.string(),
         }),
         execute: async (params) => {
             const gmail = await getGmailClient();

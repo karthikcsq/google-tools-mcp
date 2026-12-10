@@ -5,40 +5,31 @@ import { z } from 'zod';
 import { getDocsClient } from '../../clients.js';
 import { DocumentIdParameter, MarkdownConversionError } from '../../types.js';
 import * as GDocsHelpers from '../../googleDocsApiHelpers.js';
-import { insertMarkdown, formatInsertResult, docsJsonToMarkdown } from '../../markdown-transformer/index.js';
-import { guardMutation } from '../../readTracker.js';
+import { insertMarkdown, formatInsertResult } from '../../markdown-transformer/index.js';
 import { ReadHandleParameter, beginDocsMutation } from '../../docsHandles.js';
+import { docsContentGuard } from '../docs/contentGuard.js';
 export function register(server) {
     server.addTool({
         name: 'appendMarkdown',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description: "Append formatted Markdown to the end of a Google Doc. " +
-            "Use replaceRangeWithMarkdown to rewrite an existing section. " +
-            "Supports headings, bold, italic, strikethrough, links, tables, bullet/numbered lists, and rich markdown HTML extensions for underline, color, highlight, font, alignment, and blockquotes. " +
-            "Does not support markdown images or raw HTML outside those listed extensions; unsupported content is omitted and reported as warnings in the result. " +
-            "Use insertImage for images. " +
-            "Use this instead of appendText when you need formatting. " +
-            "To edit existing content, use modifyText for one location or replaceDocumentWithMarkdown for the whole body. " +
-            "Inserted text carries the document's default text color explicitly, when the document defines one.",
+        description: 'Append formatted Markdown to the end of a Google Doc (same syntax as replaceDocumentWithMarkdown; use appendText for plain text). To change existing content use modifyText, replaceRangeWithMarkdown or replaceDocumentWithMarkdown.',
         parameters: DocumentIdParameter.extend({
-            markdown: z.string().optional().describe('The markdown content to append. For content longer than ~2000 characters, prefer writing to a local file first and passing filePath instead.'),
-            filePath: z.string().optional().describe('Path to a local markdown file to use as content. Takes precedence over the markdown parameter.'),
+            markdown: z.string().optional().describe('Over ~2000 characters, use filePath.'),
+            filePath: z.string().optional().describe('Local markdown file; overrides markdown.'),
             addNewlineIfNeeded: z
                 .boolean()
                 .optional()
-                .default(true)
-                .describe('Add spacing before appended content if needed.'),
+                .default(true),
             tabId: z
                 .string()
-                .optional()
-                .describe('The ID of the specific tab to append to. If not specified, appends to the first tab.'),
+                .optional(),
             firstHeadingAsTitle: z
                 .boolean()
                 .optional()
                 .default(false)
-                .describe('If true, the first H1 heading (# ...) in the markdown is styled as a Google Docs TITLE instead of Heading 1. Useful when the markdown represents a full document whose first line is the document title.'),
+                .describe('Style the first H1 as TITLE.'),
             lineBreakMode: z.enum(['preserve', 'commonmark']).optional().default('commonmark')
-                .describe("How literal Markdown newlines are imported: 'preserve' writes Docs soft returns; 'commonmark' (default) folds them to spaces. Explicit Markdown hard breaks always remain soft returns."),
+                .describe("'preserve' keeps single newlines as soft returns; 'commonmark' folds them to spaces."),
             readHandle: ReadHandleParameter,
         }),
         execute: async (args, { log }) => {
@@ -47,18 +38,8 @@ export function register(server) {
                 rearmWholeDocument: true,
                 tabId: args.tabId ?? null,
                 readHandle: args.readHandle,
-                legacyGuard: () => guardMutation(args.documentId, {
-                    contentFetcher: async () => {
-                        const current = await docs.documents.get({ documentId: args.documentId });
-                        // Return the revision this content came from alongside the
-                        // content itself so guardMutation can refresh both together
-                        // instead of leaving revisionId stale after a diff (see
-                        // readTracker.js guardMutation for why that matters).
-                        return { content: docsJsonToMarkdown(current.data), revisionId: current.data.revisionId };
-                    },
-                }),
+                legacyGuard: docsContentGuard(docs, args.documentId),
             });
-            // Resolve markdown content from filePath or inline parameter
             let markdown = args.markdown;
             if (args.filePath) {
                 await guardLocalInputPath(args.filePath, lease);
@@ -93,13 +74,7 @@ export function register(server) {
                 });
                 let bodyContent;
                 if (args.tabId) {
-                    const targetTab = GDocsHelpers.findTabById(doc.data, args.tabId);
-                    if (!targetTab) {
-                        throw new UserError(`Tab with ID "${args.tabId}" not found in document.`);
-                    }
-                    if (!targetTab.documentTab) {
-                        throw new UserError(`Tab "${args.tabId}" does not have content (may not be a document tab).`);
-                    }
+                    const targetTab = GDocsHelpers.requireDocumentTab(doc.data, args.tabId);
                     bodyContent = targetTab.documentTab.body?.content;
                 }
                 else {

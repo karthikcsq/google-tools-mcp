@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getCalendarClient } from '../../clients.js';
 
@@ -6,34 +7,27 @@ export function register(server) {
     server.addTool({
         name: 'listRecurringEventInstances',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description:
-            'Lists individual occurrences of a recurring event. Use this to find specific instances ' +
-            'you want to modify or cancel (e.g. "cancel next Tuesday\'s standup"). ' +
-            'Each instance has its own event ID that you can pass to manageEvent. ' +
-            'By default only returns future instances (time_min defaults to now). To retrieve past instances, set time_min to a past date. ' +
-            'Note: all parameters use snake_case (event_id, time_min, time_max), not camelCase.',
+        description: 'List occurrences of a recurring event; each has its own event_id for manageEvent (e.g. cancel one meeting). time_min defaults to now.',
         parameters: z.object({
             calendar_id: z
                 .string()
                 .optional()
-                .default('primary')
-                .describe('Calendar ID. Defaults to "primary".'),
+                .default('primary'),
             event_id: z
                 .string()
-                .describe('The recurring event ID (the parent event, not an instance).'),
+                .describe('Parent recurring event ID.'),
             time_min: z
                 .string()
                 .optional()
-                .describe('Start of range in RFC3339 format. Defaults to now.'),
+                .describe('RFC 3339; default now.'),
             time_max: z
                 .string()
                 .optional()
-                .describe('End of range in RFC3339 format.'),
+                .describe('RFC 3339.'),
             max_results: z
                 .number()
                 .optional()
-                .default(10)
-                .describe('Maximum number of instances to return. Defaults to 10.'),
+                .default(10),
         }),
         execute: async (args, { log }) => {
             const calendar = await getCalendarClient();
@@ -64,19 +58,14 @@ export function register(server) {
                     htmlLink: event.htmlLink,
                 }));
 
-                return JSON.stringify(results, null, 2);
+                return JSON.stringify(results);
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error listing recurring instances:", error.message || error);
-                if (error.code === 404)
-                    throw publicError(
-                        'Recurring event not found. Check the event_id — it should be the parent recurring event ID.', error
-                    );
-                if (error.code === 400)
-                    throw publicError(
-                        'The specified event_id does not appear to be a recurring event.', error
-                    );
-                throw wrapOperationError('list recurring instances', error, { status: error?.code });
+                throw toolError(error, 'list recurring instances', {
+                    404: 'Recurring event not found. Check the event_id — it should be the parent recurring event ID.',
+                    400: 'The specified event_id does not appear to be a recurring event.',
+                });
             }
         },
     });

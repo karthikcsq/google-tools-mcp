@@ -5,29 +5,23 @@ import { z } from 'zod';
 import { getDocsClient } from '../../clients.js';
 import { DocumentIdParameter, NotImplementedError } from '../../types.js';
 import * as GDocsHelpers from '../../googleDocsApiHelpers.js';
-import { docsJsonToMarkdown } from '../../markdown-transformer/index.js';
-import { guardMutation } from '../../readTracker.js';
 import { ReadHandleParameter, beginDocsMutation } from '../../docsHandles.js';
+import { docsContentGuard } from './contentGuard.js';
 export function register(server) {
     server.addTool({
         name: 'appendText',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description: "Append plain text to the end of a Google Doc. " +
-            "Use appendMarkdown for formatted content. " +
-            "To edit existing content, use modifyText for one location or replaceDocumentWithMarkdown for the whole body. " +
-            "Appended text carries the document's default text color explicitly, when the document defines one.",
+        description: 'Append plain text to the end of a Google Doc. Use appendMarkdown for formatting; modifyText or replaceDocumentWithMarkdown to change existing content.',
         parameters: DocumentIdParameter.extend({
-            text: z.string().optional().describe('The plain text to append to the end of the document. For content longer than ~2000 characters, prefer writing to a local file first and passing filePath instead.'),
-            filePath: z.string().optional().describe('Path to a local text file to use as content. Takes precedence over the text parameter.'),
+            text: z.string().optional().describe('Text to append. Over ~2000 characters, pass filePath instead.'),
+            filePath: z.string().optional().describe('Local text file to append; overrides text.'),
             addNewlineIfNeeded: z
                 .boolean()
                 .optional()
-                .default(true)
-                .describe("Automatically add a newline before the appended text if the doc doesn't end with one."),
+                .default(true),
             tabId: z
                 .string()
-                .optional()
-                .describe('The ID of the specific tab to append to. If not specified, appends to the first tab (or legacy document.body for documents without tabs).'),
+                .optional(),
             readHandle: ReadHandleParameter,
         }),
         execute: async (args, { log }) => {
@@ -36,18 +30,8 @@ export function register(server) {
                 rearmWholeDocument: true,
                 tabId: args.tabId ?? null,
                 readHandle: args.readHandle,
-                legacyGuard: () => guardMutation(args.documentId, {
-                    contentFetcher: async () => {
-                        const current = await docs.documents.get({ documentId: args.documentId });
-                        // Return the revision this content came from alongside the
-                        // content itself so guardMutation can refresh both together
-                        // instead of leaving revisionId stale after a diff (see
-                        // readTracker.js guardMutation for why that matters).
-                        return { content: docsJsonToMarkdown(current.data), revisionId: current.data.revisionId };
-                    },
-                }),
+                legacyGuard: docsContentGuard(docs, args.documentId),
             });
-            // Resolve text content from filePath or inline parameter
             let text = args.text;
             if (args.filePath) {
                 await guardLocalInputPath(args.filePath, lease);
@@ -65,9 +49,7 @@ export function register(server) {
             }
             log.info("Appending to Google Doc:", `${args.documentId}${args.tabId ? ` (tab: ${args.tabId})` : ''}`);
             try {
-                // Determine if we need tabs content
                 const needsTabsContent = !!args.tabId;
-                // Get the current end index
                 const docInfo = await docs.documents.get({
                     documentId: args.documentId,
                     includeTabsContent: needsTabsContent,
@@ -75,15 +57,8 @@ export function register(server) {
                 });
                 let endIndex = 1;
                 let bodyContent;
-                // If tabId is specified, find the specific tab
                 if (args.tabId) {
-                    const targetTab = GDocsHelpers.findTabById(docInfo.data, args.tabId);
-                    if (!targetTab) {
-                        throw publicError(`Tab with ID "${args.tabId}" not found in document.`);
-                    }
-                    if (!targetTab.documentTab) {
-                        throw publicError(`Tab "${args.tabId}" does not have content (may not be a document tab).`);
-                    }
+                    const targetTab = GDocsHelpers.requireDocumentTab(docInfo.data, args.tabId);
                     bodyContent = targetTab.documentTab.body?.content;
                 }
                 else {

@@ -6,19 +6,17 @@ export function register(server) {
     server.addTool({
         name: 'updatePresentation',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description:
-            'Replace all slides in an existing Google Slides presentation with new content. Deletes existing slides and creates new ones with the provided title/content pairs.',
+        description: 'Replace every slide in a presentation with new title/content slides (deletes the existing slides).',
         parameters: z.object({
-            presentationId: z.string().describe('Presentation ID'),
+            presentationId: z.string(),
             slides: z
                 .array(
                     z.object({
-                        title: z.string().describe('Slide title'),
-                        content: z.string().describe('Slide body content'),
+                        title: z.string(),
+                        content: z.string(),
                     }),
                 )
-                .min(1)
-                .describe('Array of slide objects to replace existing slides'),
+                .min(1),
         }),
         execute: async (args, { log }) => {
             const slidesApi = await getSlidesClient();
@@ -41,12 +39,10 @@ export function register(server) {
 
                 const requests = [];
 
-                // Delete extra slides
                 for (const id of slideIdsToDelete) {
                     requests.push({ deleteObject: { objectId: id } });
                 }
 
-                // Clear text from the first slide's text elements
                 const firstSlide = currentPresentation.data.slides[0];
                 if (firstSlide?.pageElements) {
                     for (const el of firstSlide.pageElements) {
@@ -56,7 +52,6 @@ export function register(server) {
                     }
                 }
 
-                // Insert new content into first slide
                 const firstContent = args.slides[0];
                 if (firstSlide?.pageElements) {
                     let titleId, bodyId;
@@ -69,7 +64,6 @@ export function register(server) {
                     if (bodyId) requests.push({ insertText: { objectId: bodyId, text: firstContent.content, insertionIndex: 0 } });
                 }
 
-                // Create additional slides
                 for (let i = 1; i < args.slides.length; i++) {
                     requests.push({
                         createSlide: {
@@ -84,7 +78,6 @@ export function register(server) {
                     requestBody: { requests },
                 });
 
-                // Populate new slides (index 1+)
                 if (args.slides.length > 1) {
                     const updated = await slidesApi.presentations.get({ presentationId: args.presentationId });
                     const contentRequests = [];

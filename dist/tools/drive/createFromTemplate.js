@@ -1,31 +1,29 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient, getDocsClient } from '../../clients.js';
-import { docsJsonToMarkdown } from '../../markdown-transformer/index.js';
-import { trackRead } from '../../readTracker.js';
-import { mintDocsReadHandle } from '../../docsHandles.js';
+import { seedCreatedDocument, bestEffortModifiedTime } from './seedDocument.js';
 export function register(server) {
     server.addTool({
         name: 'createDocumentFromTemplate',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description: 'Creates a new document by copying an existing template and optionally replacing placeholder text. Provide key-value pairs in the replacements parameter to substitute template variables.',
+        description: 'Create a Google Doc by copying a template and replacing placeholder text.',
         parameters: z.object({
-            templateId: z.string().describe('ID of the template document to copy from.'),
-            newTitle: z.string().min(1).describe('Title for the new document.'),
+            templateId: z.string(),
+            newTitle: z.string().min(1),
             parentFolderId: z
                 .string()
                 .optional()
-                .describe('ID of folder where document should be created. If not provided, creates in Drive root.'),
+                .describe('Default Drive root.'),
             replacements: z
                 .record(z.string())
                 .optional()
-                .describe('Key-value pairs for text replacements in the template (e.g., {"{{NAME}}": "John Doe", "{{DATE}}": "2024-01-01"}).'),
+                .describe('e.g. {"{{NAME}}": "Ada"}.'),
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
             log.info("Creating document from template", `${args.templateId} with title "${args.newTitle}"`);
             try {
-                // First copy the template
                 const copyMetadata = {
                     name: args.newTitle,
                 };
@@ -95,28 +93,7 @@ export function register(server) {
                 if (contentKnown) {
                     try {
                         const docs = await getDocsClient();
-                        const seedRes = await docs.documents.get({ documentId: document.id, fields: '*' });
-                        const contentSource = seedRes.data;
-                        const markdownContent = docsJsonToMarkdown(contentSource);
-                        let modifiedTime = null;
-                        try {
-                            const modInfo = await drive.files.get({
-                                fileId: document.id,
-                                fields: 'modifiedTime',
-                                supportsAllDrives: true,
-                            });
-                            modifiedTime = modInfo.data.modifiedTime || null;
-                        }
-                        catch { /* best effort; legacy guard tolerates a null modifiedTime */ }
-                        trackRead(document.id, modifiedTime, markdownContent, seedRes.data.revisionId);
-                        const minted = await mintDocsReadHandle({
-                            documentId: document.id,
-                            tabId: null,
-                            revisionId: seedRes.data.revisionId ?? null,
-                            contentSource,
-                            content: markdownContent,
-                        });
-                        if (minted?.readHandle) {
+                        if (await seedCreatedDocument(docs, document.id, () => bestEffortModifiedTime(drive, document.id))) {
                             result += `\n\nThis document has been seeded as read. You can mutate it immediately without calling readDocument first.`;
                         }
                     }
@@ -132,11 +109,10 @@ export function register(server) {
             catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error creating document from template:", error.message || error);
-                if (error.code === 404)
-                    throw publicError('Template document or parent folder not found. Check the IDs.', error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have read access to the template and write access to the destination folder.', error);
-throw wrapOperationError('create document from template', error, { status: error?.code });
+                throw toolError(error, 'create document from template', {
+                    404: 'Template document or parent folder not found. Check the IDs.',
+                    403: 'Permission denied. Make sure you have read access to the template and write access to the destination folder.',
+                });
             }
         },
     });

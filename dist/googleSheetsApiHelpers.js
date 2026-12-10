@@ -584,7 +584,6 @@ export async function addConditionalFormatRule(sheets, spreadsheetId, ranges, co
  */
 export async function resolveTableIdentifier(sheets, spreadsheetId, tableIdentifier) {
     const metadata = await getSpreadsheetMetadata(sheets, spreadsheetId);
-    // Search through all sheets for the table
     for (const sheet of metadata.sheets || []) {
         // Check if sheetId exists (can be 0, which is valid for first sheet!)
         if (sheet.properties?.sheetId === null || sheet.properties?.sheetId === undefined) {
@@ -757,7 +756,6 @@ export async function updateTableRangeHelper(sheets, spreadsheetId, tableId, new
  */
 export async function appendToTableHelper(sheets, spreadsheetId, tableId, values) {
     try {
-        // First, get the table to find its range
         const { table, sheetName } = await resolveTableIdentifier(sheets, spreadsheetId, tableId);
         if (!table.range) {
             throw new UserError('Table does not have a range defined.');
@@ -767,7 +765,6 @@ export async function appendToTableHelper(sheets, spreadsheetId, tableId, values
         const startColumnIndex = table.range.startColumnIndex || 0;
         const endColumnIndex = table.range.endColumnIndex || 0;
         const range = `${sheetName}!${rowColToA1(startRowIndex, startColumnIndex)}:${rowColToA1(startRowIndex + values.length - 1, endColumnIndex - 1)}`;
-        // Append the values using the standard values.append API
         const response = await sheets.spreadsheets.values.append({
             spreadsheetId,
             range,
@@ -796,4 +793,22 @@ export async function appendToTableHelper(sheets, spreadsheetId, tableId, values
         }
         throw wrapOperationError('append spreadsheet table rows', error, { status: error?.code });
     }
+}
+
+/** A Sheets CellFormat from hex colors and text flags; an invalid color is a public error naming it. */
+export function buildCellFormat(args) {
+    const color = (value, which) => {
+        const rgb = hexToRgb(value);
+        if (!rgb) throw new UserError(`Invalid ${which} color: "${value}".`);
+        return rgb;
+    };
+    const format = {};
+    if (args.backgroundColor) format.backgroundColor = color(args.backgroundColor, 'background');
+    const textFormat = {};
+    for (const key of ['bold', 'italic', 'strikethrough', 'underline', 'fontSize']) {
+        if (args[key] !== undefined) textFormat[key] = args[key];
+    }
+    if (args.foregroundColor) textFormat.foregroundColor = color(args.foregroundColor, 'foreground');
+    if (Object.keys(textFormat).length > 0 || args.foregroundColor !== undefined) format.textFormat = textFormat;
+    return format;
 }

@@ -1,5 +1,5 @@
 import { sheetWriteAnnotations } from './writeAnnotations.js';
-import { UserError, wrapOperationError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { resolveStructureSheet, ResourceReadHandleParameter } from '../../resourceHandles.js';
 import { beginStructureWrite } from './structureMutation.js';
@@ -8,22 +8,18 @@ export function register(server) {
     server.addTool({
         name: 'ungroupAllRows',
         annotations: sheetWriteAnnotations('ungroupAllRows'),
-        description: 'Removes all row groupings from a sheet by deleting the entire row dimension group. Use before re-running groupRows to prevent duplicate collapse widgets from accumulating across report refreshes.',
+        description: 'Remove all row groups from a sheet, e.g. before re-running groupRows. Needs a getSpreadsheetInfo readHandle.',
         parameters: z.object({
             readHandle: ResourceReadHandleParameter,
             spreadsheetId: z
-                .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
-            sheetName: z
-                .string()
-                .optional()
-                .describe('Name of the sheet/tab. Defaults to the first sheet if not provided.'),
+                .string(),
+            sheetName: z.string().optional().describe('Default: first tab.'),
             totalRows: z
                 .number()
                 .int()
                 .positive()
                 .optional()
-                .describe('Number of rows to clear groups from (defaults to the entire sheet).'),
+                .describe('Default whole sheet.'),
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
@@ -65,9 +61,7 @@ export function register(server) {
             catch (error) {
                 await lease?.abort();
                 log.error("Error removing row groups:", error.message || error);
-                if (error instanceof UserError)
-                    throw error;
-                throw wrapOperationError('remove row groups', error, { status: error?.code });
+                throw toolError(error, 'remove row groups');
             }
         },
     });

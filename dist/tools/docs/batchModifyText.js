@@ -59,10 +59,9 @@ import { publicError, isPublicError, wrapOperationError } from '../../errors.js'
 import { getDocsClient } from '../../clients.js';
 import { DocumentIdParameter, TextFindParameter, TextStyleParameters, ParagraphStyleParameters } from '../../types.js';
 import * as GDocsHelpers from '../../googleDocsApiHelpers.js';
-import { docsJsonToMarkdown } from '../../markdown-transformer/index.js';
-import { guardMutation } from '../../readTracker.js';
 import { ReadHandleParameter, beginDocsMutation } from '../../docsHandles.js';
 import { buildModifyTextRequests } from './modifyText.js';
+import { docsContentGuard } from './contentGuard.js';
 
 /**
  * Ceiling on operations.
@@ -88,8 +87,8 @@ const TEXT_PREVIEW_CHARS = 60;
 
 const RangeTarget = z
     .object({
-        startIndex: z.number().int().min(1).describe('Start of range (inclusive, 1-based).'),
-        endIndex: z.number().int().min(1).describe('End of range (exclusive).'),
+        startIndex: z.number().int().min(1).describe('Inclusive, 1-based.'),
+        endIndex: z.number().int().min(1).describe('Exclusive.'),
     })
     .refine((d) => d.endIndex > d.startIndex, {
         message: 'endIndex must be greater than startIndex',
@@ -97,18 +96,18 @@ const RangeTarget = z
     });
 
 const InsertionTarget = z.object({
-    insertionIndex: z.number().int().min(1).describe('Index to insert at (1-based).'),
+    insertionIndex: z.number().int().min(1),
 });
 
 const Operation = z
     .object({
         target: z
             .union([RangeTarget, TextFindParameter, InsertionTarget])
-            .describe('Target by range indices, text search, or insertion index. Every target in the batch is resolved against ONE document snapshot.'),
-        text: z.string().optional().describe('New text to insert or replace with. Pass "" to delete the target range. Supports \\n and \\t escapes, exactly like modifyText.'),
-        style: TextStyleParameters.optional().describe('Text formatting to apply (bold, italic, font size, etc.).'),
-        paragraphStyle: ParagraphStyleParameters.optional().describe('Paragraph formatting to apply (alignment, indentation, headings, spacing, etc.).'),
-        label: z.string().optional().describe('Optional caller-supplied name for this operation, echoed in previews and error messages.'),
+            .describe('A range, textToFind, or insertionIndex.'),
+        text: z.string().optional().describe('Replacement text; "" deletes.'),
+        style: TextStyleParameters.optional(),
+        paragraphStyle: ParagraphStyleParameters.optional(),
+        label: z.string().optional().describe('Name echoed in previews and errors.'),
     })
     .refine((op) => op.text !== undefined || op.style !== undefined || op.paragraphStyle !== undefined, {
         message: 'Each operation needs at least one of text, style, or paragraphStyle.',
@@ -122,20 +121,20 @@ const BatchModifyTextParameters = DocumentIdParameter.extend({
         .array(Operation)
         .min(1)
         .max(MAX_OPERATIONS)
-        .describe(`The edits to apply, 1-${MAX_OPERATIONS}. Order does not matter: targets are resolved against one snapshot and applied highest-index-first, so the indices you read stay valid for every operation.`),
+        .describe('Edits, in any order.'),
     tabId: z
         .string()
         .optional()
-        .describe('The ID of the specific tab to operate on. Applies to every operation in the batch. If not specified, operates on the first tab.'),
+        .describe('Tab ID for every operation; default first tab.'),
     dryRun: z
         .boolean()
         .optional()
         .default(false)
-        .describe('Resolve and validate every operation, return the unified diff and the per-operation summary, and make no writes at all.'),
+        .describe('Validate and return the diff without writing.'),
     expectedRevisionId: z
         .string()
         .optional()
-        .describe('Optional compare-and-write assertion: the write is refused unless the read handle was issued for this revision. It is an assertion only, never authorization.'),
+        .describe('Refuse unless the readHandle was issued for this revision (assertion, not authorization).'),
     readHandle: ReadHandleParameter,
 });
 
@@ -317,19 +316,7 @@ export function register(server) {
     server.addTool({
         name: 'batchModifyText',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description: "Apply multiple targeted text edits to one Google Doc. " +
-            "Use modifyText for one location or modifyMessage for Gmail labels. " +
-            "Applies up to 200 operations (replace a range or found text, insert at an index, delete, apply text or paragraph styling) in ONE atomic batchUpdate. " +
-            "Every target is resolved against one document snapshot and applied highest-index-first, so the indices you read stay valid for all of them and you do not have to recompute offsets between edits. " +
-            "All-or-nothing: if one operation is invalid, none are applied, and the whole batch is guarded by a single revision check, so a concurrent edit is reported as a conflict rather than written against shifted indices. " +
-            "If the document changed after you read it, every operation is classified against that change: textToFind operations are re-resolved against the current document and proceed when the change did not touch them, while explicit index operations are refused unless the change landed strictly after their range. " +
-            "Any operation that is refused refuses the whole batch, naming what changed and where. " +
-            "Operations whose resolved ranges overlap are rejected up front, naming both. " +
-            "Pass dryRun to get the proposed-vs-current unified diff, an explicit deletion summary, and a per-operation breakdown without writing; a real call returns the same diff for what it applied. " +
-            "This tool is TEXT-ONLY, like modifyText: a multi-line replacement is inserted as one blob with a single paragraph style, so markdown syntax stays literal and list nesting is flattened. " +
-            "For structured content (lists, headings, tables) at a range use replaceRangeWithMarkdown; to rewrite a whole document use replaceDocumentWithMarkdown — but prefer this tool over that one for local edits, because a full-body rewrite orphans comment anchors and regenerates every headingId. " +
-            "Use readDocument with format='index' for indices, or listHeadings for the outline. " +
-            "Newly inserted text carries the document's default text color explicitly, when the document defines one.",
+        description: 'Apply up to 200 text edits in one atomic batch. Targets resolve against one snapshot; any invalid or overlapping edit blocks the batch. On concurrent changes, textToFind re-resolves and indices work only before the change. dryRun previews the diff. TEXT-ONLY: use modifyText for one edit, replaceRangeWithMarkdown for lists, headings or tables. Unlike replaceDocumentWithMarkdown, local edits preserve unaffected comment anchors and heading IDs.',
         parameters: BatchModifyTextParameters,
         execute: async (args, { log }) => {
             const tabId = args.tabId ?? null;
@@ -339,12 +326,7 @@ export function register(server) {
                 tabId,
                 readHandle: args.readHandle,
                 expectedRevisionId: args.expectedRevisionId ?? null,
-                legacyGuard: () => guardMutation(args.documentId, {
-                    contentFetcher: async () => {
-                        const current = await docs.documents.get({ documentId: args.documentId });
-                        return { content: docsJsonToMarkdown(current.data), revisionId: current.data.revisionId };
-                    },
-                }),
+                legacyGuard: docsContentGuard(docs, args.documentId),
             });
 
             // Everything up to the batchUpdate is resolution and validation.

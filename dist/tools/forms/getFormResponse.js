@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getFormsClient } from '../../clients.js';
 
@@ -6,11 +7,10 @@ export function register(server) {
     server.addTool({
         name: 'get_form_response',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description:
-            'Retrieves a single response from a Google Form by response ID. Use list_form_responses to discover response IDs. Returns the response timestamps and all answers keyed by question ID.',
+        description: "Get one form response's answers keyed by question ID. Use list_form_responses to find IDs.",
         parameters: z.object({
-            formId: z.string().describe('The ID of the Google Form'),
-            responseId: z.string().describe('The ID of the specific response to retrieve'),
+            formId: z.string(),
+            responseId: z.string(),
         }),
         execute: async (args, { log }) => {
             const forms = await getFormsClient();
@@ -36,11 +36,10 @@ export function register(server) {
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error getting form response:", error.message || error);
-                if (error.code === 401)
-                    throw publicError('Authentication failed. Try logging out and re-authenticating.', error);
-                if (error.code === 404)
-                    throw publicError(`Form or response not found: ${args.formId} / ${args.responseId}`, error);
-throw wrapOperationError('get form response', error, { status: error?.code });
+                throw toolError(error, 'get form response', {
+                    401: 'Authentication failed. Try logging out and re-authenticating.',
+                    404: `Form or response not found: ${args.formId} / ${args.responseId}`,
+                });
             }
         },
     });

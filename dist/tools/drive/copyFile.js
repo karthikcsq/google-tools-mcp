@@ -1,11 +1,11 @@
-import { publicError, isPublicError, getPublicErrorMessage, wrapOperationError } from '../../errors.js';
+import { isPublicError, getPublicErrorMessage } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient, getDocsClient, getSheetsClient } from '../../clients.js';
-import { docsJsonToMarkdown } from '../../markdown-transformer/index.js';
 import { trackRead } from '../../readTracker.js';
-import { mintDocsReadHandle } from '../../docsHandles.js';
 import { mintSheetsReadHandle, readSheetsValueBaseline } from '../../resourceHandles.js';
 import { setResultResourceState } from '../../handleRuntime.js';
+import { seedCreatedDocument } from './seedDocument.js';
 
 const GOOGLE_DOC_MIME_TYPE = 'application/vnd.google-apps.document';
 const GOOGLE_SHEET_MIME_TYPE = 'application/vnd.google-apps.spreadsheet';
@@ -13,23 +13,22 @@ export function register(server) {
     server.addTool({
         name: 'copyFile',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description: "Creates a copy of a file or document in Google Drive. Returns the new copy's ID and URL.",
+        description: "Copy a Drive file. For Docs/Sheets edits, use a returned readHandle covering the target or read the target tab/range.",
         parameters: z.object({
             fileId: z
-                .string()
-                .describe('The file or folder ID from a Google Drive URL or a previous tool result.'),
+                .string(),
             name: z
                 .string()
                 .optional()
-                .describe('Name for the copied file (matches the Drive API\'s own "name" field). If not provided, will use "Copy of [original name]".'),
+                .describe('Default "Copy of <name>".'),
             newName: z
                 .string()
                 .optional()
-                .describe('Deprecated alias for "name", kept for backward compatibility. If both are given, "name" wins.'),
+                .describe('Deprecated alias for name.'),
             parentFolderId: z
                 .string()
                 .optional()
-                .describe('ID of folder where copy should be placed. If not provided, places in same location as original.'),
+                .describe("Default the original's folder."),
         })
             // Reject unrecognized parameters instead of the Zod default of
             // silently stripping them — an unsupported argument (issue #124:
@@ -42,7 +41,6 @@ export function register(server) {
             const requestedName = args.name ?? args.newName;
             log.info("Copying file", `${args.fileId} ${requestedName ? `as "${requestedName}"` : ''}`);
             try {
-                // Get original file info
                 const originalFile = await drive.files.get({
                     fileId: args.fileId,
                     fields: 'name,parents',
@@ -73,18 +71,7 @@ export function register(server) {
                     // treating the source copy operation as a content read.
                     try {
                         const docs = await getDocsClient();
-                        const seedRes = await docs.documents.get({ documentId: copiedFile.id, fields: '*' });
-                        const contentSource = seedRes.data;
-                        const markdownContent = docsJsonToMarkdown(contentSource);
-                        trackRead(copiedFile.id, copiedFile.modifiedTime, markdownContent, seedRes.data.revisionId);
-                        const minted = await mintDocsReadHandle({
-                            documentId: copiedFile.id,
-                            tabId: null,
-                            revisionId: seedRes.data.revisionId ?? null,
-                            contentSource,
-                            content: markdownContent,
-                        });
-                        readHandle = minted?.readHandle;
+                        readHandle = await seedCreatedDocument(docs, copiedFile.id, async () => copiedFile.modifiedTime);
                     }
                     catch (seedError) {
                         // The Drive copy already succeeded. Do not turn a
@@ -129,16 +116,15 @@ export function register(server) {
                     }),
                     ...(readStateWarning && { warnings: [readStateWarning] }),
                     ...(observedRanges ? { observedRanges } : {}),
-                }, null, 2);
+                });
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error copying file:", error.message || error);
-                if (error.code === 404)
-                    throw publicError('Original file or destination folder not found. Check the IDs.', error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have read access to the original file and write access to the destination.', error);
-throw wrapOperationError('copy file', error, { status: error?.code });
+                throw toolError(error, 'copy file', {
+                    404: 'Original file or destination folder not found. Check the IDs.',
+                    403: 'Permission denied. Make sure you have read access to the original file and write access to the destination.',
+                });
             }
         },
     });

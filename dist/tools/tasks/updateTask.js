@@ -1,26 +1,26 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getTasksClient } from '../../clients.js';
+import { formatTask, normalizeDate } from './taskFormat.js';
 
 export function register(server) {
     server.addTool({
         name: 'updateTask',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description:
-            'Updates fields on an existing task. Only provided fields are changed; omitted fields are left as-is.',
+        description: 'Update a task; omitted fields are unchanged.',
         parameters: z.object({
-            taskListId: z.string().describe('ID of the task list containing the task'),
-            taskId: z.string().describe('ID of the task to update'),
-            title: z.string().optional().describe('New title for the task'),
-            notes: z.string().optional().describe('New notes for the task'),
+            taskListId: z.string(),
+            taskId: z.string(),
+            title: z.string().optional(),
+            notes: z.string().optional(),
             due: z
                 .string()
                 .optional()
-                .describe('New due date in RFC 3339 or plain date format (e.g. "2025-04-30")'),
+                .describe('RFC 3339 or YYYY-MM-DD.'),
             status: z
                 .enum(['needsAction', 'completed'])
-                .optional()
-                .describe('New status for the task'),
+                .optional(),
         }),
         execute: async (args, { log }) => {
             const tasks = await getTasksClient();
@@ -41,30 +41,15 @@ export function register(server) {
                     task: args.taskId,
                     requestBody: body,
                 });
-                const t = response.data;
-                return JSON.stringify({
-                    id: t.id,
-                    taskListId: args.taskListId,
-                    title: t.title || '',
-                    notes: t.notes || null,
-                    status: t.status,
-                    due: t.due || null,
-                    completed: t.completed || null,
-                }, null, 2);
+                return JSON.stringify(formatTask(response.data, args.taskListId));
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error updating task:", error.message || error);
-                if (error.code === 404)
-                    throw publicError(`Task not found (taskId: ${args.taskId}, listId: ${args.taskListId}).`, error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have access to this task.', error);
-throw wrapOperationError('update task', error, { status: error?.code });
+                throw toolError(error, 'update task', {
+                    404: `Task not found (taskId: ${args.taskId}, listId: ${args.taskListId}).`,
+                    403: 'Permission denied. Make sure you have access to this task.',
+                });
             }
         },
     });
-}
-
-function normalizeDate(value) {
-    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return `${value}T00:00:00.000Z`;
-    return value;
 }

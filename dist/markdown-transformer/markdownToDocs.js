@@ -242,9 +242,7 @@ const EMPTY_1x1_TABLE_SIZE = 6;
  * This is an internal function -- callers should use `insertMarkdown()` from
  * the barrel export instead.
  *
- * @param markdown - The markdown content to convert
  * @param startIndex - The document index where content should be inserted (1-based)
- * @param tabId - Optional tab ID for multi-tab documents
  * @param options - Optional conversion options (e.g. firstHeadingAsTitle)
  * @returns `{ requests, warnings }` — Google Docs API requests (insertions
  *   first, then formatting) and human-readable warnings for any markdown
@@ -306,21 +304,18 @@ export function convertMarkdownToRequests(markdown, startIndex = 1, tabId, optio
 // --- Token Processing ---
 function processToken(token, context) {
     switch (token.type) {
-        // Headings
         case 'heading_open':
             handleHeadingOpen(token, context);
             break;
         case 'heading_close':
             handleHeadingClose(context);
             break;
-        // Paragraphs
         case 'paragraph_open':
             handleParagraphOpen(context);
             break;
         case 'paragraph_close':
             handleParagraphClose(context);
             break;
-        // Text content
         case 'text':
             handleTextToken(token, context);
             break;
@@ -333,7 +328,6 @@ function processToken(token, context) {
             addWarning(context, `Dropped image "${alt}" (${src}) — the Docs API path does not support inline images from markdown; use the insertImage tool instead.`);
             break;
         }
-        // Inline formatting
         case 'strong_open':
             context.formattingStack.push({ bold: true });
             break;
@@ -352,7 +346,6 @@ function processToken(token, context) {
         case 's_close':
             popFormatting(context, 'strikethrough');
             break;
-        // Links
         case 'link_open': {
             const href = getLinkHref(token);
             const validation = validateLinkDestination(href);
@@ -365,7 +358,6 @@ function processToken(token, context) {
         case 'link_close':
             popFormatting(context, 'link');
             break;
-        // Lists
         case 'bullet_list_open':
             context.listStack.push({ type: 'bullet', level: context.listStack.length });
             break;
@@ -384,7 +376,6 @@ function processToken(token, context) {
         case 'list_item_close':
             handleListItemClose(context);
             break;
-        // Breaks
         case 'softbreak':
             if (context.inTableCell && context.tableState?.currentCell) {
                 context.tableState.currentCell.text += context.lineBreakMode === 'commonmark' ? ' ' : '\u000B';
@@ -401,7 +392,6 @@ function processToken(token, context) {
                 insertText('\u000B', context);
             }
             break;
-        // Inline container
         case 'inline':
             if (token.children) {
                 for (const child of token.children) {
@@ -409,7 +399,6 @@ function processToken(token, context) {
                 }
             }
             break;
-        // Tables
         case 'table_open':
             context.tableState = { rows: [], currentRow: [], inHeader: false, currentCell: null };
             break;
@@ -466,12 +455,10 @@ function processToken(token, context) {
                 context.inTableCell = false;
             }
             break;
-        // Code blocks
         case 'fence':
         case 'code_block':
             handleCodeBlockToken(token, context);
             break;
-        // Horizontal rules
         case 'hr':
             handleHorizontalRule(context);
             break;
@@ -892,7 +879,6 @@ function handleTableClose(tableState, context) {
         insertText('\n', context);
     }
     const tableStartIndex = context.currentIndex;
-    // Insert the table structure
     const tableLocation = { index: tableStartIndex };
     if (context.tabId)
         tableLocation.tabId = context.tabId;
@@ -944,7 +930,6 @@ function handleTableClose(tableState, context) {
                         context.formatRequests.push(linkReq.request);
                 }
             }
-            // Bold all text in header cells
             if (cell.isHeader && cell.text.length > 0) {
                 const headerStyleReq = buildUpdateTextStyleRequest(adjustedIndex, adjustedIndex + cell.text.length, { bold: true }, context.tabId);
                 if (headerStyleReq)
@@ -1210,14 +1195,12 @@ function finalizeFormatting(context) {
         const tableStartLocation = { index: codeBlock.tableStartIndex + 1 };
         if (context.tabId)
             tableStartLocation.tabId = context.tabId;
-        // Style the text inside the cell as monospace
         if (codeBlock.textEndIndex > codeBlock.textStartIndex) {
             const codeTextStyle = buildUpdateTextStyleRequest(codeBlock.textStartIndex, codeBlock.textEndIndex, { fontFamily: CODE_FONT_FAMILY }, context.tabId);
             if (codeTextStyle) {
                 context.formatRequests.push(codeTextStyle.request);
             }
         }
-        // Set cell background color to light gray
         const borderStyle = {
             color: { color: { rgbColor: CODE_BLOCK_BORDER_RGB } },
             width: { magnitude: 0.5, unit: 'PT' },

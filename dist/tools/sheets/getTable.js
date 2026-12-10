@@ -1,4 +1,4 @@
-import { UserError, wrapOperationError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getSheetsClient } from '../../clients.js';
 import * as SheetsHelpers from '../../googleSheetsApiHelpers.js';
@@ -6,21 +6,19 @@ export function register(server) {
     server.addTool({
         name: 'getTable',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: 'Gets detailed information about a specific table including its columns, range, and properties. Use the table name or ID returned by listTables.',
+        description: "Get a table's columns, range and properties.",
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
+                .string(),
             tableIdentifier: z
                 .string()
-                .describe('The table name or table ID. Names are resolved first, then IDs. Use listTables to see available tables.'),
+                .describe('Table name or ID from listTables.'),
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
             log.info("Getting table details for:", args.tableIdentifier);
             try {
                 const { table, sheetName, sheetId } = await SheetsHelpers.resolveTableIdentifier(sheets, args.spreadsheetId, args.tableIdentifier);
-                // Build detailed table information
                 const columns = table.columnProperties?.map((col) => ({
                     index: col.columnIndex,
                     name: col.columnName,
@@ -36,13 +34,11 @@ export function register(server) {
                     range,
                     columns,
                     columnCount: table.columnProperties?.length || 0,
-                }, null, 2);
+                });
             }
             catch (error) {
                 log.error("Error getting table details:", error.message || error);
-                if (error instanceof UserError)
-                    throw error;
-                throw wrapOperationError('get table details', error, { status: error?.code });
+                throw toolError(error, 'get table details');
             }
         },
     });

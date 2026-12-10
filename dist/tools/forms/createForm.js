@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getFormsClient } from '../../clients.js';
 
@@ -6,15 +7,14 @@ export function register(server) {
     server.addTool({
         name: 'create_form',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description:
-            'Creates a new Google Form with a title and optional description. Returns the form ID, edit URL, and responder URL.',
+        description: 'Create a Google Form. Returns its ID, edit URL and responder URL.',
         parameters: z.object({
-            title: z.string().describe('The title of the form (shown to respondents)'),
+            title: z.string(),
             description: z.string().optional().describe('A description displayed at the top of the form'),
             documentTitle: z
                 .string()
                 .optional()
-                .describe('The document title (shown in Drive). Defaults to the form title if not provided'),
+                .describe('Drive title; default the form title.'),
         }),
         execute: async (args, { log }) => {
             const forms = await getFormsClient();
@@ -47,9 +47,9 @@ export function register(server) {
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error creating form:", error.message || error);
-                if (error.code === 401)
-                    throw publicError('Authentication failed. Try logging out and re-authenticating.', error);
-throw wrapOperationError('create form', error, { status: error?.code });
+                throw toolError(error, 'create form', {
+                    401: 'Authentication failed. Try logging out and re-authenticating.',
+                });
             }
         },
     });

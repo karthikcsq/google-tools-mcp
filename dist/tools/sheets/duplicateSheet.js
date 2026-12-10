@@ -1,25 +1,25 @@
 import { sheetWriteAnnotations } from './writeAnnotations.js';
-import { UserError, wrapOperationError } from '../../errors.js';
+import { UserError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getSheetsClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'duplicateSheet',
         annotations: sheetWriteAnnotations('duplicateSheet'),
-        description: 'Duplicates a sheet (tab) within a spreadsheet, copying all values, formulas, formatting, validations, and conditional formatting. Use getSpreadsheetInfo to find the numeric sheet ID.',
+        description: 'Duplicate a sheet (tab) with values, formulas, formatting and validation.',
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
+                .string(),
             sheetId: z
                 .number()
                 .int()
-                .describe('The numeric sheet ID to duplicate. Use getSpreadsheetInfo to find sheet IDs.'),
+                .describe('Numeric sheet ID from getSpreadsheetInfo.'),
             newSheetName: z
                 .string()
                 .min(1)
                 .optional()
-                .describe('Name for the duplicated sheet. If omitted, Google auto-names it "Copy of <original>".'),
+                .describe('Default "Copy of <original>".'),
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
@@ -47,9 +47,7 @@ export function register(server) {
             }
             catch (error) {
                 log.error("Error duplicating sheet in spreadsheet", `${args.spreadsheetId}: ${error.message || error}`);
-                if (error instanceof UserError)
-                    throw error;
-                throw wrapOperationError('duplicate sheet', error, { status: error?.code });
+                throw toolError(error, 'duplicate sheet');
             }
         },
     });

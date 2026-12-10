@@ -1,7 +1,8 @@
 import { guardLocalInputPath } from '../../localPathGuard.js';
 import * as fs from 'fs';
 import * as path from 'path';
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { publicError, isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient } from '../../clients.js';
 
@@ -38,30 +39,26 @@ export function register(server) {
     server.addTool({
         name: 'uploadFile',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description:
-            'Uploads a local file from the filesystem to Google Drive. ' +
-            'Auto-detects MIME type from file extension. ' +
-            'Returns the uploaded file\'s Drive ID and URL.',
+        description: 'Upload a local file to Drive. Returns its ID and URL.',
         parameters: z.object({
-            localPath: z.string().describe('Absolute path to the local file to upload.'),
+            localPath: z.string(),
             name: z
                 .string()
                 .optional()
-                .describe('Custom name for the file in Drive. If not provided, uses the local filename.'),
+                .describe('Default local filename.'),
             parentFolderId: z
                 .string()
                 .optional()
-                .describe('ID of the Drive folder to upload into. If not provided, uploads to the root of My Drive.'),
+                .describe('Default My Drive root.'),
             mimeType: z
                 .string()
                 .optional()
-                .describe('MIME type override. If not provided, auto-detected from file extension.'),
+                .describe('Default from the extension.'),
         }),
         execute: async (args, { log }) => {
             await guardLocalInputPath(args.localPath);
             const drive = await getDriveClient();
 
-            // Validate file exists
             if (!fs.existsSync(args.localPath)) {
                 throw publicError(`File not found: ${args.localPath}`);
             }
@@ -100,15 +97,14 @@ export function register(server) {
                     url: file.webViewLink,
                     mimeType: file.mimeType,
                     size: file.size,
-                }, null, 2);
+                });
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error uploading file:", error.message || error);
-                if (error.code === 404)
-                    throw publicError('Destination folder not found. Check the parentFolderId.', error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have write access to the destination folder.', error);
-throw wrapOperationError('upload file', error, { status: error?.code });
+                throw toolError(error, 'upload file', {
+                    404: 'Destination folder not found. Check the parentFolderId.',
+                    403: 'Permission denied. Make sure you have write access to the destination folder.',
+                });
             }
         },
     });

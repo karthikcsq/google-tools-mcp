@@ -1,11 +1,12 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'listSharedDrives',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: 'Lists all Shared Drives (Team Drives) the user has access to. Use listSharedWithMe for individually shared items. Use the returned drive ID with listFolderContents to browse its contents.',
+        description: 'List shared drives; browse one with listFolderContents. Use listSharedWithMe for individually shared items.',
         parameters: z.object({
             maxResults: z
                 .number()
@@ -13,12 +14,10 @@ export function register(server) {
                 .min(1)
                 .max(100)
                 .optional()
-                .default(50)
-                .describe('Maximum number of shared drives to return.'),
+                .default(50),
             pageToken: z
                 .string()
-                .optional()
-                .describe('Token for fetching the next page of results.'),
+                .optional(),
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
@@ -40,14 +39,14 @@ export function register(server) {
                     nextPageToken: response.data.nextPageToken || null,
                     totalCount: drives.length,
                 };
-                return JSON.stringify(result, null, 2);
+                return JSON.stringify(result);
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error listing shared drives:", error.message || error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. Make sure the Drive API scope includes shared drives.', error);
-throw wrapOperationError('list shared drives', error, { status: error?.code });
+                throw toolError(error, 'list shared drives', {
+                    403: 'Permission denied. Make sure the Drive API scope includes shared drives.',
+                });
             }
         },
     });

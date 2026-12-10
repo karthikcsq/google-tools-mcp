@@ -5,14 +5,14 @@ export function register(server) {
     server.addTool({
         name: 'mapsSearchNearby',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: 'Find places within a radius of known coordinates, optionally filtering by place types or a keyword. Use mapsSearchPlaces for a free-text query with an optional location bias.',
+        description: 'Find places within a radius of coordinates, by type or keyword. Use mapsSearchPlaces for a free-text query.',
         parameters: z.object({
-            latitude: z.number().min(-90).max(90).describe('Center latitude in degrees'),
-            longitude: z.number().min(-180).max(180).describe('Center longitude in degrees'),
-            radiusMeters: z.number().positive().max(50000).describe('Search radius in meters (max 50000)'),
-            includedTypes: z.array(z.string()).max(50).optional().describe('Place types to include, e.g. ["restaurant", "gym"]'),
-            keyword: z.string().min(1).optional().describe('Free-text query ranked server-side by Text Search, biased to the radius'),
-            maxResults: z.number().int().min(1).max(20).optional().default(10).describe('Maximum places to return (default 10, max 20)'),
+            latitude: z.number().min(-90).max(90),
+            longitude: z.number().min(-180).max(180),
+            radiusMeters: z.number().positive().max(50000).describe('Meters.'),
+            includedTypes: z.array(z.string()).max(50).optional().describe('e.g. ["restaurant"].'),
+            keyword: z.string().min(1).optional(),
+            maxResults: z.number().int().min(1).max(20).optional().default(10),
         }),
         execute: async (args) => {
             const center = { latitude: args.latitude, longitude: args.longitude };

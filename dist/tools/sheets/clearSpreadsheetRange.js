@@ -1,5 +1,5 @@
 import { sheetWriteAnnotations } from './writeAnnotations.js';
-import { UserError, wrapOperationError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient, getSheetsClient } from '../../clients.js';
 import * as SheetsHelpers from '../../googleSheetsApiHelpers.js';
@@ -9,12 +9,11 @@ export function register(server) {
     server.addTool({
         name: 'clearRange',
         annotations: sheetWriteAnnotations('clearRange', true),
-        description: 'Clears all cell values in a range without deleting the cells themselves. All destination cells must be covered by a read handle whose captured values and formulas still match. Formatting is preserved.',
+        description: 'Clear values in a range, keeping cells and formatting. Every cell must be inside a readSpreadsheet handle whose values and formulas still match.',
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
-            range: z.string().describe('A1 notation range to clear (e.g., "A1:B10" or "Sheet1!A1:B10").'),
+                .string(),
+            range: z.string(),
             readHandle: ResourceReadHandleParameter,
         }),
         execute: async (args, { log }) => {
@@ -35,9 +34,7 @@ export function register(server) {
             }
             catch (error) {
                 log.error("Error clearing range in spreadsheet", `${args.spreadsheetId}: ${error.message || error}`);
-                if (error instanceof UserError)
-                    throw error;
-                throw wrapOperationError('clear range', error, { status: error?.code });
+                throw toolError(error, 'clear range');
             }
         },
     });

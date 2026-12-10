@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { publicError, isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getCalendarClient } from '../../clients.js';
 
@@ -6,27 +7,24 @@ export function register(server) {
     server.addTool({
         name: 'manageCalendar',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description:
-            'Create, update, or delete a calendar. Use this to create project-specific calendars, ' +
-            'rename calendars, change timezone/description, or remove calendars you own.',
+        description: 'Create, update (name, timezone, description) or delete a calendar you own.',
         parameters: z.object({
-            action: z.enum(['create', 'update', 'delete']).describe('The operation to perform.'),
+            action: z.enum(['create', 'update', 'delete']),
             calendar_id: z
                 .string()
                 .optional()
-                .describe('Calendar ID — required for update and delete. Cannot delete primary calendar.'),
+                .describe('Required for update/delete. Primary cannot be deleted.'),
             summary: z
                 .string()
                 .optional()
-                .describe('Calendar name/title. Required for create.'),
+                .describe('Required for create.'),
             description: z
                 .string()
                 .optional()
                 .describe('Calendar description.'),
             timezone: z
                 .string()
-                .optional()
-                .describe('Calendar timezone (e.g. "America/New_York").'),
+                .optional(),
         }),
         execute: async (args, { log }) => {
             const calendar = await getCalendarClient();
@@ -41,17 +39,13 @@ export function register(server) {
                     if (args.timezone) body.timeZone = args.timezone;
 
                     const response = await calendar.calendars.insert({ requestBody: body });
-                    return JSON.stringify(
-                        {
-                            success: true,
-                            action: 'created',
-                            id: response.data.id,
-                            summary: response.data.summary,
-                            timeZone: response.data.timeZone,
-                        },
-                        null,
-                        2
-                    );
+                    return JSON.stringify({
+                        success: true,
+                        action: 'created',
+                        id: response.data.id,
+                        summary: response.data.summary,
+                        timeZone: response.data.timeZone,
+                    });
                 }
 
                 if (args.action === 'update') {
@@ -77,17 +71,13 @@ export function register(server) {
                         requestBody: body,
                     });
 
-                    return JSON.stringify(
-                        {
-                            success: true,
-                            action: 'updated',
-                            id: response.data.id,
-                            summary: response.data.summary,
-                            timeZone: response.data.timeZone,
-                        },
-                        null,
-                        2
-                    );
+                    return JSON.stringify({
+                        success: true,
+                        action: 'updated',
+                        id: response.data.id,
+                        summary: response.data.summary,
+                        timeZone: response.data.timeZone,
+                    });
                 }
 
                 if (args.action === 'delete') {
@@ -109,11 +99,10 @@ export function register(server) {
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error in manageCalendar (", `${args.action}): ${error.message || error}`);
-                if (error.code === 404)
-                    throw publicError('Calendar not found. Check the calendar_id.', error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. You can only modify calendars you own.', error);
-                throw wrapOperationError('manage calendar', error, { status: error?.code });
+                throw toolError(error, 'manage calendar', {
+                    404: 'Calendar not found. Check the calendar_id.',
+                    403: 'Permission denied. You can only modify calendars you own.',
+                });
             }
         },
     });

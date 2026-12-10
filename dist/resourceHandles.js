@@ -20,9 +20,7 @@ import {
 } from './handleRuntime.js';
 import { trackMutation } from './readTracker.js';
 
-export const ResourceReadHandleParameter = z.string().optional().describe(
-    'Capability returned by the corresponding read tool. Required on the modern MCP runtime, including modern stdio.',
-);
+export const ResourceReadHandleParameter = z.string().optional().describe('From the read the description names.');
 
 const SHEETS_VALUES_KIND = 'sheets-values-v1';
 const SHEETS_CELL_STATE_KIND = 'sheets-cell-state-v1';
@@ -396,8 +394,8 @@ function displayRange(captured, valueRenderOption) {
     return { values, enteredValues, formulas };
 }
 
-/** Fetch the Drive version plus value/formula/sheet-identity state for bounded ranges. */
-export async function readSheetsValueBaseline({ drive, sheets, spreadsheetId, ranges, descriptors = null, valueRenderOption = 'FORMATTED_VALUE' }) {
+/** Validate a bounded range request and resolve it against the current sheet identities. */
+async function resolveBoundedRanges({ drive, sheets, spreadsheetId, ranges, descriptors }) {
     if ((!descriptors && (!Array.isArray(ranges) || ranges.length === 0)) || (ranges?.length ?? descriptors?.length ?? 0) > MAX_RANGES_PER_READ) {
         throw publicError(`A resource read may contain between 1 and ${MAX_RANGES_PER_READ} bounded ranges.`);
     }
@@ -423,6 +421,12 @@ export async function readSheetsValueBaseline({ drive, sheets, spreadsheetId, ra
     if (totalCells > MAX_TOTAL_CELLS_PER_READ) {
         throw publicError(`A resource read may cover at most ${MAX_TOTAL_CELLS_PER_READ} cells in total. Split it into separate reads.`);
     }
+    return { version, metadata, canonical };
+}
+
+/** Fetch the Drive version plus value/formula/sheet-identity state for bounded ranges. */
+export async function readSheetsValueBaseline({ drive, sheets, spreadsheetId, ranges, descriptors = null, valueRenderOption = 'FORMATTED_VALUE' }) {
+    const { version, canonical } = await resolveBoundedRanges({ drive, sheets, spreadsheetId, ranges, descriptors });
     const capturedRanges = [];
     for (const range of canonical) capturedRanges.push(await captureValueRange(sheets, spreadsheetId, range));
     const rangeDescriptors = canonical.map(descriptor);
@@ -466,29 +470,7 @@ function displayCellStateRange(captured, range) {
 
 /** Fetch the exact existing format and dropdown state that a format write replaces. */
 export async function readSheetsCellStateBaseline({ drive, sheets, spreadsheetId, ranges, descriptors = null }) {
-    if ((!descriptors && (!Array.isArray(ranges) || ranges.length === 0)) || (ranges?.length ?? descriptors?.length ?? 0) > MAX_RANGES_PER_READ) {
-        throw publicError(`A resource read may contain between 1 and ${MAX_RANGES_PER_READ} bounded ranges.`);
-    }
-    const [version, metadataResponse] = await Promise.all([
-        getDriveVersion(drive, spreadsheetId),
-        getSheetMetadata(sheets, spreadsheetId),
-    ]);
-    const metadata = metadataResponse.sheets;
-    const byId = new Map(metadata.map((sheet) => [sheet.sheetId, sheet]));
-    const canonical = descriptors
-        ? descriptors.map((saved) => {
-            const sheet = byId.get(saved.sheetId);
-            if (!sheet || hash(sheet.title) !== saved.titleHash) throw publicError(SHEETS_REREAD_REQUIRED);
-            return {
-                ...saved,
-                canonical: `${quoteSheetTitle(sheet.title)}!${indexToColumn(saved.startColumn)}${saved.startRow + 1}:${indexToColumn(saved.endColumn - 1)}${saved.endRow}`,
-            };
-        })
-        : ranges.map((range) => canonicalizeSheetRange(range, metadata));
-    const totalCells = canonical.reduce((total, range) => total + ((range.endRow - range.startRow) * (range.endColumn - range.startColumn)), 0);
-    if (totalCells > MAX_TOTAL_CELLS_PER_READ) {
-        throw publicError(`A resource read may cover at most ${MAX_TOTAL_CELLS_PER_READ} cells in total. Split it into separate reads.`);
-    }
+    const { version, metadata, canonical } = await resolveBoundedRanges({ drive, sheets, spreadsheetId, ranges, descriptors });
     const capturedRanges = [];
     for (const range of canonical) capturedRanges.push(await captureCellStateRange(sheets, spreadsheetId, range));
     const projection = capturedRanges.map((entry) => ({
@@ -742,6 +724,16 @@ export async function prepareSheetRangeTargets(sheets, spreadsheetId, ranges) {
     return targets;
 }
 
+/** Reserve `readHandle` for a mutation of the `expected` resource, then take that resource's mutation lock. */
+async function reserveMutation(readHandle, expected, lockKey) {
+    const context = getRequestContext();
+    const store = getReadHandleStore();
+    syncRuntimeBinding(context);
+    let rawLease;
+    try { rawLease = store.beginMutation(readHandle, { expected }); } catch (error) { throw asPublic(error); }
+    return { store, rawLease, release: await acquireMutationLock(lockKey) };
+}
+
 /**
  * Reserve a resource handle, serialize same-service mutations, reread the
  * canonical baseline, and hold that lock until the API result is settled.
@@ -752,17 +744,8 @@ export async function beginSheetsMutation({ spreadsheetId, readHandle, drive, sh
         return legacySheetsLease(spreadsheetId);
     }
     if (typeof readHandle !== 'string' || readHandle.length === 0) throw publicError(SHEETS_HANDLE_REQUIRED);
-    const context = getRequestContext();
-    const store = getReadHandleStore();
-    syncRuntimeBinding(context);
     const expected = { resourceKind: 'sheets', resourceId: spreadsheetId, scope: 'resource', tabId: null };
-    let rawLease;
-    try {
-        rawLease = store.beginMutation(readHandle, { expected });
-    } catch (error) {
-        throw asPublic(error);
-    }
-    const release = await acquireMutationLock(`sheets:${spreadsheetId}`);
+    const { store, rawLease, release } = await reserveMutation(readHandle, expected, `sheets:${spreadsheetId}`);
     let settled = false;
     const abort = async () => {
         if (settled) return;
@@ -869,22 +852,13 @@ export async function beginSheetsCellStateMutation({
     }
     if (typeof readHandle !== 'string' || readHandle.length === 0)
         throw publicError('This mutation requires a readHandle from readCellFormat. Read the affected cells first.');
-    const context = getRequestContext();
-    const store = getReadHandleStore();
-    syncRuntimeBinding(context);
     const expected = {
         resourceKind: 'sheets',
         resourceId: spreadsheetId,
         scope: 'resource',
         tabId: null,
     };
-    let rawLease;
-    try {
-        rawLease = store.beginMutation(readHandle, { expected });
-    } catch (error) {
-        throw asPublic(error);
-    }
-    const release = await acquireMutationLock(`sheets:${spreadsheetId}`);
+    const { store, rawLease, release } = await reserveMutation(readHandle, expected, `sheets:${spreadsheetId}`);
     let settled = false;
     const abort = async () => {
         if (settled) return;
@@ -1071,22 +1045,13 @@ export async function beginSheetsStructureMutation({
     }
     if (typeof readHandle !== 'string' || readHandle.length === 0)
         throw publicError('This mutation requires a readHandle from getSpreadsheetInfo. Read the current structure first.');
-    const context = getRequestContext();
-    const store = getReadHandleStore();
-    syncRuntimeBinding(context);
     const expected = {
         resourceKind: 'sheets',
         resourceId: spreadsheetId,
         scope: 'resource',
         tabId: null,
     };
-    let rawLease;
-    try {
-        rawLease = store.beginMutation(readHandle, { expected });
-    } catch (error) {
-        throw asPublic(error);
-    }
-    const release = await acquireMutationLock(`sheets:${spreadsheetId}`);
+    const { store, rawLease, release } = await reserveMutation(readHandle, expected, `sheets:${spreadsheetId}`);
     let valueLease;
     let settled = false;
     const abort = async () => {
@@ -1273,13 +1238,8 @@ export async function beginDriveDeletion({ fileId, readHandle, drive, legacyGuar
         };
     }
     if (typeof readHandle !== 'string' || readHandle.length === 0) throw publicError(DRIVE_HANDLE_REQUIRED);
-    const context = getRequestContext();
-    const store = getReadHandleStore();
-    syncRuntimeBinding(context);
     const expected = { resourceKind: 'drive', resourceId: fileId, scope: 'resource', tabId: null };
-    let rawLease;
-    try { rawLease = store.beginMutation(readHandle, { expected }); } catch (error) { throw asPublic(error); }
-    const release = await acquireMutationLock(`drive:${fileId}`);
+    const { store, rawLease, release } = await reserveMutation(readHandle, expected, `drive:${fileId}`);
     let settled = false;
     const abort = async () => {
         if (settled) return;

@@ -6,10 +6,10 @@ export function register(server) {
     server.addTool({
         name: 'duplicateSlide',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description: 'Duplicate a slide in a Google Slides presentation.',
+        description: 'Duplicate a slide.',
         parameters: z.object({
-            presentationId: z.string().describe('Presentation ID'),
-            slideObjectId: z.string().describe('Object ID of the slide to duplicate'),
+            presentationId: z.string(),
+            slideObjectId: z.string(),
         }),
         execute: async (args, { log }) => {
             const slidesApi = await getSlidesClient();

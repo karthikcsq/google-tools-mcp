@@ -1,5 +1,6 @@
 import { sheetWriteAnnotations } from './writeAnnotations.js';
-import { UserError, wrapOperationError } from '../../errors.js';
+import { UserError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient, getSheetsClient } from '../../clients.js';
 import { guardMutation } from '../../readTracker.js';
@@ -11,27 +12,19 @@ export function register(server) {
     server.addTool({
         name: 'deleteSheet',
         annotations: sheetWriteAnnotations('deleteSheet'),
-        description:
-            'Deletes a sheet (tab) from a spreadsheet. Use getSpreadsheetInfo to find the numeric sheet ID.',
+        description: 'Delete a sheet (tab). Needs a getSpreadsheetInfo readHandle and a valueReadHandle.',
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe(
-                    'The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.',
-                ),
+                .string(),
             sheetId: z
                 .number()
                 .int()
-                .describe(
-                    'The numeric sheet ID to delete. Use getSpreadsheetInfo to find sheet IDs.',
-                ),
+                .describe('Numeric sheet ID from getSpreadsheetInfo.'),
             readHandle: ResourceReadHandleParameter,
             valueReadHandle: z
                 .string()
                 .optional()
-                .describe(
-                    'Additional readSpreadsheet handle covering all deleted cells across the full current grid height. Required on the modern runtime. Deletion consumes both handles; reread before another mutation.',
-                ),
+                .describe('readSpreadsheet handle covering every deleted cell over the full grid height. Both handles are consumed.'),
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
@@ -79,10 +72,7 @@ export function register(server) {
                 log.error(
                     "Error deleting sheet in spreadsheet", `${args.spreadsheetId}: ${error.message || error}`,
                 );
-                if (error instanceof UserError) throw error;
-                throw wrapOperationError('delete sheet', error, {
-                    status: error?.code,
-                });
+                throw toolError(error, 'delete sheet');
             }
         },
     });

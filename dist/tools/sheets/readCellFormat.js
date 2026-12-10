@@ -1,4 +1,4 @@
-import { UserError, wrapOperationError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient, getSheetsClient } from '../../clients.js';
 import { rowColToA1 } from '../../googleSheetsApiHelpers.js';
@@ -25,7 +25,6 @@ function simplifyFormat(fmt) {
     if (!fmt)
         return null;
     const result = {};
-    // Text formatting
     if (fmt.textFormat) {
         const tf = {};
         if (fmt.textFormat.bold)
@@ -49,26 +48,22 @@ function simplifyFormat(fmt) {
         if (Object.keys(tf).length > 0)
             result.textFormat = tf;
     }
-    // Background color
     if (fmt.backgroundColorStyle?.rgbColor) {
         result.backgroundColor = rgbaToHex(fmt.backgroundColorStyle.rgbColor);
     }
     else if (fmt.backgroundColor) {
         result.backgroundColor = rgbaToHex(fmt.backgroundColor);
     }
-    // Alignment
     if (fmt.horizontalAlignment)
         result.horizontalAlignment = fmt.horizontalAlignment;
     if (fmt.verticalAlignment)
         result.verticalAlignment = fmt.verticalAlignment;
-    // Number format
     if (fmt.numberFormat) {
         result.numberFormat = {
             type: fmt.numberFormat.type,
             pattern: fmt.numberFormat.pattern,
         };
     }
-    // Borders
     if (fmt.borders) {
         const borders = {};
         for (const side of ['top', 'bottom', 'left', 'right']) {
@@ -86,7 +81,6 @@ function simplifyFormat(fmt) {
         if (Object.keys(borders).length > 0)
             result.borders = borders;
     }
-    // Wrap strategy
     if (fmt.wrapStrategy)
         result.wrapStrategy = fmt.wrapStrategy;
     return Object.keys(result).length > 0 ? result : null;
@@ -95,14 +89,12 @@ export function register(server) {
     server.addTool({
         name: 'readCellFormat',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: 'Reads cell formatting, dropdown validation, and column pixel widths in a bounded range. Use readSpreadsheet for cell values. On modern runtimes its readHandle authorizes autoResizeColumns for observed columns, or a later formatCells, setDropdownValidation, or copyFormatting destination overwrite in that same range.',
+        description: 'Read formatting, dropdown validation and column pixel widths in a bounded range. Its readHandle authorizes formatCells, setDropdownValidation, copyFormatting, setColumnWidths and autoResizeColumns there. Use readSpreadsheet for values.',
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
+                .string(),
             range: z
-                .string()
-                .describe('A1 notation range to read formatting from (e.g., "Sheet1!A1:D5" or "A1:B2").'),
+                .string(),
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
@@ -126,7 +118,7 @@ export function register(server) {
                         ...(cell.userEnteredFormat ? { format: simplifyFormat(cell.userEnteredFormat) } : {}),
                         ...(cell.dataValidation ? { dataValidation: cell.dataValidation } : {}),
                     })).filter((cell) => cell.format || cell.userEnteredFormat || cell.dataValidation);
-                    return JSON.stringify({ range: observed.range, columnWidths: observed.columnWidths, cells }, null, 2);
+                    return JSON.stringify({ range: observed.range, columnWidths: observed.columnWidths, cells });
                 } catch (baselineError) {
                     if (!/bounded A1|read-handle range|resource read may cover|A1 column/i.test(baselineError?.message ?? '')) throw baselineError;
                 }
@@ -138,7 +130,7 @@ export function register(server) {
                 });
                 const sheetData = response.data.sheets?.[0]?.data?.[0];
                 if (!sheetData?.rowData) {
-                    return JSON.stringify({ range: args.range, cells: [] }, null, 2);
+                    return JSON.stringify({ range: args.range, cells: [] });
                 }
                 const startRow = sheetData.startRow ?? 0;
                 const startCol = sheetData.startColumn ?? 0;
@@ -162,13 +154,11 @@ export function register(server) {
                 }
                 const warning = 'This read uses an unbounded or named range and does not mint a readHandle. Read an explicit bounded A1 range before a formatting mutation.';
                 setResultWarning(warning);
-                return JSON.stringify({ range: args.range, cells, warnings: [warning] }, null, 2);
+                return JSON.stringify({ range: args.range, cells, warnings: [warning] });
             }
             catch (error) {
                 log.error("Error reading cell format for spreadsheet", `${args.spreadsheetId}: ${error.message || error}`);
-                if (error instanceof UserError)
-                    throw error;
-                throw wrapOperationError('read cell format', error, { status: error?.code });
+                throw toolError(error, 'read cell format');
             }
         },
     });

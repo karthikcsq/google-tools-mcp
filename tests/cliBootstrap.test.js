@@ -75,21 +75,23 @@ describe('early CLI bootstrap', () => {
     });
 
     it('prints a readable missing-token status from doctor --json', async () => {
-        const result = await runCommand(['doctor', '--json'], { env: { GOOGLE_MCP_TRANSPORT: 'stdio', PATH: '' } });
+        const result = await runCommand(['doctor', '--json'], { env: { GOOGLE_MCP_TRANSPORT: 'stdio', GOOGLE_MCP_TOOLS: 'docs, gmail', PATH: '' } });
         const report = JSON.parse(result.stdout);
         expect(report.token.status).toBe('missing');
+        expect(report.toolCategories).toEqual(['documents', 'email', 'email_threads', 'email_labels', 'email_settings']);
         expect(report.problems).toContain('OAuth token: missing');
     });
 
     it('reports stdio status as a neutral shared-service result', async () => {
         const result = await runCommand(['status', '--json'], {
-            env: { GOOGLE_MCP_TRANSPORT: undefined },
-            config: 'GOOGLE_MCP_TRANSPORT=stdio\n',
+            env: { GOOGLE_MCP_TRANSPORT: undefined, GOOGLE_MCP_TOOLS: undefined },
+            config: 'GOOGLE_MCP_TRANSPORT=stdio\nGOOGLE_MCP_TOOLS=sheets,docs\n',
         });
         expect(result.code).toBe(0);
         expect(JSON.parse(result.stdout)).toEqual({
             healthy: true,
             transport: 'stdio',
+            toolCategories: ['spreadsheets', 'documents'],
             service: { status: 'not-applicable', reason: 'stdio-transport' },
             oauth: { status: 'not-inspected', reason: 'run-doctor' },
         });
@@ -103,5 +105,8 @@ it.each([false, true])('doctor reports the explicit notifier opt-out (json=%s)',
         env: { CI: undefined, NO_UPDATE_NOTIFIER: undefined, GOOGLE_MCP_NO_UPDATE_CHECK: '1', PATH: '' },
     });
     if (json) expect(JSON.parse(stdout).version.status).toBe('disabled');
-    else expect(stdout).toContain('Update check disabled.');
+    else {
+        expect(stdout).toContain('Update check disabled.');
+        expect(stdout).toContain('Configured tool categories (GOOGLE_MCP_TOOLS): ');
+    }
 });

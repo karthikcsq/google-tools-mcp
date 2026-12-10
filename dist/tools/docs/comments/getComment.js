@@ -6,9 +6,9 @@ export function register(server) {
     server.addTool({
         name: 'getComment',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: 'Gets a specific comment and its full reply thread. Use listComments first to find the comment ID.',
+        description: 'Get one comment and its reply thread.',
         parameters: DocumentIdParameter.extend({
-            commentId: z.string().describe('The ID of the comment to retrieve'),
+            commentId: z.string().describe('From listComments.'),
         }),
         execute: async (args, { log }) => {
             log.info("Getting comment", `${args.commentId} from document ${args.documentId}`);
@@ -33,7 +33,7 @@ export function register(server) {
                         content: r.content,
                         createdTime: r.createdTime,
                     })),
-                }, null, 2);
+                });
             }
             catch (error) {
                 if (isPublicError(error)) throw error;

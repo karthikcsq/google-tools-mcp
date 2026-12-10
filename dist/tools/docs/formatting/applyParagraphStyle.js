@@ -79,9 +79,7 @@ async function fetchParagraphStructure(docs, documentId, tabId) {
         fields,
     });
     if (tabId) {
-        const tab = GDocsHelpers.findTabById(response.data, tabId);
-        if (!tab) throw publicError(`Tab with ID "${tabId}" not found in document.`);
-        if (!tab.documentTab) throw publicError(`Tab "${tabId}" does not have content (may not be a document tab).`);
+        const tab = GDocsHelpers.requireDocumentTab(response.data, tabId);
         return { content: tab.documentTab.body?.content ?? [], lists: tab.documentTab.lists ?? {} };
     }
     return { content: response.data.body?.content ?? [], lists: response.data.lists ?? {} };
@@ -187,26 +185,25 @@ export function register(server) {
     server.addTool({
         name: 'applyParagraphStyle',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
-        description: 'Applies paragraph-level formatting (alignment, spacing, heading styles) to paragraphs identified by a character range or by searching for text. Use namedStyleType to set heading levels (HEADING_1 through HEADING_6). ' +
-            'Pass bulletNestingLevel (0-8) to set a paragraph\'s list depth explicitly — the target must resolve to whole paragraphs; the bullet style is inferred from the existing list, or set it with bulletPreset for paragraphs that are not yet list items.',
+        description: 'Apply paragraph formatting (alignment, spacing, indentation, heading via namedStyleType) to the paragraphs a range or text covers. bulletNestingLevel (0-8) sets list depth on whole paragraphs.',
         parameters: ApplyParagraphStyleToolParameters.extend({
             readHandle: ReadHandleParameter,
             // Overrides the base `style` field: the base schema requires at least
             // one style option via `.refine`, which would reject a call that only
             // wants to set bulletNestingLevel. The "at least one option overall"
             // rule is enforced in execute() instead, across style + bulletNestingLevel.
-            style: ParagraphStyleParameters.optional().describe('The paragraph styling to apply. Optional when bulletNestingLevel is provided.'),
+            style: ParagraphStyleParameters.optional().describe('Optional with bulletNestingLevel.'),
             bulletNestingLevel: z
                 .number()
                 .int()
                 .min(0)
                 .max(8)
                 .optional()
-                .describe('Sets the target paragraph(s) list nesting depth explicitly (0 = top level). The target must resolve to whole paragraphs and, if it spans more than one, they must all belong to the same list (or none). Emits deleteParagraphBullets, leading-tab adjustment, and createParagraphBullets in one batchUpdate. For a paragraph that is not already a list item, any leading tab characters in its text are treated as its current nesting level (they are what createParagraphBullets itself would consume into nesting), so the tab count changed here is relative to that existing count, not zero.'),
+                .describe('List depth (0 = top). Target whole paragraphs in one list (or none); leading tabs count as current depth.'),
             bulletPreset: z
                 .enum(BULLET_GLYPH_PRESETS)
                 .optional()
-                .describe('Bullet glyph preset to use when setting bulletNestingLevel on paragraphs that are not already list items (e.g. "BULLET_DISC_CIRCLE_SQUARE", "NUMBERED_DECIMAL_ALPHA_ROMAN"). Ignored without bulletNestingLevel. When the paragraphs already belong to a list, the existing list\'s style is reused unless this is set.'),
+                .describe('Preset for paragraphs not yet in a list; default reuses the existing list style.'),
         }),
         execute: async (args, { log }) => {
             const docs = await getDocsClient();
@@ -218,7 +215,6 @@ export function register(server) {
             try {
                 // STEP 1: Determine the target paragraph's range based on the targeting method
                 if ('textToFind' in args.target) {
-                    // Find the text first
                     log.info("Finding text \"", `${args.target.textToFind}" (instance ${args.target.matchInstance ?? 'auto'})${args.tabId ? ` in tab ${args.tabId}` : ''}`);
                     const textRange = await GDocsHelpers.findTextRange(docs, args.documentId, args.target.textToFind, args.target.matchInstance, args.tabId);
                     if (!textRange || textRange.found === false) {
@@ -226,7 +222,6 @@ export function register(server) {
                             ?? `Could not find "${args.target.textToFind}" in the document${args.tabId ? ` (tab: ${args.tabId})` : ''}.`);
                     }
                     log.info("Found text at range", `${textRange.startIndex}-${textRange.endIndex}, now locating containing paragraph`);
-                    // Then find the paragraph containing this text
                     const paragraphRange = await GDocsHelpers.getParagraphRange(docs, args.documentId, textRange.startIndex, args.tabId);
                     if (!paragraphRange) {
                         throw publicError(`Found the text but could not determine the paragraph boundaries.`);
@@ -236,7 +231,6 @@ export function register(server) {
                     log.info("Text is contained within paragraph at range", `${startIndex}-${endIndex}`);
                 }
                 else if ('indexWithinParagraph' in args.target) {
-                    // Find paragraph containing the specified index
                     log.info("Finding paragraph containing index", `${args.target.indexWithinParagraph}${args.tabId ? ` in tab ${args.tabId}` : ''}`);
                     const paragraphRange = await GDocsHelpers.getParagraphRange(docs, args.documentId, args.target.indexWithinParagraph, args.tabId);
                     if (!paragraphRange) {
@@ -252,7 +246,6 @@ export function register(server) {
                     endIndex = args.target.endIndex;
                     log.info("Using provided paragraph range", `${startIndex}-${endIndex}`);
                 }
-                // Verify that we have a valid range
                 if (startIndex === undefined || endIndex === undefined) {
                     throw publicError('Could not determine target paragraph range from the provided information.');
                 }
@@ -317,7 +310,6 @@ export function register(server) {
                 return `${docUrl}\nSuccessfully applied ${parts.join(' and ')} to the paragraph${args.tabId ? ` in tab ${args.tabId}` : ''}.`;
             }
             catch (error) {
-                // Detailed error logging
                 log.error("Error applying paragraph style in doc", `${args.documentId}:`);
                 log.error("Paragraph style operation failed:", error.stack || error.message || error);
                 if (isPublicError(error))

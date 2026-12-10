@@ -1,16 +1,16 @@
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getSlidesClient } from '../../clients.js';
+import { solidFill } from './colors.js';
 
 export function register(server) {
     server.addTool({
         name: 'setSlidesBackground',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
-        description:
-            'Set the background color for one or more slides in a Google Slides presentation.',
+        description: 'Set the background color of slides.',
         parameters: z.object({
-            presentationId: z.string().describe('Presentation ID'),
-            pageObjectIds: z.array(z.string()).min(1).describe('Array of slide page object IDs to update'),
+            presentationId: z.string(),
+            pageObjectIds: z.array(z.string()).min(1),
             backgroundColor: z
                 .object({
                     red: z.number().min(0).max(1).optional(),
@@ -18,7 +18,7 @@ export function register(server) {
                     blue: z.number().min(0).max(1).optional(),
                     alpha: z.number().min(0).max(1).optional(),
                 })
-                .describe('Background color (RGBA 0-1)'),
+                .describe('RGBA 0-1.'),
         }),
         execute: async (args, { log }) => {
             const slidesApi = await getSlidesClient();
@@ -28,16 +28,7 @@ export function register(server) {
                     objectId: pageObjectId,
                     pageProperties: {
                         pageBackgroundFill: {
-                            solidFill: {
-                                color: {
-                                    rgbColor: {
-                                        red: args.backgroundColor.red || 0,
-                                        green: args.backgroundColor.green || 0,
-                                        blue: args.backgroundColor.blue || 0,
-                                    },
-                                },
-                                alpha: args.backgroundColor.alpha ?? 1,
-                            },
+                            solidFill: solidFill(args.backgroundColor),
                         },
                     },
                     fields: 'pageBackgroundFill',

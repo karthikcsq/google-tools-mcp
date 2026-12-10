@@ -5,20 +5,18 @@ export function register(server) {
     server.addTool({
         name: 'updatePermission',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
-        description: 'Changes the role (access level) of an existing sharing permission. Use listPermissions first to get the permissionId.',
+        description: 'Change the role of a sharing permission (permissionId from listPermissions).',
         parameters: z.object({
-            fileId: z.string().describe('The ID of the file or folder.'),
+            fileId: z.string(),
             permissionId: z
-                .string()
-                .describe('The ID of the permission to update (from listPermissions).'),
+                .string(),
             role: z
                 .enum(['reader', 'commenter', 'writer', 'fileOrganizer', 'organizer', 'owner'])
-                .describe('New access level. Use owner only with transferOwnership=true.'),
+                .describe('owner requires transferOwnership.'),
             transferOwnership: z
                 .boolean()
                 .optional()
-                .default(false)
-                .describe("Set to true when transferring ownership (role must be 'owner')."),
+                .default(false),
         }),
         execute: async (args, { log }) => {
             if (args.role === 'owner' && !args.transferOwnership) {
@@ -35,7 +33,7 @@ export function register(server) {
                     supportsAllDrives: true,
                     fields: 'id,type,role,emailAddress,domain,displayName,allowFileDiscovery,pendingOwner',
                 });
-                return JSON.stringify(response.data, null, 2);
+                return JSON.stringify(response.data);
             }
             catch (error) {
                 if (isPublicError(error)) throw error;

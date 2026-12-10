@@ -1,16 +1,16 @@
 import { UserError, wrapOperationError } from '../../errors.js';
 import { z } from 'zod';
 import { getSlidesClient } from '../../clients.js';
+import { rgbColor, solidFill } from './colors.js';
 
 export function register(server) {
     server.addTool({
         name: 'styleSlidesShape',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
-        description:
-            'Style a shape in Google Slides: set background color, outline color/weight/dash style.',
+        description: "Set a Slides shape's fill and outline.",
         parameters: z.object({
-            presentationId: z.string().describe('Presentation ID'),
-            objectId: z.string().describe('Shape object ID'),
+            presentationId: z.string(),
+            objectId: z.string(),
             backgroundColor: z
                 .object({
                     red: z.number().min(0).max(1).optional(),
@@ -19,7 +19,7 @@ export function register(server) {
                     alpha: z.number().min(0).max(1).optional(),
                 })
                 .optional()
-                .describe('Fill color (RGBA 0-1)'),
+                .describe('RGBA 0-1.'),
             outlineColor: z
                 .object({
                     red: z.number().min(0).max(1).optional(),
@@ -27,12 +27,11 @@ export function register(server) {
                     blue: z.number().min(0).max(1).optional(),
                 })
                 .optional()
-                .describe('Outline color (RGB 0-1)'),
-            outlineWeight: z.number().optional().describe('Outline thickness in points'),
+                .describe('RGB 0-1.'),
+            outlineWeight: z.number().optional().describe('Points.'),
             outlineDashStyle: z
                 .enum(['SOLID', 'DOT', 'DASH', 'DASH_DOT', 'LONG_DASH', 'LONG_DASH_DOT'])
-                .optional()
-                .describe('Outline dash style'),
+                .optional(),
         }),
         execute: async (args, { log }) => {
             const slidesApi = await getSlidesClient();
@@ -41,16 +40,7 @@ export function register(server) {
 
             if (args.backgroundColor) {
                 shapeProperties.shapeBackgroundFill = {
-                    solidFill: {
-                        color: {
-                            rgbColor: {
-                                red: args.backgroundColor.red || 0,
-                                green: args.backgroundColor.green || 0,
-                                blue: args.backgroundColor.blue || 0,
-                            },
-                        },
-                        alpha: args.backgroundColor.alpha ?? 1,
-                    },
+                    solidFill: solidFill(args.backgroundColor),
                 };
                 fields.push('shapeBackgroundFill');
             }
@@ -61,13 +51,7 @@ export function register(server) {
             if (args.outlineColor) {
                 outline.outlineFill = {
                     solidFill: {
-                        color: {
-                            rgbColor: {
-                                red: args.outlineColor.red || 0,
-                                green: args.outlineColor.green || 0,
-                                blue: args.outlineColor.blue || 0,
-                            },
-                        },
+                        color: rgbColor(args.outlineColor),
                     },
                 };
                 hasOutline = true;

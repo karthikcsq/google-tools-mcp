@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { publicError, isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getFormsClient } from '../../clients.js';
 
@@ -6,18 +7,15 @@ export function register(server) {
     server.addTool({
         name: 'set_publish_settings',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
-        description:
-            'Updates the publish settings of a Google Form. Controls whether the form is published as a template and whether respondents must be authenticated.',
+        description: 'Set whether a form is published as a template and whether respondents must sign in.',
         parameters: z.object({
-            formId: z.string().describe('The ID of the Google Form'),
+            formId: z.string(),
             publishAsTemplate: z
                 .boolean()
-                .optional()
-                .describe('Whether to publish the form as a reusable template'),
+                .optional(),
             requireAuthentication: z
                 .boolean()
-                .optional()
-                .describe('Whether respondents must sign in with a Google account to submit the form'),
+                .optional(),
         }),
         execute: async (args, { log }) => {
             const forms = await getFormsClient();
@@ -47,14 +45,14 @@ export function register(server) {
                     formId: args.formId,
                     message: 'Publish settings updated successfully.',
                     appliedSettings: body,
-                }, null, 2);
+                });
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error setting publish settings:", error.message || error);
-                if (error.code === 401)
-                    throw publicError('Authentication failed. Try logging out and re-authenticating.', error);
-                if (error.code === 404) throw publicError(`Form not found: ${args.formId}`, error);
-throw wrapOperationError('set form publish settings', error, { status: error?.code });
+                throw toolError(error, 'set form publish settings', {
+                    401: 'Authentication failed. Try logging out and re-authenticating.',
+                    404: `Form not found: ${args.formId}`,
+                });
             }
         },
     });

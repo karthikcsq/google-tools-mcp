@@ -1,15 +1,16 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'getRevision',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: 'Gets details about a specific revision of a Drive file, including who made it, when, and an optional temporary download link to retrieve the content at that point in time.',
+        description: "Get one revision's author and time, optionally with a short-lived download link.",
         parameters: z.object({
-            fileId: z.string().describe('The ID of the Drive file.'),
-            revisionId: z.string().describe('The revision ID (from listRevisions).'),
-            includeDownloadLink: z.boolean().optional().default(false).describe('If true, includes a short-lived download URL for the revision content.'),
+            fileId: z.string(),
+            revisionId: z.string().describe('From listRevisions.'),
+            includeDownloadLink: z.boolean().optional().default(false),
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
@@ -43,16 +44,15 @@ export function register(server) {
                         exportLinks: r.exportLinks || null,
                     } : {}),
                 };
-                return JSON.stringify(result, null, 2);
+                return JSON.stringify(result);
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error getting revision:", error.message || error);
-                if (error.code === 404)
-                    throw publicError(`File or revision not found (fileId: ${args.fileId}, revisionId: ${args.revisionId}).`, error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have access to this file.', error);
-throw wrapOperationError('get Drive revision', error, { status: error?.code });
+                throw toolError(error, 'get Drive revision', {
+                    404: `File or revision not found (fileId: ${args.fileId}, revisionId: ${args.revisionId}).`,
+                    403: 'Permission denied. Make sure you have access to this file.',
+                });
             }
         },
     });

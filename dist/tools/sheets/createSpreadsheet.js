@@ -28,24 +28,23 @@ export function register(server) {
     server.addTool({
         name: 'createSpreadsheet',
         annotations: sheetWriteAnnotations('createSpreadsheet'),
-        description: 'Creates a new spreadsheet. Optionally places it in a specific folder and populates it with initial data.',
+        description: 'Create a spreadsheet, optionally in a folder and with initial rows. Use the readHandle if returned and it covers the target cells; otherwise read the target range.',
         parameters: z.object({
-            title: z.string().min(1).describe('Title for the new spreadsheet.'),
+            title: z.string().min(1),
             parentFolderId: z
                 .string()
                 .optional()
-                .describe('ID of folder where spreadsheet should be created. If not provided, creates in Drive root.'),
+                .describe('Default Drive root.'),
             initialData: z
                 .array(z.array(z.any()))
                 .optional()
-                .describe('Optional initial data to populate in the first sheet. Each inner array represents a row.'),
+                .describe('Rows for the first sheet.'),
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
             const sheets = await getSheetsClient();
             log.info("Creating new spreadsheet \"", `${args.title}"`);
             try {
-                // Create the spreadsheet file in Drive
                 const spreadsheetMetadata = {
                     name: args.title,
                     mimeType: 'application/vnd.google-apps.spreadsheet',
@@ -107,7 +106,7 @@ export function register(server) {
                     ...(readHandle ? { readHandleNote: 'This spreadsheet was read after creation. The returned readHandle authorizes only its captured bounded range.' } : {}),
                     ...(observedRanges ? { observedRanges } : {}),
                     ...(readStateWarning ? { warnings: [readStateWarning] } : {}),
-                }, null, 2);
+                });
             }
             catch (error) {
                 log.error("Error creating spreadsheet:", error.message || error);

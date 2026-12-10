@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { publicError, isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient } from '../../clients.js';
 import * as fs from 'fs/promises';
@@ -85,7 +86,6 @@ const EXPORT_FORMATS = {
     },
 };
 
-// All supported export format keys
 const ALL_FORMAT_KEYS = [
     ...new Set(
         Object.values(EXPORT_FORMATS).flatMap((t) => Object.keys(t.formats))
@@ -96,38 +96,22 @@ export function register(server) {
     server.addTool({
         name: 'downloadFile',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description:
-            "Save a Drive file or Workspace export to disk. " +
-            "Use readDriveFile to return its content inline. " +
-            "For Google Workspace files (Docs, Sheets, Slides, Drawings), specify an export format (e.g. pdf, docx, md, xlsx, csv, pptx). " +
-            "For regular files (images, PDFs, etc.), downloads the original file directly.",
+        description: 'Save a Drive file to disk; Default Workspace export: xlsx for Sheets, pdf for Docs/Slides/Drawings. Use readDriveFile to return content inline.',
         parameters: z.object({
-            fileId: z.string().describe('The ID of the file to download.'),
+            fileId: z.string(),
             localPath: z
                 .string()
-                .describe(
-                    'The local file path to save the downloaded file to. ' +
-                    'Can be an absolute path or relative to the current working directory. ' +
-                    'If a directory is provided, the file will be saved with its Drive name.'
-                ),
+                .describe('File or directory path; a directory keeps the Drive name.'),
             exportFormat: z
                 .enum(ALL_FORMAT_KEYS)
                 .optional()
-                .describe(
-                    'Export format for Google Workspace files. ' +
-                    'Docs: pdf, docx, md, txt, html, rtf, odt, epub. ' +
-                    'Sheets: pdf, xlsx, csv, tsv, ods. ' +
-                    'Slides: pdf, pptx, odp, txt. ' +
-                    'Drawings: pdf, png, jpg, svg. ' +
-                    'Ignored for non-Google files (they download as-is).'
-                ),
+                .describe('Docs: pdf, docx, md, txt, html, rtf, odt, epub. Sheets: pdf, xlsx, csv, tsv, ods. Slides: pdf, pptx, odp, txt. Drawings: pdf, png, jpg, svg.'),
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
             log.info("Downloading file:", args.fileId);
 
             try {
-                // Get file metadata first
                 const metaResponse = await drive.files.get({
                     fileId: args.fileId,
                     fields: 'id,name,mimeType,size',
@@ -143,7 +127,6 @@ export function register(server) {
                 const isGoogleWorkspace =
                     file.mimeType in EXPORT_FORMATS;
 
-                // Determine export MIME type and file extension
                 let exportMimeType = null;
                 let fileExtension = '';
 
@@ -166,10 +149,8 @@ export function register(server) {
                     fileExtension = typeInfo.extensions[format];
                 }
 
-                // Resolve the local path
                 let destPath = path.resolve(args.localPath);
 
-                // Check if destPath is a directory
                 let isDir = false;
                 try {
                     const stat = await fs.stat(destPath);
@@ -179,7 +160,6 @@ export function register(server) {
                 }
 
                 if (isDir) {
-                    // Build filename from Drive name + appropriate extension
                     let fileName = file.name;
                     if (isGoogleWorkspace && fileExtension) {
                         // Google Workspace files don't have extensions in their name
@@ -195,10 +175,8 @@ export function register(server) {
                     destPath = destPath + fileExtension;
                 }
 
-                // Ensure parent directory exists
                 await fs.mkdir(path.dirname(destPath), { recursive: true });
 
-                // Download the file
                 if (isGoogleWorkspace) {
                     log.info(
                         "Exporting", `${EXPORT_FORMATS[file.mimeType].label} as ${args.exportFormat || EXPORT_FORMATS[file.mimeType].defaultFormat}`
@@ -227,7 +205,6 @@ export function register(server) {
                     );
                 }
 
-                // Get the final file size
                 const stat = await fs.stat(destPath);
 
                 const result = {
@@ -246,22 +223,16 @@ export function register(server) {
                         EXPORT_FORMATS[file.mimeType].defaultFormat;
                 }
 
-                return JSON.stringify(result, null, 2);
+                return JSON.stringify(result);
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error(
                     "Error downloading file:", error.message || error
                 );
-                if (error.code === 404)
-                    throw publicError(
-                        `File not found (ID: ${args.fileId}).`, error
-                    );
-                if (error.code === 403)
-                    throw publicError(
-                        'Permission denied. Make sure you have access to this file.',
-                        error
-                    );
-                throw wrapOperationError('download Drive file', error, { status: error?.code });
+                throw toolError(error, 'download Drive file', {
+                    404: `File not found (ID: ${args.fileId}).`,
+                    403: 'Permission denied. Make sure you have access to this file.',
+                });
             }
         },
     });

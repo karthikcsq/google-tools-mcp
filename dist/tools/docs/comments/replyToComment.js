@@ -7,10 +7,10 @@ export function register(server) {
     server.addTool({
         name: 'replyToComment',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description: 'Adds a reply to an existing comment thread. Use listComments or getComment to find the comment ID.',
+        description: 'Reply to a comment thread.',
         parameters: DocumentIdParameter.extend({
-            commentId: z.string().describe('The ID of the comment to reply to'),
-            content: z.string().min(1).describe('The text content of the reply.'),
+            commentId: z.string().describe('From listComments.'),
+            content: z.string().min(1),
         }),
         execute: async (args, { log }) => {
             log.info("Adding reply to comment", `${args.commentId} in doc ${args.documentId}`);

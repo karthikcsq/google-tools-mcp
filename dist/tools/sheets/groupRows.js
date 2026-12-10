@@ -1,5 +1,5 @@
 import { sheetWriteAnnotations } from './writeAnnotations.js';
-import { UserError, wrapOperationError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { resolveStructureSheet, ResourceReadHandleParameter } from '../../resourceHandles.js';
 import { beginStructureWrite } from './structureMutation.js';
@@ -8,29 +8,24 @@ export function register(server) {
     server.addTool({
         name: 'groupRows',
         annotations: sheetWriteAnnotations('groupRows'),
-        description: 'Creates collapsible row groups in a Google Sheet using the Sheets API addDimensionGroup request. Each group specifies a range of rows (1-based, inclusive) to collapse.',
+        description: 'Create collapsible row groups. Needs a getSpreadsheetInfo readHandle.',
         parameters: z.object({
             readHandle: ResourceReadHandleParameter,
             spreadsheetId: z
-                .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
-            sheetName: z
-                .string()
-                .optional()
-                .describe('Name of the sheet/tab. Defaults to the first sheet if not provided.'),
+                .string(),
+            sheetName: z.string().optional().describe('Default: first tab.'),
             groups: z
                 .array(z.object({
                 startRowIndex: z
                     .number()
                     .int()
-                    .describe('1-based row number of the first row in the group (inclusive).'),
+                    .describe('1-based, inclusive.'),
                 endRowIndex: z
                     .number()
                     .int()
-                    .describe('1-based row number of the last row in the group (inclusive).'),
+                    .describe('1-based, inclusive.'),
             }))
-                .min(1)
-                .describe('Array of row ranges to group. Each entry is {startRowIndex, endRowIndex} using 1-based row numbers.'),
+                .min(1),
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
@@ -61,9 +56,7 @@ export function register(server) {
             catch (error) {
                 await lease?.abort();
                 log.error("Error grouping rows:", error.message || error);
-                if (error instanceof UserError)
-                    throw error;
-                throw wrapOperationError('group rows', error, { status: error?.code });
+                throw toolError(error, 'group rows');
             }
         },
     });

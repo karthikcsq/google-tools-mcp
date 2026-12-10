@@ -1,16 +1,16 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'renameFile',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
-        description: 'Renames a file or folder in Google Drive. Returns the updated file info.',
+        description: 'Rename a Drive file or folder.',
         parameters: z.object({
             fileId: z
-                .string()
-                .describe('The file or folder ID from a Google Drive URL or a previous tool result.'),
-            newName: z.string().min(1).describe('New name for the file or folder.'),
+                .string(),
+            newName: z.string().min(1),
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
@@ -30,11 +30,10 @@ export function register(server) {
             catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error renaming file:", error.message || error);
-                if (error.code === 404)
-                    throw publicError('File not found. Check the file ID.', error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have write access to this file.', error);
-throw wrapOperationError('rename file', error, { status: error?.code });
+                throw toolError(error, 'rename file', {
+                    404: 'File not found. Check the file ID.',
+                    403: 'Permission denied. Make sure you have write access to this file.',
+                });
             }
         },
     });

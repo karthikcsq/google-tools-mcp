@@ -18,6 +18,42 @@ came from. Planning notes under `docs/plans/` are not logged.
 The 2.0.0 entry predates this convention and collapses thirteen pull requests
 into one release.
 
+## [4.1.1] - 2026-12-09
+
+PR [#233](https://github.com/karthikcsq/google-tools-mcp/pull/233) by [@ElliotDrel](https://github.com/ElliotDrel), with Claude Code implementation. Part of [#225](https://github.com/karthikcsq/google-tools-mcp/issues/225).
+
+### Changed
+
+- Repeated tool code now goes through shared helpers. Tool names, descriptions, schemas, responses, error text and guard order are unchanged for MCP callers. The Sheets catch blocks now recognize public errors with `isPublicError` instead of `instanceof UserError`, the same check every other tool uses. The `dist/` runtime has 2.2% fewer JavaScript tokens (227,832 → 222,852) and `dist/tools/` 3.6% fewer; untouched code keeps its layout.
+  - Shared helpers:
+    - `toolError` for status-to-sentence catch tails
+    - `docsContentGuard` for the Docs legacy guard
+    - `requireDocumentTab` / `assertDocumentTab` for tab checks
+    - `seedCreatedDocument` for create/copy read seeding
+    - `reserveMutation` and `resolveBoundedRanges` in the Sheets leases
+    - Shared Gmail compose and trash code, Slides color builders, a Sheets cell-format builder, and the Tasks response shape
+  - Comments that only restated the next line are gone.
+
+## [4.1.0] - 2026-12-09
+
+PR [#228](https://github.com/karthikcsq/google-tools-mcp/pull/228) by [@ElliotDrel](https://github.com/ElliotDrel), with Claude Code implementation. Part of [#225](https://github.com/karthikcsq/google-tools-mcp/issues/225).
+
+### Added
+
+- **`GOOGLE_MCP_TOOLS`** publishes only the named categories or services, for example `docs,gmail`, so a client loads only the schemas it needs. Unset still publishes every tool. See [Loading only some categories](README.md#loading-only-some-categories).
+- `node scripts/tool-catalog.mjs --stats` reports description and schema size with a token estimate per tool.
+
+### Changed
+
+- **`tools/list` is about half its former size** (estimated 44.8k → 22.5k tokens of descriptions and schemas). Published input schemas drop the root `$schema` (MCP's default dialect) and retain zod's safe-integer bounds. Tool and parameter descriptions keep each tool's use case, sibling pointers and guard requirements and drop text that repeated the schema, defaults or implementation details. Guarded Sheets and Drive writes now name the read whose handle they need.
+- Tool JSON responses now use compact formatting, including calendar event lists, free slots, and calendar creation and updates.
+- `help` with `tool` returns compact JSON and the same compacted schema as `tools/list`.
+
+### Fixed
+
+- `insertImage` pointed at `format='json'` for finding indices; it now points at `format='index'` like the other index-addressed tools.
+- Slides paragraph line spacing is documented as a percentage of normal.
+- Legacy aliases skip intentionally excluded categories. `doctor` and `status` show the configured tool categories.
 ## [4.0.3] - 2026-12-09
 
 PR [#226](https://github.com/karthikcsq/google-tools-mcp/pull/226) by [@ElliotDrel](https://github.com/ElliotDrel), with Codex implementation.

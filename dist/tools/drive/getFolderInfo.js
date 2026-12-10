@@ -1,13 +1,14 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { publicError, isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'getFolderInfo',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: 'Gets metadata about a Drive folder including its name, owner, sharing status, and parent folder. Use listFolderContents for the items inside or getFileInfo for general file metadata.',
+        description: "Get a Drive folder's name, owner, sharing and parent. Use listFolderContents for its items, getFileInfo for general metadata.",
         parameters: z.object({
-            folderId: z.string().describe('ID of the folder to get information about.'),
+            folderId: z.string(),
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
@@ -34,16 +35,15 @@ export function register(server) {
                     description: file.description || null,
                     parentFolderId: file.parents?.[0] || null,
                 };
-                return JSON.stringify(info, null, 2);
+                return JSON.stringify(info);
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error getting folder info:", error.message || error);
-                if (error.code === 404)
-                    throw publicError(`Folder not found (ID: ${args.folderId}).`, error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have access to this folder.', error);
-throw wrapOperationError('get folder info', error, { status: error?.code });
+                throw toolError(error, 'get folder info', {
+                    404: `Folder not found (ID: ${args.folderId}).`,
+                    403: 'Permission denied. Make sure you have access to this folder.',
+                });
             }
         },
     });

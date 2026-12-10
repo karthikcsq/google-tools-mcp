@@ -1,5 +1,5 @@
 import { sheetWriteAnnotations } from './writeAnnotations.js';
-import { UserError, wrapOperationError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getSheetsClient } from '../../clients.js';
 import * as SheetsHelpers from '../../googleSheetsApiHelpers.js';
@@ -7,76 +7,65 @@ export function register(server) {
     server.addTool({
         name: 'insertChart',
         annotations: sheetWriteAnnotations('insertChart'),
-        description: 'Inserts a chart into a Google Sheet. Supports bar, column, line, area, scatter, pie, donut, and treemap (hierarchical) chart types. ' +
-            'For treemap charts, the data must have a label column and a parent label column (use empty string for root nodes) plus a numeric size column. ' +
-            'Chart is placed as an overlay at the specified anchor cell.',
+        description: 'Insert a chart overlay anchored at a cell: bar, column, line, area, scatter, pie, donut or treemap (needs label, parent label with "" for roots, and size columns).',
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
-            sheetName: z
-                .string()
-                .optional()
-                .describe('Name of the sheet/tab containing the data. Defaults to the first sheet.'),
+                .string(),
+            sheetName: z.string().optional().describe('Default: first tab.'),
             chartType: z
-                .enum(['BAR', 'COLUMN', 'LINE', 'AREA', 'SCATTER', 'PIE', 'DONUT', 'TREEMAP'])
-                .describe('Chart type to create.'),
+                .enum(['BAR', 'COLUMN', 'LINE', 'AREA', 'SCATTER', 'PIE', 'DONUT', 'TREEMAP']),
             stackedType: z
                 .enum(['NOT_STACKED', 'STACKED', 'PERCENT_STACKED'])
-                .default('NOT_STACKED')
-                .describe('For bar/column/area charts: whether to stack series. NOT_STACKED = grouped, STACKED = absolute stacked, PERCENT_STACKED = 100% stacked.'),
-            title: z.string().optional().describe('Chart title.'),
+                .default('NOT_STACKED'),
+            title: z.string().optional(),
             dataRange: z
                 .string()
-                .describe('A1 notation range of the data (e.g., "A1:E50"). Include the header row if present.'),
+                .describe('Include the header row.'),
             headerRow: z
                 .boolean()
-                .default(true)
-                .describe('Whether the first row of the data range is a header row.'),
+                .default(true),
             // Column indices for flexible data mapping
             labelColumnIndex: z
                 .number()
                 .int()
                 .min(1)
                 .optional()
-                .describe('For pie/donut/treemap: 1-based column index for node labels (default: 1). For treemap this is the leaf/child label.'),
+                .describe('Pie/donut/treemap: 1-based label column.'),
             parentColumnIndex: z
                 .number()
                 .int()
                 .min(1)
                 .optional()
-                .describe('For treemap: 1-based column index for parent node labels. Root nodes should have an empty string in this column.'),
+                .describe('Treemap: 1-based parent label column.'),
             valueColumnIndex: z
                 .number()
                 .int()
                 .min(1)
                 .optional()
-                .describe('For pie/donut/treemap: 1-based column index for the numeric size/value (default: 2).'),
+                .describe('Pie/donut/treemap: 1-based value column.'),
             // Chart position and size
             anchorRow: z
                 .number()
                 .int()
                 .min(0)
                 .default(0)
-                .describe('Row index (0-based) of the anchor cell for chart placement.'),
+                .describe('0-based.'),
             anchorColumn: z
                 .number()
                 .int()
                 .min(0)
                 .default(6)
-                .describe('Column index (0-based) of the anchor cell for chart placement.'),
+                .describe('0-based.'),
             offsetXPixels: z
                 .number()
                 .int()
-                .default(0)
-                .describe('Horizontal offset in pixels from the anchor cell.'),
+                .default(0),
             offsetYPixels: z
                 .number()
                 .int()
-                .default(0)
-                .describe('Vertical offset in pixels from the anchor cell.'),
-            widthPixels: z.number().int().default(600).describe('Chart width in pixels.'),
-            heightPixels: z.number().int().default(400).describe('Chart height in pixels.'),
+                .default(0),
+            widthPixels: z.number().int().default(600),
+            heightPixels: z.number().int().default(400),
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
@@ -219,9 +208,7 @@ export function register(server) {
             }
             catch (error) {
                 log.error("Error inserting chart:", error.message || error);
-                if (error instanceof UserError)
-                    throw error;
-                throw wrapOperationError('insert chart', error, { status: error?.code });
+                throw toolError(error, 'insert chart');
             }
         },
     });

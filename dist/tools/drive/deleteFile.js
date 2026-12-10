@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient } from '../../clients.js';
 import { guardMutation } from '../../readTracker.js';
@@ -7,16 +8,14 @@ export function register(server) {
     server.addTool({
         name: 'deleteFile',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description: 'Moves a file or folder to the trash, or permanently deletes it. Set permanent=true for irreversible deletion.',
+        description: 'Trash a Drive file or folder, or delete it permanently (irreversible) with permanent=true. Needs a getFileInfo readHandle.',
         parameters: z.object({
             fileId: z
-                .string()
-                .describe('The file or folder ID from a Google Drive URL or a previous tool result.'),
+                .string(),
             permanent: z
                 .boolean()
                 .optional()
-                .default(false)
-                .describe('If true, permanently deletes the file instead of moving it to trash.'),
+                .default(false),
             readHandle: ResourceReadHandleParameter,
         }),
         execute: async (args, { log }) => {
@@ -44,7 +43,7 @@ export function register(server) {
                         fileName,
                         type: isFolder ? 'folder' : 'file',
                         message: `Permanently deleted ${isFolder ? 'folder' : 'file'} "${fileName}".`,
-                    }, null, 2);
+                    });
                 }
                 else {
                     await lease.remove(() => drive.files.update({
@@ -61,17 +60,16 @@ export function register(server) {
                         fileName,
                         type: isFolder ? 'folder' : 'file',
                         message: `Moved ${isFolder ? 'folder' : 'file'} "${fileName}" to trash. It can be restored from the trash.`,
-                    }, null, 2);
+                    });
                 }
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error deleting file:", error.message || error);
-                if (error.code === 404)
-                    throw publicError('File not found. Check the file ID.', error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have delete access to this file.', error);
-throw wrapOperationError('delete file', error, { status: error?.code });
+                throw toolError(error, 'delete file', {
+                    404: 'File not found. Check the file ID.',
+                    403: 'Permission denied. Make sure you have delete access to this file.',
+                });
             }
         },
     });

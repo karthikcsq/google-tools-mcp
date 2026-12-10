@@ -3,10 +3,9 @@ import { z } from 'zod';
 import { getDocsClient } from '../../clients.js';
 import { DocumentIdParameter, TextFindParameter, TextStyleParameters, ParagraphStyleParameters } from '../../types.js';
 import * as GDocsHelpers from '../../googleDocsApiHelpers.js';
-import { docsJsonToMarkdown } from '../../markdown-transformer/index.js';
-import { guardMutation } from '../../readTracker.js';
 import { ReadHandleParameter, beginDocsMutation, docsSnapshotFetchers } from '../../docsHandles.js';
 import { BULLET_GLYPH_PRESETS } from './formatting/applyParagraphStyle.js';
+import { docsContentGuard } from './contentGuard.js';
 // modifyText-only extension of the shared ParagraphStyleParameters (issue
 // #120): a bullet/numbered-list control that createParagraphBullets /
 // deleteParagraphBullets maps onto directly. Deliberately NOT added to the
@@ -24,26 +23,19 @@ const ModifyTextParagraphStyle = ParagraphStyleParameters.extend({
         .enum(BULLET_GLYPH_PRESETS)
         .nullable()
         .optional()
-        .describe('Turn the target paragraph(s) into a list item using this Docs API bullet glyph preset (e.g. ' +
-            '"BULLET_DISC_CIRCLE_SQUARE" for a bulleted list, "NUMBERED_DECIMAL_ALPHA_ROMAN" for a numbered list), ' +
-            'or pass null to remove an existing list item\'s bullet. Maps directly onto createParagraphBullets / ' +
-            'deleteParagraphBullets over the same range the text/style edit touches, so a mid-document insert can ' +
-            'become a real list item in the same call instead of landing as a bare paragraph that visibly does not ' +
-            'match a parallel bulleted/numbered section elsewhere in the document. Applies to whichever paragraph(s) ' +
-            'the target range covers; to change the nesting DEPTH of an existing list item, use applyParagraphStyle\'s ' +
-            'bulletNestingLevel instead.'),
+        .describe('Make the covered paragraphs top-level list items with this preset; null removes bullets. Nesting: applyParagraphStyle.'),
 });
 const RangeTarget = z
     .object({
-    startIndex: z.number().int().min(1).describe('Start of range (inclusive, 1-based).'),
-    endIndex: z.number().int().min(1).describe('End of range (exclusive).'),
+    startIndex: z.number().int().min(1).describe('Inclusive, 1-based.'),
+    endIndex: z.number().int().min(1).describe('Exclusive.'),
 })
     .refine((d) => d.endIndex > d.startIndex, {
     message: 'endIndex must be greater than startIndex',
     path: ['endIndex'],
 });
 const InsertionTarget = z.object({
-    insertionIndex: z.number().int().min(1).describe('Index to insert at (1-based).'),
+    insertionIndex: z.number().int().min(1),
 });
 const ModifyTextParameters = DocumentIdParameter.extend({
     // A bare union failure is unreadable: zod reports three parallel branches
@@ -62,22 +54,17 @@ const ModifyTextParameters = DocumentIdParameter.extend({
             + 'use {"documentId":"...","target":{"startIndex":10,"endIndex":20},"text":"new"}, '
             + 'not {"documentId":"...","startIndex":10,"endIndex":20,"text":"new"}.',
     })
-        .describe('Target by range indices, text search, or insertion index. Nested object, one of: '
-        + '{"startIndex":N,"endIndex":M}, {"textToFind":"..."}, or {"insertionIndex":N}.'),
-    text: z.string().optional().describe('New text to insert or replace with.'),
-    style: TextStyleParameters.optional().describe('Text formatting to apply (bold, italic, font size, etc.).'),
+        .describe('Nested object (not top-level fields): a range, textToFind, or insertionIndex.'),
+    text: z.string().optional().describe('Replacement text; "" deletes the target.'),
+    style: TextStyleParameters.optional(),
     clearStyle: z
         .boolean()
         .optional()
-        .describe('If true, inserted text lands as plain body text instead of inheriting the character formatting of the run it replaced. ' +
-        'Google Docs gives inserted text the formatting of the surrounding run, so replacing a one-line italic placeholder with a long section silently makes the whole section italic. ' +
-        'Set this whenever the replacement is new content rather than an in-place edit of an existing phrase. Any `style` you also pass is applied after the clear, so it still wins. ' +
-        'Ignored when the call inserts no text. When you do not set it, the result reports any non-default formatting the new text inherited.'),
-    paragraphStyle: ModifyTextParagraphStyle.optional().describe('Paragraph formatting to apply (alignment, indentation, headings, spacing, list bullets, etc.).'),
+        .describe("Insert as plain body text instead of inheriting the replaced run's formatting. Use for new content; style still applies."),
+    paragraphStyle: ModifyTextParagraphStyle.optional(),
     tabId: z
         .string()
-        .optional()
-        .describe('The ID of the specific tab to operate on. If not specified, operates on the first tab.'),
+        .optional(),
     readHandle: ReadHandleParameter,
 })
     .refine((args) => args.text !== undefined || args.style !== undefined || args.paragraphStyle !== undefined, {
@@ -198,37 +185,14 @@ export function register(server) {
     server.addTool({
         name: 'modifyText',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description: "Edit or style text at one location in a Google Doc. " +
-            "Use batchModifyText for scattered edits. " +
-            "Can insert text at a position, replace a range or found text, delete text (replace with empty string \"\"), apply text styling (bold, italic, etc.), apply paragraph styling (alignment, headings, spacing, list bullets via paragraphStyle.bulletPreset, etc.), or any combination. " +
-            "Use readDocument with format='index' to determine indices — it returns a compact structural map (headings, list items, tables with per-cell indices) instead of the full raw document. " +
-            "Supports \\n for line breaks and \\t for tabs in replacement text. " +
-            "When using textToFind, if multiple matches exist the tool returns all instances with context so you can specify matchInstance. textToFind tolerates markdown list markers copied from readDocument(format='markdown'), because Google Docs stores bullets outside text runs. " +
-            "For MULTIPLE edits in the same document, use batchModifyText instead: it applies them in one atomic batchUpdate against a single snapshot, so you do not have to recompute indices between edits and a collaborator cannot land halfway through. " +
-            "This tool is TEXT-ONLY: a multi-line replacement is inserted as one blob with a single paragraph style, so markdown syntax (e.g. a literal \"- \" or \"1. \" prefix) stays literal and is never parsed into a real list. paragraphStyle.bulletPreset is the one structural exception: it applies a REAL top-level bullet/number (createParagraphBullets) to every paragraph the target range covers — useful for a single inserted line that must match a bulleted/numbered section elsewhere in the document — but it is still one flat preset over the whole range, with no per-line nesting control; for that, or for richer multi-line structure, use replaceRangeWithMarkdown. " +
-            "For multi-line, list, or section-level content at a range, use replaceRangeWithMarkdown; to rewrite a whole document, use replaceDocumentWithMarkdown. " +
-            "To add content to the end of a doc, use appendMarkdown or appendText. " +
-            "Newly inserted text carries the document's default text color explicitly, when the document defines one. " +
-            "Google Docs also gives inserted text the CHARACTER formatting of the run around it, so replacing an italic placeholder with a long section makes that whole section italic: pass clearStyle:true to insert as plain body text instead. " +
-            "When you do not, the result names any non-default formatting the new text inherited. " +
-            "If the document changed after you read it, a textToFind target is re-resolved against the current document and proceeds when the change did not touch it; an explicit startIndex/endIndex or insertionIndex is refused unless the change landed strictly after the range, because explicit indices have no anchor to re-resolve and an edit before them moves the content they addressed. " +
-            "Prefer textToFind when a document has other editors.",
+        description: `Make one targeted edit at a single location in a Google Doc: insert, replace, delete (text ""), and/or style text or paragraphs. For MULTIPLE edits use batchModifyText. TEXT-ONLY: markdown stays literal; for lists, headings or multi-line structure use replaceRangeWithMarkdown, for a whole-document rewrite replaceDocumentWithMarkdown, to add at the end appendMarkdown or appendText. Find indices with readDocument format='index'. Inserted text inherits the replaced run's formatting unless clearStyle is true. If the document changed since your read, a textToFind target is re-resolved, while explicit indices are refused unless the change was after the range, so prefer textToFind when others edit.`,
         parameters: ModifyTextParameters,
         execute: async (args, { log }) => {
             const docs = await getDocsClient();
             const lease = await beginDocsMutation(args.documentId, {
                 tabId: args.tabId ?? null,
                 readHandle: args.readHandle,
-                legacyGuard: () => guardMutation(args.documentId, {
-                    contentFetcher: async () => {
-                        const current = await docs.documents.get({ documentId: args.documentId });
-                        // Return the revision this content came from alongside the
-                        // content itself so guardMutation can refresh both together
-                        // instead of leaving revisionId stale after a diff (see
-                        // readTracker.js guardMutation for why that matters).
-                        return { content: docsJsonToMarkdown(current.data), revisionId: current.data.revisionId };
-                    },
-                }),
+                legacyGuard: docsContentGuard(docs, args.documentId),
             });
             log.info("modifyText diagnostic:", `modifyText on doc ${args.documentId}: target=${JSON.stringify(args.target)}` +
                 `${args.text !== undefined ? `, text="${args.text.substring(0, 50)}"` : ''}` +
@@ -236,22 +200,7 @@ export function register(server) {
                 `${args.paragraphStyle ? `, paragraphStyle=${JSON.stringify(args.paragraphStyle)}` : ''}` +
                 `${args.tabId ? `, tab=${args.tabId}` : ''}`);
             try {
-                // Verify tab exists if specified
-                if (args.tabId) {
-                    const docInfo = await docs.documents.get({
-                        documentId: args.documentId,
-                        includeTabsContent: true,
-                        fields: 'tabs(tabProperties,documentTab)',
-                    });
-                    const targetTab = GDocsHelpers.findTabById(docInfo.data, args.tabId);
-                    if (!targetTab) {
-                        throw publicError(`Tab with ID "${args.tabId}" not found in document.`);
-                    }
-                    if (!targetTab.documentTab) {
-                        throw publicError(`Tab "${args.tabId}" does not have content (may not be a document tab).`);
-                    }
-                }
-                // Resolve target to numeric indices
+                if (args.tabId) await GDocsHelpers.assertDocumentTab(docs, args.documentId, args.tabId);
                 let startIndex;
                 let endIndex;
                 if ('insertionIndex' in args.target) {
@@ -368,7 +317,6 @@ export function register(server) {
                     ),
                     (response) => response?.writeControl?.requiredRevisionId,
                 );
-                // Build descriptive result
                 const actions = [];
                 if (endIndex !== undefined && normalizedText === '')
                     actions.push('deleted text');

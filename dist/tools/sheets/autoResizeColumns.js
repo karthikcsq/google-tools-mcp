@@ -1,5 +1,5 @@
 import { sheetWriteAnnotations } from './writeAnnotations.js';
-import { UserError, wrapOperationError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient, getSheetsClient } from '../../clients.js';
 import { beginSheetsCellStateMutation, resizeDimensions, ResourceReadHandleParameter } from '../../resourceHandles.js';
@@ -8,20 +8,16 @@ export function register(server) {
     server.addTool({
         name: 'autoResizeColumns',
         annotations: sheetWriteAnnotations('autoResizeColumns', true),
-        description: 'Auto-resizes columns in a spreadsheet to fit their content. Optionally restrict to a column range (e.g., "A:S"); defaults to all columns. First use readCellFormat on a bounded row spanning every target column, then pass its readHandle.',
+        description: 'Fit columns to their content. Needs a readCellFormat readHandle on a row spanning every target column.',
         parameters: z.object({
             readHandle: ResourceReadHandleParameter,
             spreadsheetId: z
-                .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
-            sheetName: z
-                .string()
-                .optional()
-                .describe('Name of the sheet/tab. Defaults to the first sheet if not provided.'),
+                .string(),
+            sheetName: z.string().optional().describe('Default: first tab.'),
             columns: z
                 .string()
                 .optional()
-                .describe('Column range to resize in A1 notation (e.g., "A:S"). Omit to resize all columns.'),
+                .describe('e.g. A:S; default all columns.'),
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
@@ -53,9 +49,7 @@ export function register(server) {
             catch (error) {
                 await lease?.abort();
                 log.error("Error auto-resizing columns:", error.message || error);
-                if (error instanceof UserError)
-                    throw error;
-                throw wrapOperationError('auto-resize columns', error, { status: error?.code });
+                throw toolError(error, 'auto-resize columns');
             }
         },
     });

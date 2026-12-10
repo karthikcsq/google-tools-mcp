@@ -28,29 +28,21 @@ const MAX_HEADING_TEXT_CHARS = 300;
 const ListHeadingsParameters = DocumentIdParameter.extend({
     tabId: z
         .string()
-        .optional()
-        .describe('The ID of the specific tab to list headings for. If not specified, lists the document body (the first tab on a tabbed document).'),
+        .optional(),
     maxResults: z
         .number()
         .int()
         .min(1)
         .max(2000)
         .optional()
-        .default(500)
-        .describe('Maximum number of headings to return (default 500). Exceeding it truncates in document order and says so.'),
+        .default(500),
 });
 
 export function register(server) {
     server.addTool({
         name: 'listHeadings',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: "Get just the heading text, IDs, levels, and edit indices. " +
-            "Use readDocument for a broader structural map. " +
-            'TITLE counts as level 1 and SUBTITLE as level 2, matching the markdown export. ' +
-            'headingId is null when Google Docs has not assigned one yet — it only assigns an id once a heading has been used as a link target — and this tool never invents one, because a made-up id would not resolve. ' +
-            'Headings inside table cells are excluded: they are not part of the document outline. ' +
-            "For full element-level addressing (list items, tables, per-cell indices) use readDocument with format='index'; for the document text use format='markdown'. " +
-            'This is a structure read only: it does not return document content and does not authorize a subsequent edit — call readDocument for that.',
+        description: "List headings with text, level, headingId and indices; cheaper than readDocument format='index' when you only need the outline. headingId is null until Docs assigns one. Excludes headings in tables. Returns no body text and no readHandle.",
         parameters: ListHeadingsParameters,
         execute: async (args, { log }) => {
             const tabId = args.tabId ?? null;
@@ -64,11 +56,7 @@ export function register(server) {
                 });
                 let contentSource = response.data;
                 if (tabId) {
-                    const tab = GDocsHelpers.findTabById(response.data, tabId);
-                    if (!tab) throw publicError(`Tab with ID "${tabId}" not found in document.`);
-                    if (!tab.documentTab) {
-                        throw publicError(`Tab "${tabId}" does not have content (may not be a document tab).`);
-                    }
+                    const tab = GDocsHelpers.requireDocumentTab(response.data, tabId);
                     contentSource = { body: tab.documentTab.body };
                 }
 
@@ -106,7 +94,7 @@ export function register(server) {
                 if (truncated) {
                     payload.note = `Only the first ${maxResults} of ${all.length} headings are shown. Raise maxResults to see the rest.`;
                 }
-                return JSON.stringify(payload, null, 2);
+                return JSON.stringify(payload);
             }
             catch (error) {
                 if (isPublicError(error)) throw error;

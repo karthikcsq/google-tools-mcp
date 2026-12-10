@@ -8,7 +8,7 @@ import { isInvalidGrantError, missingScopeError } from '../../authScopes.js';
 const warmups = new WeakMap();
 const allowedFields = ['names', 'emailAddresses', 'phoneNumbers'];
 const fields = z.array(z.enum(allowedFields)).min(1).optional()
-    .describe('Contact fields to retrieve. Defaults to names, email addresses and phone numbers.');
+    .describe('Default names, emails, phones.');
 
 function compact(person, selected) {
     const contact = { resourceName: person.resourceName };

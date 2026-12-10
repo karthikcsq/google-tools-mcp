@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getCalendarClient } from '../../clients.js';
 
@@ -6,8 +7,7 @@ export function register(server) {
     server.addTool({
         name: 'listCalendars',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description:
-            'Lists all calendars accessible to the authenticated user. Returns calendar name, ID, access role, and whether it is the primary calendar.',
+        description: 'List calendars you can access with name, ID, access role and primary flag.',
         parameters: z.object({}),
         execute: async (_args, { log }) => {
             const calendar = await getCalendarClient();
@@ -27,13 +27,13 @@ export function register(server) {
                     backgroundColor: cal.backgroundColor || null,
                 }));
 
-                return JSON.stringify(results, null, 2);
+                return JSON.stringify(results);
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error listing calendars:", error.message || error);
-                if (error.code === 401)
-                    throw publicError('Authentication failed. Try logging out and re-authenticating.', error);
-throw wrapOperationError('list calendars', error, { status: error?.code });
+                throw toolError(error, 'list calendars', {
+                    401: 'Authentication failed. Try logging out and re-authenticating.',
+                });
             }
         },
     });

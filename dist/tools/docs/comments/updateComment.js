@@ -7,10 +7,10 @@ export function register(server) {
     server.addTool({
         name: 'updateComment',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
-        description: 'Edits a top-level comment\'s text in place, preserving its ID and creation time (unlike delete + recreate). Note: comment.resolved is a read-only field and cannot be changed here — use resolveComment.',
+        description: "Edit a top-level comment's text in place, keeping its ID. Use resolveComment to resolve.",
         parameters: DocumentIdParameter.extend({
-            commentId: z.string().describe('The ID of the comment to update'),
-            content: z.string().min(1).describe('The new text content of the comment.'),
+            commentId: z.string().describe('From listComments.'),
+            content: z.string().min(1),
         }),
         execute: async (args, { log }) => {
             log.info("Updating comment", `${args.commentId} in doc ${args.documentId}`);

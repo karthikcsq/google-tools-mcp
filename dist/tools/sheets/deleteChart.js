@@ -1,5 +1,6 @@
 import { sheetWriteAnnotations } from './writeAnnotations.js';
-import { UserError, wrapOperationError } from '../../errors.js';
+import { UserError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient, getSheetsClient } from '../../clients.js';
 import { guardMutation } from '../../readTracker.js';
@@ -8,13 +9,11 @@ export function register(server) {
     server.addTool({
         name: 'deleteChart',
         annotations: sheetWriteAnnotations('deleteChart'),
-        description: 'Deletes a chart from a Google Spreadsheet by chart ID. ' +
-            'The chart ID is returned when a chart is created with insertChart.',
+        description: 'Delete a chart by the ID insertChart or getSpreadsheetInfo returned. Needs a getSpreadsheetInfo readHandle.',
         parameters: z.object({
             spreadsheetId: z
-                .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
-            chartId: z.number().int().describe('The numeric chart ID to delete.'),
+                .string(),
+            chartId: z.number().int(),
             readHandle: ResourceReadHandleParameter,
         }),
         execute: async (args, { log }) => {
@@ -47,9 +46,7 @@ export function register(server) {
             }
             catch (error) {
                 log.error("Error deleting chart:", error.message || error);
-                if (error instanceof UserError)
-                    throw error;
-                throw wrapOperationError('delete chart', error, { status: error?.code });
+                throw toolError(error, 'delete chart');
             }
         },
     });

@@ -1,36 +1,52 @@
 import { guardLocalInputPath } from '../../localPathGuard.js';
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDocsClient, getDriveClient, getScriptClient } from '../../clients.js';
 import { DocumentIdParameter } from '../../types.js';
 import * as GDocsHelpers from '../../googleDocsApiHelpers.js';
 import { ReadHandleParameter, beginDocsMutation } from '../../docsHandles.js';
+/** The document's first Drive parent, or undefined (upload to the Drive root) when it cannot be read. */
+async function documentParentFolder(drive, documentId, log) {
+    try {
+        const docInfo = await drive.files.get({
+            fileId: documentId,
+            fields: 'parents',
+            supportsAllDrives: true,
+        });
+        if (docInfo.data.parents && docInfo.data.parents.length > 0) {
+            return docInfo.data.parents[0];
+        }
+    }
+    catch (folderError) {
+        log.warn("Could not determine document's parent folder, using Drive root:", folderError);
+    }
+    return undefined;
+}
 export function register(server) {
     server.addTool({
         name: 'insertImage',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description: 'Inserts an inline image into a Google Document. Provide either a publicly accessible URL or a local file path. Local files are automatically uploaded to Google Drive before insertion.',
+        description: 'Insert an inline image into a Google Doc from a public URL or a local file (uploaded to Drive first).',
         parameters: DocumentIdParameter.extend({
             imageUrl: z
                 .string()
                 .url()
                 .optional()
-                .describe('Publicly accessible URL to the image (http:// or https://).'),
+                .describe('Public http(s) image URL.'),
             localImagePath: z
                 .string()
                 .optional()
-                .describe('Absolute path to a local image file (supports .jpg, .jpeg, .png, .gif, .bmp, .webp, .svg). The file will be uploaded to Google Drive.'),
+                .describe('Absolute local image path (jpg, png, gif, bmp, webp, svg).'),
             index: z
                 .number()
                 .int()
                 .min(1)
-                .describe("1-based character index in the document body where the image should be inserted. Use readDocument with format='json' to inspect indices."),
-            width: z.number().min(1).optional().describe('Width of the image in points.'),
-            height: z.number().min(1).optional().describe('Height of the image in points.'),
+                .describe("1-based index; find with readDocument format='index'."),
+            width: z.number().min(1).optional().describe('Points.'),
+            height: z.number().min(1).optional().describe('Points.'),
             tabId: z
                 .string()
-                .optional()
-                .describe('The ID of the specific tab to insert into. Use listDocumentTabs to get tab IDs. If not specified, inserts into the first tab.'),
+                .optional(),
             readHandle: ReadHandleParameter,
         })
             .refine((data) => data.imageUrl || data.localImagePath, {
@@ -44,39 +60,13 @@ export function register(server) {
             const docs = await getDocsClient();
             const appsScriptDeploymentId = process.env.APPS_SCRIPT_DEPLOYMENT_ID;
             try {
-                if (args.tabId) {
-                    const docInfo = await docs.documents.get({
-                        documentId: args.documentId,
-                        includeTabsContent: true,
-                        fields: 'tabs(tabProperties,documentTab)',
-                    });
-                    const targetTab = GDocsHelpers.findTabById(docInfo.data, args.tabId);
-                    if (!targetTab) {
-                        throw publicError(`Tab with ID "${args.tabId}" not found in document.`);
-                    }
-                    if (!targetTab.documentTab) {
-                        throw publicError(`Tab "${args.tabId}" does not have content (may not be a document tab).`);
-                    }
-                }
+                if (args.tabId) await GDocsHelpers.assertDocumentTab(docs, args.documentId, args.tabId);
                 // --- Apps Script path: local files when APPS_SCRIPT_DEPLOYMENT_ID is set ---
                 if (args.localImagePath && appsScriptDeploymentId) {
                     const drive = await getDriveClient();
                     const scriptClient = await getScriptClient();
                     log.info("[AppsScript] Uploading", `${args.localImagePath} to Drive (no public sharing)`);
-                    let parentFolderId;
-                    try {
-                        const docInfo = await drive.files.get({
-                            fileId: args.documentId,
-                            fields: 'parents',
-                            supportsAllDrives: true,
-                        });
-                        if (docInfo.data.parents && docInfo.data.parents.length > 0) {
-                            parentFolderId = docInfo.data.parents[0];
-                        }
-                    }
-                    catch (folderError) {
-                        log.warn("Could not determine document's parent folder, using Drive root:", folderError);
-                    }
+                    const parentFolderId = await documentParentFolder(drive, args.documentId, log);
                     // Acquire the lease BEFORE any Drive upload: a rejected mutation
                     // (unauthorized/never-read document, expired handle, etc.) must
                     // never leave a file behind in the user's Drive (#87 gap).
@@ -133,20 +123,7 @@ export function register(server) {
                 if (args.localImagePath) {
                     const drive = await getDriveClient();
                     log.info("Uploading local image", `${args.localImagePath} and inserting at index ${args.index} in doc ${args.documentId}${args.tabId ? ` (tab: ${args.tabId})` : ''}`);
-                    let parentFolderId;
-                    try {
-                        const docInfo = await drive.files.get({
-                            fileId: args.documentId,
-                            fields: 'parents',
-                            supportsAllDrives: true,
-                        });
-                        if (docInfo.data.parents && docInfo.data.parents.length > 0) {
-                            parentFolderId = docInfo.data.parents[0];
-                        }
-                    }
-                    catch (folderError) {
-                        log.warn("Could not determine document's parent folder, using Drive root:", folderError);
-                    }
+                    const parentFolderId = await documentParentFolder(drive, args.documentId, log);
                     try {
                         resolvedUrl = await GDocsHelpers.uploadImageToDrive(drive, args.localImagePath, parentFolderId);
                     }
@@ -177,9 +154,7 @@ export function register(server) {
             }
             catch (error) {
                 log.error("Error inserting image in doc", `${args.documentId}: ${error.message || error}`);
-                if (isPublicError(error))
-                    throw error;
-throw wrapOperationError('insert document image', error, { status: error?.code });
+                throw toolError(error, 'insert document image');
             }
         },
     });

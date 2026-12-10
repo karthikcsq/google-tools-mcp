@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { publicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDocsClient } from '../../clients.js';
 import { DocumentIdParameter } from '../../types.js';
@@ -81,33 +82,25 @@ export function register(server) {
     server.addTool({
         name: 'insertTableWithData',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description: "Insert a Google Docs table populated with cell values. " +
-            "Use insertTable for an empty table. " +
-            "All cell content is inserted in a single operation. " +
-            "Optionally bolds the first row as a header. " +
-            "Ragged rows are padded with empty cells to match the widest row.",
+        description: 'Insert a filled table into a Google Doc in one operation; ragged rows are padded. Use insertTable for an empty one.',
         parameters: DocumentIdParameter.extend({
             data: z
                 .array(z.array(z.string()))
                 .min(1)
-                .describe('A 2D array of strings representing the table contents. Each inner array is one row. ' +
-                'Example: [["Name", "Age"], ["Alice", "30"], ["Bob", "25"]]'),
+                .describe('Rows of cell strings.'),
             index: z
                 .number()
                 .int()
                 .min(1)
-                .describe('1-based character index within the document body where the table should be inserted. ' +
-                "Use readDocument with format='index' to inspect indices."),
+                .describe("1-based index; find with readDocument format='index'."),
             hasHeaderRow: z
                 .boolean()
                 .optional()
                 .default(false)
-                .describe('If true, the first row is treated as a header and its text will be bolded.'),
+                .describe('Bold the first row.'),
             tabId: z
                 .string()
-                .optional()
-                .describe('The ID of the specific tab to insert into. Use listDocumentTabs to get tab IDs. ' +
-                'If not specified, inserts into the first tab.'),
+                .optional(),
             readHandle: ReadHandleParameter,
         }),
         execute: async (args, { log }) => {
@@ -116,21 +109,7 @@ export function register(server) {
             const numCols = args.data.reduce((max, row) => Math.max(max, row.length), 0);
             log.info("Inserting", `${numRows}x${numCols} table with data in doc ${args.documentId} at index ${args.index}${args.tabId ? ` (tab: ${args.tabId})` : ''}`);
             try {
-                // Validate tab if specified (same pattern as insertTable.ts)
-                if (args.tabId) {
-                    const docInfo = await docs.documents.get({
-                        documentId: args.documentId,
-                        includeTabsContent: true,
-                        fields: 'tabs(tabProperties,documentTab)',
-                    });
-                    const targetTab = GDocsHelpers.findTabById(docInfo.data, args.tabId);
-                    if (!targetTab) {
-                        throw publicError(`Tab with ID "${args.tabId}" not found in document.`);
-                    }
-                    if (!targetTab.documentTab) {
-                        throw publicError(`Tab "${args.tabId}" does not have content (may not be a document tab).`);
-                    }
-                }
+                if (args.tabId) await GDocsHelpers.assertDocumentTab(docs, args.documentId, args.tabId);
                 // Resolve the document's default text color once so populated
                 // cells carry an explicit foreground color instead of leaving
                 // it undefined (issue #14).
@@ -155,9 +134,7 @@ export function register(server) {
             }
             catch (error) {
                 log.error("Error inserting table with data in doc", `${args.documentId}: ${error.message || error}`);
-                if (isPublicError(error))
-                    throw error;
-throw wrapOperationError('insert document table with data', error, { status: error?.code });
+                throw toolError(error, 'insert document table with data');
             }
         },
     });

@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient } from '../../clients.js';
 
@@ -21,31 +22,26 @@ export function register(server) {
             fileType: z
                 .enum(['document', 'spreadsheet', 'presentation', 'form', 'pdf', 'all'])
                 .optional()
-                .default('all')
-                .describe('Filter by file type. Defaults to all types.'),
+                .default('all'),
             maxResults: z
                 .number()
                 .int()
                 .min(1)
                 .max(100)
                 .optional()
-                .default(20)
-                .describe('Maximum number of files to return (1-100).'),
+                .default(20),
             query: z
                 .string()
                 .optional()
-                .describe('Search query to filter files by name or content.'),
+                .describe('Name or content search text.'),
             orderBy: z
                 .enum(['name', 'modifiedTime', 'createdTime'])
                 .optional()
-                .default('modifiedTime')
-                .describe('Sort order for results.'),
+                .default('modifiedTime'),
             modifiedAfter: z
                 .string()
                 .optional()
-                .describe(
-                    'Only return files modified after this date (ISO 8601 format, e.g., "2024-01-01").'
-                ),
+                .describe('ISO 8601 date.'),
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
@@ -55,7 +51,6 @@ export function register(server) {
             try {
                 let queryParts = ['trashed=false'];
 
-                // Filter by mime type
                 if (args.fileType !== 'all') {
                     queryParts.push(`mimeType='${MIME_TYPES[args.fileType]}'`);
                 } else if (!args.query) {
@@ -98,16 +93,13 @@ export function register(server) {
                     url: file.webViewLink,
                 }));
 
-                return JSON.stringify({ files }, null, 2);
+                return JSON.stringify({ files });
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error listing Drive files:", error.message || error);
-                if (error.code === 403)
-                    throw publicError(
-                        'Permission denied. Make sure you have granted Google Drive access to the application.',
-                        error
-                    );
-                throw wrapOperationError('list Drive files', error, { status: error?.code });
+                throw toolError(error, 'list Drive files', {
+                    403: 'Permission denied. Make sure you have granted Google Drive access to the application.',
+                });
             }
         },
     });

@@ -11,16 +11,15 @@ export function register(server) {
             "Search inside Word and PDF content and return matching text snippets. " +
             "Use searchDocuments for document discovery.",
         parameters: z.object({
-            query: z.string().describe('Text to search for'),
+            query: z.string(),
             maxResults: z
                 .number()
                 .optional()
                 .default(5)
-                .describe('Max number of files to search (default 5)'),
+                .describe('Files to search.'),
             folderId: z
                 .string()
-                .optional()
-                .describe('Restrict search to a specific folder ID'),
+                .optional(),
         }),
         execute: async ({ query, maxResults = 5, folderId }, { log }) => {
             const drive = await getDriveClient();

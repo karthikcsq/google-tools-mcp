@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getFormsClient } from '../../clients.js';
 
@@ -78,10 +79,9 @@ export function register(server) {
     server.addTool({
         name: 'get_form',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description:
-            'Retrieves a Google Form by ID. Returns the form title, description, URLs, and all items (questions, sections, images, etc.) with their types, options, and metadata.',
+        description: "Get a form's title, URLs and items with types and options.",
         parameters: z.object({
-            formId: z.string().describe('The ID of the Google Form to retrieve'),
+            formId: z.string(),
         }),
         execute: async (args, { log }) => {
             const forms = await getFormsClient();
@@ -110,10 +110,10 @@ export function register(server) {
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error getting form:", error.message || error);
-                if (error.code === 401)
-                    throw publicError('Authentication failed. Try logging out and re-authenticating.', error);
-                if (error.code === 404) throw publicError(`Form not found: ${args.formId}`, error);
-throw wrapOperationError('get form', error, { status: error?.code });
+                throw toolError(error, 'get form', {
+                    401: 'Authentication failed. Try logging out and re-authenticating.',
+                    404: `Form not found: ${args.formId}`,
+                });
             }
         },
     });

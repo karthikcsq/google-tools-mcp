@@ -1,17 +1,18 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { publicError, isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient } from '../../clients.js';
 export function register(server) {
     server.addTool({
         name: 'updateRevision',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
-        description: 'Updates metadata for a specific revision of a Drive file. Use this to pin a revision so it is kept forever (never auto-deleted by Drive), or to control publishing settings for Google Docs/Slides.',
+        description: 'Pin a revision to keep forever (binary files) or set Docs/Slides publishing.',
         parameters: z.object({
-            fileId: z.string().describe('The ID of the Drive file.'),
-            revisionId: z.string().describe('The revision ID to update (from listRevisions).'),
-            keepForever: z.boolean().optional().describe('If true, this revision is kept indefinitely and will not be automatically deleted. Only applies to files with a binary content type; Google Docs revisions are always kept.'),
-            published: z.boolean().optional().describe('Whether this revision is published. Only applies to Google Docs and Slides.'),
-            publishAuto: z.boolean().optional().describe('Whether subsequent revisions are automatically republished. Only applies to Google Docs and Slides.'),
+            fileId: z.string(),
+            revisionId: z.string().describe('From listRevisions.'),
+            keepForever: z.boolean().optional().describe('Binary files only.'),
+            published: z.boolean().optional().describe('Docs and Slides only.'),
+            publishAuto: z.boolean().optional().describe('Docs and Slides only.'),
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
@@ -37,16 +38,15 @@ export function register(server) {
                     keepForever: r.keepForever || false,
                     published: r.published || false,
                     publishAuto: r.publishAuto || false,
-                }, null, 2);
+                });
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error updating revision:", error.message || error);
-                if (error.code === 404)
-                    throw publicError(`File or revision not found (fileId: ${args.fileId}, revisionId: ${args.revisionId}).`, error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. You need edit access to update revisions.', error);
-throw wrapOperationError('update Drive revision', error, { status: error?.code });
+                throw toolError(error, 'update Drive revision', {
+                    404: `File or revision not found (fileId: ${args.fileId}, revisionId: ${args.revisionId}).`,
+                    403: 'Permission denied. You need edit access to update revisions.',
+                });
             }
         },
     });

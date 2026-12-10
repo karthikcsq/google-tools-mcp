@@ -8,26 +8,24 @@ export function register(server) {
     server.addTool({
         name: 'addTab',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description: "Adds a new tab to a Google Docs document. Optionally set the tab title, position, parent tab (for nesting), and icon emoji. Returns the new tab's ID and properties.",
+        description: 'Add a tab to a Google Doc, optionally nested, positioned, or with an emoji icon. Returns the new tab ID.',
         parameters: DocumentIdParameter.extend({
             title: z
                 .string()
-                .optional()
-                .describe('The title for the new tab. If not specified, Google Docs assigns a default name.'),
+                .optional(),
             parentTabId: z
                 .string()
                 .optional()
-                .describe('The ID of an existing tab to nest this new tab under as a child. Use listDocumentTabs to get tab IDs. If not specified, the tab is created at the root level.'),
+                .describe('Nest under this tab ID; default root.'),
             index: z
                 .number()
                 .int()
                 .min(0)
                 .optional()
-                .describe('The zero-based position among sibling tabs (within the same parent). If not specified, the tab is added at the end.'),
+                .describe('Zero-based position among siblings; default last.'),
             iconEmoji: z
                 .string()
-                .optional()
-                .describe('An emoji to display as the tab icon (e.g., "📋").'),
+                .optional(),
             readHandle: ReadHandleParameter,
         }),
         execute: async (args, { log }) => {
@@ -81,7 +79,7 @@ export function register(server) {
                         index: newTabProps.index,
                         parentTabId: newTabProps.parentTabId,
                         nestingLevel: newTabProps.nestingLevel,
-                    }, null, 2);
+                    });
                 }
                 return 'Tab created successfully, but could not retrieve the new tab details.';
             }

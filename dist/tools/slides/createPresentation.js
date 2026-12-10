@@ -6,20 +6,18 @@ export function register(server) {
     server.addTool({
         name: 'createPresentation',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description:
-            'Create a new Google Slides presentation with initial slides. Each slide has a title and content body using the TITLE_AND_BODY layout.',
+        description: 'Create a Slides presentation with TITLE_AND_BODY slides.',
         parameters: z.object({
-            name: z.string().describe('Presentation name'),
+            name: z.string(),
             slides: z
                 .array(
                     z.object({
-                        title: z.string().describe('Slide title'),
-                        content: z.string().describe('Slide body content'),
+                        title: z.string(),
+                        content: z.string(),
                     }),
                 )
-                .min(1)
-                .describe('Array of slide objects with title and content'),
-            parentFolderId: z.string().optional().describe('Parent Drive folder ID (defaults to root)'),
+                .min(1),
+            parentFolderId: z.string().optional(),
         }),
         execute: async (args, { log }) => {
             const slides = await getSlidesClient();
@@ -33,7 +31,6 @@ export function register(server) {
                 });
                 const presentationId = presentation.data.presentationId;
 
-                // Move to folder if specified
                 if (args.parentFolderId) {
                     await drive.files.update({
                         fileId: presentationId,
@@ -43,7 +40,6 @@ export function register(server) {
                     });
                 }
 
-                // Create each slide and populate content
                 for (const slide of args.slides) {
                     const slideObjectId = `slide_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
                     await slides.presentations.batchUpdate({
@@ -60,7 +56,6 @@ export function register(server) {
                         },
                     });
 
-                    // Get the slide to find placeholder IDs
                     const slidePage = await slides.presentations.pages.get({
                         presentationId,
                         pageObjectId: slideObjectId,

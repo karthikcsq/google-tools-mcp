@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { publicError, isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getFormsClient } from '../../clients.js';
 
@@ -6,18 +7,12 @@ export function register(server) {
     server.addTool({
         name: 'batch_update_form',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description:
-            'Applies one or more updates to a Google Form. Supports creating, updating, deleting, and moving items, as well as updating form info and settings. ' +
-            'Each request in the array should be an object with exactly one key: createItem, updateItem, deleteItem, moveItem, updateFormInfo, or updateSettings. ' +
-            'See the Google Forms API batchUpdate documentation for the full request schema.',
+        description: 'Apply Google Forms API batchUpdate requests: each object has exactly one of createItem, updateItem, deleteItem, moveItem, updateFormInfo, updateSettings.',
         parameters: z.object({
-            formId: z.string().describe('The ID of the Google Form to update'),
+            formId: z.string(),
             requests: z
                 .array(z.record(z.any()))
-                .min(1)
-                .describe(
-                    'Array of update requests. Each object should have one key: createItem, updateItem, deleteItem, moveItem, updateFormInfo, or updateSettings',
-                ),
+                .min(1),
         }),
         execute: async (args, { log }) => {
             const forms = await getFormsClient();
@@ -69,14 +64,14 @@ export function register(server) {
                     result.createdItems = createdItems;
                 }
 
-                return JSON.stringify(result, null, 2);
+                return JSON.stringify(result);
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error batch updating form:", error.message || error);
-                if (error.code === 401)
-                    throw publicError('Authentication failed. Try logging out and re-authenticating.', error);
-                if (error.code === 404) throw publicError(`Form not found: ${args.formId}`, error);
-throw wrapOperationError('batch update form', error, { status: error?.code });
+                throw toolError(error, 'batch update form', {
+                    401: 'Authentication failed. Try logging out and re-authenticating.',
+                    404: `Form not found: ${args.formId}`,
+                });
             }
         },
     });

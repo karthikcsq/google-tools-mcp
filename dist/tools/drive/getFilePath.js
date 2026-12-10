@@ -1,4 +1,5 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient } from '../../clients.js';
 
@@ -9,7 +10,7 @@ export function register(server) {
         description: "Trace a Drive item through its parent folders. " +
             "Use getFileInfo for file metadata.",
         parameters: z.object({
-            fileId: z.string().describe('The ID of the file or folder to get the path for.'),
+            fileId: z.string(),
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
@@ -38,15 +39,14 @@ export function register(server) {
 
                 const fullPath = pathParts.join('/');
 
-                return JSON.stringify({ fileId: args.fileId, path: fullPath }, null, 2);
+                return JSON.stringify({ fileId: args.fileId, path: fullPath });
             } catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error getting file path:", error.message || error);
-                if (error.code === 404)
-                    throw publicError(`File not found (ID: ${args.fileId}).`, error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have access to this file.', error);
-throw wrapOperationError('get file path', error, { status: error?.code });
+                throw toolError(error, 'get file path', {
+                    404: `File not found (ID: ${args.fileId}).`,
+                    403: 'Permission denied. Make sure you have access to this file.',
+                });
             }
         },
     });

@@ -1,5 +1,6 @@
 import { sheetWriteAnnotations } from './writeAnnotations.js';
-import { UserError, wrapOperationError } from '../../errors.js';
+import { UserError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { rangeOnStructureSheet, ResourceReadHandleParameter } from '../../resourceHandles.js';
 import { beginStructureWrite } from './structureMutation.js';
@@ -9,18 +10,17 @@ export function register(server) {
     server.addTool({
         name: 'updateTableRange',
         annotations: sheetWriteAnnotations('updateTableRange', true),
-        description: "Modifies a table's dimensions (add/remove rows and columns) by updating its range. The new range must include the original table range.",
+        description: 'Resize a table to a new range that contains the old one. Needs a getSpreadsheetInfo readHandle.',
         parameters: z.object({
             readHandle: ResourceReadHandleParameter,
             spreadsheetId: z
-                .string()
-                .describe('The spreadsheet ID — the long string between /d/ and /edit in a Google Sheets URL.'),
+                .string(),
             tableIdentifier: z
                 .string()
-                .describe('The table name or table ID to update. Use listTables to see available tables.'),
+                .describe('Table name or ID from listTables.'),
             range: z
                 .string()
-                .describe('New A1 notation range for the table (e.g., "Sheet1!A1:F15"). Must include the original table range.'),
+                .describe('Must contain the current range.'),
         }),
         execute: async (args, { log }) => {
             const sheets = await getSheetsClient();
@@ -51,14 +51,12 @@ export function register(server) {
                     newRange: args.range,
                     columnCount: updatedTable.columnProperties?.length || 0,
                     message: `Table "${updatedTable.name}" range updated successfully.`,
-                }, null, 2);
+                });
             }
             catch (error) {
                 await lease?.abort();
                 log.error("Error updating table range:", error.message || error);
-                if (error instanceof UserError)
-                    throw error;
-                throw wrapOperationError('update table range', error, { status: error?.code });
+                throw toolError(error, 'update table range');
             }
         },
     });

@@ -1,30 +1,29 @@
-import { publicError, isPublicError, wrapOperationError } from '../../errors.js';
+import { isPublicError } from '../../errors.js';
+import { toolError } from '../toolErrors.js';
 import { z } from 'zod';
 import { getDriveClient, getDocsClient } from '../../clients.js';
-import { insertMarkdown, formatInsertResult, docsJsonToMarkdown } from '../../markdown-transformer/index.js';
+import { insertMarkdown, formatInsertResult } from '../../markdown-transformer/index.js';
 import { getDefaultTextColor, buildDefaultColorStyleRequest, getBatchUpdateProgress } from '../../googleDocsApiHelpers.js';
-import { trackRead } from '../../readTracker.js';
-import { mintDocsReadHandle } from '../../docsHandles.js';
+import { seedCreatedDocument, bestEffortModifiedTime } from './seedDocument.js';
 export function register(server) {
     server.addTool({
         name: 'createDocument',
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        description: 'Creates a new empty Google Document. Optionally places it in a specific folder and adds initial text content.',
+        description: 'Create a Google Doc, optionally in a folder with initial content (markdown converted by default). The new document is seeded as read.',
         parameters: z.object({
-            title: z.string().min(1).describe('Title for the new document.'),
+            title: z.string().min(1),
             parentFolderId: z
                 .string()
                 .optional()
-                .describe('ID of folder where document should be created. If not provided, creates in Drive root.'),
+                .describe('Default Drive root.'),
             initialContent: z
                 .string()
-                .optional()
-                .describe('Initial content to add to the document. By default, markdown syntax is converted to formatted Google Docs content (headings, bold, italic, links, tables, lists, and rich markdown HTML extensions).'),
+                .optional(),
             contentFormat: z
                 .enum(['markdown', 'raw'])
                 .optional()
                 .default('markdown')
-                .describe("How to interpret initialContent. 'markdown' (default) converts markdown to formatted Google Docs content. 'raw' inserts the text as-is without any conversion."),
+                .describe("'raw' inserts text without markdown conversion."),
         }),
         execute: async (args, { log }) => {
             const drive = await getDriveClient();
@@ -168,28 +167,7 @@ export function register(server) {
                 let readHandle;
                 try {
                     const docsClient = await ensureDocsClient();
-                    const seedRes = await docsClient.documents.get({ documentId: document.id, fields: '*' });
-                    const contentSource = seedRes.data;
-                    const markdownContent = docsJsonToMarkdown(contentSource);
-                    let modifiedTime = null;
-                    try {
-                        const modInfo = await drive.files.get({
-                            fileId: document.id,
-                            fields: 'modifiedTime',
-                            supportsAllDrives: true,
-                        });
-                        modifiedTime = modInfo.data.modifiedTime || null;
-                    }
-                    catch { /* best effort; legacy guard tolerates a null modifiedTime */ }
-                    trackRead(document.id, modifiedTime, markdownContent, seedRes.data.revisionId);
-                    const minted = await mintDocsReadHandle({
-                        documentId: document.id,
-                        tabId: null,
-                        revisionId: seedRes.data.revisionId ?? null,
-                        contentSource,
-                        content: markdownContent,
-                    });
-                    readHandle = minted?.readHandle;
+                    readHandle = await seedCreatedDocument(docsClient, document.id, () => bestEffortModifiedTime(drive, document.id));
                 }
                 catch (seedError) {
                     // The document itself was created successfully (including,
@@ -219,16 +197,15 @@ export function register(server) {
                     ...(readHandle && {
                         readHandleNote: 'This document has been seeded as read. You can mutate it immediately without calling readDocument first.',
                     }),
-                }, null, 2);
+                });
             }
             catch (error) {
                 if (isPublicError(error)) throw error;
                 log.error("Error creating document:", error.message || error);
-                if (error.code === 404)
-                    throw publicError('Parent folder not found. Check the folder ID.', error);
-                if (error.code === 403)
-                    throw publicError('Permission denied. Make sure you have write access to the destination folder.', error);
-throw wrapOperationError('create document', error, { status: error?.code });
+                throw toolError(error, 'create document', {
+                    404: 'Parent folder not found. Check the folder ID.',
+                    403: 'Permission denied. Make sure you have write access to the destination folder.',
+                });
             }
         },
     });

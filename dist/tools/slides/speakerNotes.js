@@ -7,10 +7,10 @@ export function register(server) {
     server.addTool({
         name: 'getSpeakerNotes',
         annotations: { readOnlyHint: true, openWorldHint: true },
-        description: 'Get the speaker notes from a specific slide in a Google Slides presentation.',
+        description: "Get a slide's speaker notes.",
         parameters: z.object({
-            presentationId: z.string().describe('Presentation ID'),
-            slideIndex: z.number().min(0).describe('Slide index (0-based)'),
+            presentationId: z.string(),
+            slideIndex: z.number().min(0).describe('0-based.'),
         }),
         execute: async (args, { log }) => {
             const slidesApi = await getSlidesClient();
@@ -53,11 +53,11 @@ export function register(server) {
     server.addTool({
         name: 'updateSpeakerNotes',
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
-        description: 'Update the speaker notes for a specific slide in a Google Slides presentation.',
+        description: "Replace a slide's speaker notes.",
         parameters: z.object({
-            presentationId: z.string().describe('Presentation ID'),
-            slideIndex: z.number().min(0).describe('Slide index (0-based)'),
-            notes: z.string().describe('Speaker notes content'),
+            presentationId: z.string(),
+            slideIndex: z.number().min(0).describe('0-based.'),
+            notes: z.string(),
         }),
         execute: async (args, { log }) => {
             const slidesApi = await getSlidesClient();
@@ -77,7 +77,6 @@ export function register(server) {
                     throw new UserError('This slide does not have a speaker notes object.');
                 }
 
-                // Check if there's existing text to delete first
                 const notesPage = slide.slideProperties?.notesPage;
                 const notesElement = notesPage?.pageElements?.find((el) => el.objectId === notesObjectId);
                 const hasExistingText = notesElement?.shape?.text?.textElements?.some((el) => el.textRun?.content);
