@@ -57,6 +57,7 @@
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
     "test:ci": "node --experimental-vm-modules node_modules/jest/bin/jest.js --ci --coverage",
     "release:check": "node scripts/check-release.mjs",
+    "bench:latency": "node scripts/latency-bench.mjs",
     "live-mission": "node scripts/live-mission.mjs",
     "live-coverage": "node scripts/live-coverage.mjs",
     "agent-test": "node scripts/agent-test.mjs",
