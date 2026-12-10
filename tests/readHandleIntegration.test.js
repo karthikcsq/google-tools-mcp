@@ -1,5 +1,5 @@
 // End-to-end coverage for plan-PR3: the read-handle capability, its guard, and
-// per-handle workspace ownership (docs/plans/mcp-2026-07-28-migration.md §2/§3).
+// per-handle workspace ownership (https://github.com/karthikcsq/google-tools-mcp/blob/bc0816f/docs/plans/mcp-2026-07-28-migration.md §2/§3).
 //
 // Everything here drives the REAL SDK v2 facade (dist/mcpServer.js) over real
 // wire requests, with only dist/clients.js mocked -- readHandles.js,

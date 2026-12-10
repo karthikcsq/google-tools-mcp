@@ -32,9 +32,6 @@ const HANDLE_INPUT_KEYS = new Set([
     'resourceKind', 'resourceId', 'scope', 'tabId', 'revisionId',
     'structuralFingerprint', 'version', 'metadata', 'workspace', 'ttlMs',
 ]);
-const SUCCESSOR_INPUT_KEYS = new Set([
-    'revisionId', 'structuralFingerprint', 'version', 'metadata', 'workspace', 'ttlMs',
-]);
 const BINDING_KEYS = new Set(['principalFingerprint', 'profile', 'epoch']);
 
 export const MAX_HANDLE_TTL_MS = (24 * 60 * 60 * 1000) - 1;
@@ -43,8 +40,6 @@ export const DEFAULT_TERMINAL_TOMBSTONE_TTL_MS = 60 * 60 * 1000;
 export const DEFAULT_MAX_ACTIVE_HANDLES = 4096;
 export const DEFAULT_MAX_TERMINAL_TOMBSTONES = 8192;
 export const DEFAULT_MAX_RETAINED_DIRTY_WORKSPACES = 4096;
-export const DEFAULT_MAX_PENDING_WORKSPACE_CLEANUPS = 4096;
-
 const SAFE_MESSAGES = Object.freeze({
     READ_HANDLE_REQUIRED: 'A read handle is required for this operation.',
     READ_HANDLE_UNKNOWN: 'The read handle is not recognized by this server process. It may be mistyped, truncated, a different capability, or a spent handle whose record aged out. It may also have been issued before a server restart or runtime epoch change. Read the resource again to obtain a fresh handle.',

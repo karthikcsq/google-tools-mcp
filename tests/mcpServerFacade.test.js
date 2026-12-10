@@ -286,7 +286,7 @@ describe('official SDK v2 facade', () => {
         }, { auth: { token: TOKEN, allowedOrigins: [ALLOWED_ORIGIN] } });
     });
 
-    // Gap #3 (docs/plans/mcp-2026-07-28-migration.md §4): corsPreflight() above
+    // Gap #3 (https://github.com/karthikcsq/google-tools-mcp/blob/bc0816f/docs/plans/mcp-2026-07-28-migration.md §4): corsPreflight() above
     // only ever answers the OPTIONS preflight. Every real response on /mcp and
     // /healthz -- success AND the errors a browser is expected to read, like
     // 401 -- must also carry Access-Control-Allow-Origin + Vary: Origin for an
@@ -333,7 +333,7 @@ describe('official SDK v2 facade', () => {
         }, { auth: { token: TOKEN, allowedOrigins: [ALLOWED_ORIGIN] } });
     });
 
-    // Gap #1 (docs/plans/mcp-2026-07-28-migration.md §4): modern POSTs must carry
+    // Gap #1 (https://github.com/karthikcsq/google-tools-mcp/blob/bc0816f/docs/plans/mcp-2026-07-28-migration.md §4): modern POSTs must carry
     // MCP-Protocol-Version, Mcp-Method, and Mcp-Name in agreement with the body, or
     // fail 400/-32020 (HeaderMismatch). Per the plan, the facade is only required
     // to add a check the SDK itself does not already enforce (historically
@@ -422,7 +422,7 @@ describe('official SDK v2 facade', () => {
         });
     });
 
-    // Gap #2 (docs/plans/mcp-2026-07-28-migration.md §4, Subscriptions spec):
+    // Gap #2 (https://github.com/karthikcsq/google-tools-mcp/blob/bc0816f/docs/plans/mcp-2026-07-28-migration.md §4, Subscriptions spec):
     // the installed SDK's own listenRouter holds an empty (nothing-to-notify)
     // subscription's SSE stream open forever after the acknowledgement --
     // confirmed against the raw, unwrapped createMcpHandler stream, which

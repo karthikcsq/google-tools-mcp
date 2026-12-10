@@ -10,11 +10,9 @@ import { guardLocalInputPath } from '../../localPathGuard.js';
 // index-parameterized (`insertMarkdown({ startIndex })`), so what was missing is
 // a tool that accepts a caller-chosen range.
 //
-// --- Ordering: insert, then delete (deliberate deviation from the plan) ------
+// --- Ordering: insert, then delete ----------------------------------------
 //
-// docs/plans/issue-107-section-scoped-markdown-replace.md specifies
-// delete -> survivor cleanup -> insert, generalizing replaceDocumentWithMarkdown.
-// That order is correct for a whole-body replace and wrong for a scoped range:
+// Whole-body replacement deletes before inserting. Scoped replacement inserts first:
 //
 //   * Paragraph properties in the Docs data model live on the paragraph mark
 //     (the trailing newline). After deleting a scoped range [start, end), the

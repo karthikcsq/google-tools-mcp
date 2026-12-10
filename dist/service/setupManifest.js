@@ -4,8 +4,6 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
 const FILE_NAME = 'http-setup-manifest.json';
-const BACKUP_DIRECTORY = 'setup-reconcile-backups';
-
 function normalizeClient(value) {
     const name = String(value || '').toLowerCase().replace(/[^a-z]/g, '');
     if (name === 'codex') return 'codex';
@@ -59,49 +57,6 @@ export async function writeSetupManifest({ configDir, profile, transport, select
         await chmod(target, 0o600).catch((error) => { if (process.platform !== 'win32') throw error; });
     } finally { await unlink(temporary).catch(() => {}); }
     return manifest;
-}
-
-/** Records exact owned entries in a private recovery file before reconciliation.
- * This is intentionally not used for display: headers/env values can be
- * credentials and stay inside the profile directory with mode 0600. */
-export async function writeSetupTransactionBackup({ configDir, profile, transport, entries, createdAt = new Date().toISOString() } = {}) {
-    const directory = path.join(path.resolve(configDir), BACKUP_DIRECTORY);
-    const target = path.join(directory, `${createdAt.replace(/[:.]/g, '-')}.json`);
-    await fs.mkdir(path.resolve(configDir), { recursive: true, mode: 0o700 });
-    await fs.chmod(path.resolve(configDir), 0o700).catch((error) => { if (process.platform !== 'win32') throw error; });
-    await fs.mkdir(directory, { recursive: true, mode: 0o700 });
-    await fs.chmod(directory, 0o700).catch((error) => { if (process.platform !== 'win32') throw error; });
-    await fs.writeFile(target, `${JSON.stringify({ schemaVersion: 1, profile, transport, createdAt, entries }, null, 2)}\n`, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
-    await fs.chmod(target, 0o600).catch((error) => { if (process.platform !== 'win32') throw error; });
-    return target;
-}
-
-function transportEnvText(existing, transport) {
-    const lines = String(existing || '').split(/(?<=\n)/);
-    let replaced = false;
-    const output = lines.map((line) => {
-        if (!/^\s*GOOGLE_MCP_TRANSPORT\s*=/.test(line)) return line;
-        replaced = true;
-        return `GOOGLE_MCP_TRANSPORT=${transport}\n`;
-    });
-    if (!replaced) output.push(`${output.length && !output.at(-1).endsWith('\n') ? '\n' : ''}GOOGLE_MCP_TRANSPORT=${transport}\n`);
-    return output.join('');
-}
-
-export async function persistEffectiveTransport({ configDir, transport } = {}) {
-    if (!['stdio', 'http'].includes(transport)) throw new Error('Transport must be stdio or http.');
-    const target = path.join(path.resolve(configDir), '.env');
-    let previous = null;
-    try { previous = await fs.readFile(target, 'utf8'); } catch (error) { if (error?.code !== 'ENOENT') throw error; }
-    await fs.mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
-    await fs.chmod(path.dirname(target), 0o700).catch((error) => { if (process.platform !== 'win32') throw error; });
-    const temporary = `${target}.tmp-${process.pid}-${Date.now()}`;
-    try {
-        await fs.writeFile(temporary, transportEnvText(previous, transport), { encoding: 'utf8', mode: 0o600, flag: 'wx' });
-        await fs.rename(temporary, target);
-        await fs.chmod(target, 0o600).catch((error) => { if (process.platform !== 'win32') throw error; });
-    } finally { await fs.unlink(temporary).catch(() => {}); }
-    return Object.freeze({ target, previous });
 }
 
 export async function restoreEffectiveTransport(record) {

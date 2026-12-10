@@ -12,7 +12,7 @@
 //     caller that has no context, which is precisely the cross-request state
 //     the 2026-07-28 migration removes.
 //
-// See docs/plans/mcp-2026-07-28-migration.md §2 and §3.
+// See docs/architecture.md, "Read-before-edit guards".
 import { MCP_PROTOCOL_VERSION } from './protocolVersion.js';
 import { z } from 'zod';
 import { publicError } from './errors.js';

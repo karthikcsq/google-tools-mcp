@@ -1,8 +1,6 @@
 // Internal structural walker for Google Docs API document JSON.
 //
-// This is the migration's "structural prerequisite" (see
-// docs/plans/mcp-2026-07-28-migration.md, section 7): a small, dependency-free
-// traversal over a Docs API `Document` that yields stable internal node
+// A dependency-free traversal over a Docs API `Document` that yields stable node
 // descriptors. It has no public MCP tool or tool parameter of its own. Issue
 // #105 is expected to build its public indexed/limited read behavior on top
 // of `walkDocument` later; until then this module is exercised only by unit

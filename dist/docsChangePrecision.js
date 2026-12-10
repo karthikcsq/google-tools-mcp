@@ -35,7 +35,7 @@
 //     change that lands strictly AFTER the end of its range leaves its indices
 //     provably where the caller read them.
 //
-// See docs/plans/issue-108-conflict-guard-precision.md.
+// See docs/architecture.md, "Range precision".
 import { diffLines, createPatch } from 'diff';
 import { NODE_KINDS, walkDocument } from './docsStructure.js';
 
