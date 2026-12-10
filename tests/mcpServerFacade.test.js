@@ -160,9 +160,6 @@ describe('official SDK v2 facade', () => {
             }
             expect(lists[1]).toEqual(lists[0]);
 
-<<<<<<< HEAD
-            const invalid = await Promise.all(handlers.map(handler => callTool(handler, 'readDocument')));
-=======
             const { register: registerDeleteRange } = await import('../dist/tools/docs/deleteRange.js');
             let startIndexSchema;
             registerDeleteRange({ addTool: ({ parameters }) => { startIndexSchema = parameters.shape.startIndex; } });
@@ -178,10 +175,7 @@ describe('official SDK v2 facade', () => {
                 }
             }
 
-            const invalid = await Promise.all(handlers.map(async handler =>
-                (await handler.fetch(modern('tools/call', { name: 'readDocument', arguments: {} },
-                    { 'mcp-name': 'readDocument' }))).json()));
->>>>>>> origin/t3/perf-d2-shrink-runtime
+            const invalid = await Promise.all(handlers.map(handler => callTool(handler, 'readDocument')));
             expect(JSON.stringify(invalid[0])).toContain('documentId');
             expect(invalid[1]).toEqual(invalid[0]);
         } finally {

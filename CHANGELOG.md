@@ -54,12 +54,14 @@ PR [#228](https://github.com/karthikcsq/google-tools-mcp/pull/228) by [@ElliotDr
 - `insertImage` pointed at `format='json'` for finding indices; it now points at `format='index'` like the other index-addressed tools.
 - Slides paragraph line spacing is documented as a percentage of normal.
 - Legacy aliases skip intentionally excluded categories. `doctor` and `status` show the configured tool categories.
-## [4.0.3] - 2026-12-09
+
+## [4.0.5] - 2026-12-09
 
 PR [#226](https://github.com/karthikcsq/google-tools-mcp/pull/226) by [@ElliotDrel](https://github.com/ElliotDrel), with Codex implementation.
 
 - Removed unused runtime helpers and completed implementation plans.
 - Shared the lease setup for six guarded Sheets structure operations.
+
 ## [4.0.4] - 2026-12-09
 
 PR [#234](https://github.com/karthikcsq/google-tools-mcp/pull/234) by [@ElliotDrel](https://github.com/ElliotDrel), with Claude Code implementation.
