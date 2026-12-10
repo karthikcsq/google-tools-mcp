@@ -61,7 +61,8 @@
     "live-coverage": "node scripts/live-coverage.mjs",
     "agent-test": "node scripts/agent-test.mjs",
     "package:check": "npm pack --dry-run --json --ignore-scripts",
-    "package:consumer-check": "node scripts/verify-consumer-install.mjs"
+    "package:consumer-check": "node scripts/verify-consumer-install.mjs",
+    "code-stats": "node scripts/code-stats.mjs"
   },
   "repository": {
     "type": "git",
