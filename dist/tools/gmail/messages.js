@@ -1,12 +1,13 @@
-import { getMissingScope } from '../../authScopes.js';
 // Gmail Message tools
-import { describeGoogleFailure } from '../../errors.js';
 import { z } from 'zod';
 import { getGmailClient } from '../../clients.js';
-import { TrashParameters, trashEach } from './trash.js';
-import { composeFields, buildRawMessage, AttachmentsParameter } from './compose.js';
-import { processMessagePart, findHeader, formatEmailList, getNestedHistory, getPlainTextBody, isHtmlBody, formatMessageForOutput } from '../../helpers.js';
+import { TrashParameters, trashEach, perId, FormatParameter, CleanFormatParameter, bodyParameters } from './batch.js';
+import { composeFields, buildMessageBody, readablePayload, AttachmentsParameter } from './compose.js';
+import { findHeader, formatEmailList, getNestedHistory, getPlainTextBody, isHtmlBody, formatMessageForOutput } from '../../helpers.js';
 import { assembleMultipart, assembleSinglePart, encodeAddressList, encodeHeaderValue, foldHeader, toBase64Url } from '../../mime.js';
+
+const getEach = (gmail, ids, params) => perId(ids, async (id) =>
+    formatMessageForOutput((await gmail.users.messages.get({ userId: 'me', id, format: 'full' })).data, params), 'Failed to retrieve message');
 
 export function register(server) {
     server.addTool({
@@ -16,15 +17,8 @@ export function register(server) {
         parameters: z.object(composeFields),
         execute: async (params) => {
             const gmail = await getGmailClient();
-            const raw = await buildRawMessage(gmail, params);
-            const sendParams = { userId: 'me', requestBody: { raw } };
-            if (params.threadId && sendParams.requestBody) {
-                sendParams.requestBody.threadId = params.threadId;
-            }
-            const { data } = await gmail.users.messages.send(sendParams);
-            if (data.payload) {
-                data.payload = processMessagePart(data.payload, params.includeBodyHtml);
-            }
+            const { data } = await gmail.users.messages.send({ userId: 'me', requestBody: await buildMessageBody(gmail, params) });
+            readablePayload(data, params.includeBodyHtml);
             return JSON.stringify(data);
         },
     });
@@ -105,9 +99,7 @@ export function register(server) {
                 userId: 'me',
                 requestBody: { raw, threadId },
             });
-            if (data.payload) {
-                data.payload = processMessagePart(data.payload, params.includeBodyHtml);
-            }
+            readablePayload(data, params.includeBodyHtml);
             return JSON.stringify(data);
         },
     });
@@ -190,9 +182,7 @@ export function register(server) {
                 userId: 'me',
                 requestBody: { raw },
             });
-            if (data.payload) {
-                data.payload = processMessagePart(data.payload, params.includeBodyHtml);
-            }
+            readablePayload(data, params.includeBodyHtml);
             return JSON.stringify(data);
         },
     });
@@ -203,10 +193,8 @@ export function register(server) {
         description: 'Fetch one Gmail message. Use getThread for its conversation, batchGetMessages for several IDs.',
         parameters: z.object({
             id: z.string(),
-            format: z.enum(['full', 'clean', 'metadata']).optional().default('clean').describe('clean strips quoted history; metadata is headers only; full is the MIME tree.'),
-            maxBodyChars: z.number().optional().default(3000).describe('Per text body, not per response; 0 = unlimited.'),
-            includeQuoted: z.boolean().optional().default(false),
-            includeBodyHtml: z.boolean().optional().describe('full format only.'),
+            format: CleanFormatParameter,
+            ...bodyParameters,
         }),
         execute: async (params) => {
             const gmail = await getGmailClient();
@@ -226,10 +214,8 @@ export function register(server) {
             q: z.string().optional(),
             labelIds: z.array(z.string()).optional().describe('Must have all of these.'),
             includeSpamTrash: z.boolean().optional(),
-            format: z.enum(['full', 'clean', 'metadata']).optional().describe('Also fetch each message: metadata, clean (with body) or full.'),
-            maxBodyChars: z.number().optional().default(3000).describe('Per text body, not per response; 0 = unlimited.'),
-            includeQuoted: z.boolean().optional().default(false),
-            includeBodyHtml: z.boolean().optional().describe('full format only.'),
+            format: FormatParameter.describe('Also fetch each message: metadata, clean (with body) or full.'),
+            ...bodyParameters,
         }),
         execute: async (params) => {
             const gmail = await getGmailClient();
@@ -259,16 +245,7 @@ export function register(server) {
             });
             if (data.resultSizeEstimate !== undefined) data.resultSizeEstimateIsApproximate = true;
             if (params.format && data.messages?.length) {
-                data.messages = await Promise.all(
-                    data.messages.map(async ({ id }) => {
-                        try {
-                            const { data: msg } = await gmail.users.messages.get({ userId: 'me', id, format: 'full' });
-                            return formatMessageForOutput(msg, params);
-                        } catch (e) {
-                            return { id, error: getMissingScope(e) || describeGoogleFailure(e, 'Failed to retrieve message') };
-                        }
-                    })
-                );
+                data.messages = await getEach(gmail, data.messages.map(({ id }) => id), params);
             }
             return JSON.stringify(data);
         },
@@ -324,24 +301,11 @@ export function register(server) {
         description: 'Fetch several Gmail messages by ID. Use listMessages to find IDs, batchGetThreads for conversations.',
         parameters: z.object({
             ids: z.array(z.string()),
-            format: z.enum(['full', 'clean', 'metadata']).optional().default('clean').describe('clean strips quoted history; metadata is headers only; full is the MIME tree.'),
-            maxBodyChars: z.number().optional().default(3000).describe('Per text body, not per response; 0 = unlimited.'),
-            includeQuoted: z.boolean().optional().default(false),
-            includeBodyHtml: z.boolean().optional().describe('full format only.'),
+            format: CleanFormatParameter,
+            ...bodyParameters,
         }),
         execute: async (params) => {
-            const gmail = await getGmailClient();
-            const results = await Promise.all(
-                params.ids.map(async (id) => {
-                    try {
-                        const { data } = await gmail.users.messages.get({ userId: 'me', id, format: 'full' });
-                        return formatMessageForOutput(data, params);
-                    } catch (error) {
-                        return { id, error: getMissingScope(error) || describeGoogleFailure(error, 'Failed to retrieve message') };
-                    }
-                })
-            );
-            return JSON.stringify(results);
+            return JSON.stringify(await getEach(await getGmailClient(), params.ids, params));
         },
     });
 

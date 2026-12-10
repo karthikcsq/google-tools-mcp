@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { constructRawMessage, constructRawMessageWithAttachments } from '../../helpers.js';
+import { constructRawMessage, constructRawMessageWithAttachments, processMessagePart } from '../../helpers.js';
 
 export const AttachmentsParameter = z.array(z.object({
     filename: z.string(),
@@ -21,10 +21,18 @@ export const composeFields = {
     includeBodyHtml: z.boolean().optional(),
 };
 
-/** The caller's raw message, or one built from the content fields. */
-export async function buildRawMessage(gmail, params) {
-    if (params.raw) return params.raw;
-    return params.attachments?.length
-        ? constructRawMessageWithAttachments(gmail, params)
-        : constructRawMessage(gmail, params);
+/** The message to send or save: the caller's raw message, or one built from the content fields, in threadId's conversation when set. */
+export async function buildMessageBody(gmail, params) {
+    const message = {
+        raw: params.raw || await (params.attachments?.length
+            ? constructRawMessageWithAttachments(gmail, params)
+            : constructRawMessage(gmail, params)),
+    };
+    if (params.threadId) message.threadId = params.threadId;
+    return message;
+}
+
+/** Replaces a returned message's MIME payload with its readable parts. */
+export function readablePayload(message, includeBodyHtml) {
+    if (message?.payload) message.payload = processMessagePart(message.payload, includeBodyHtml);
 }
